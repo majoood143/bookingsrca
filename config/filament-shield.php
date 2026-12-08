@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use App\Filament\Resources\BookingResource;
 use BezhanSalleh\FilamentShield\Resources\Roles\RoleResource;
 use Filament\Pages\Dashboard;
 use Filament\Widgets\AccountWidget;
@@ -169,6 +170,8 @@ return [
     'resources' => [
         'subject' => 'model',
         'manage' => [
+            // Merged with the default methods: keeps BookingPolicy::refund() if policies are regenerated.
+            BookingResource::class => ['refund'],
             RoleResource::class => [
                 'viewAny',
                 'view',

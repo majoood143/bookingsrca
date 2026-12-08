@@ -1,14 +1,18 @@
 <?php
+
 namespace App\Filament\Resources\Users\Api\Handlers;
 
-use Illuminate\Http\Request;
-use Rupadana\ApiService\Http\Handlers;
 use App\Filament\Resources\UserResource;
 use App\Filament\Resources\Users\Api\Requests\UpdateUserRequest;
+use Illuminate\Http\JsonResponse;
+use Rupadana\ApiService\Http\Handlers;
 
-class UpdateHandler extends Handlers {
-    public static string | null $uri = '/{id}';
-    public static string | null $resource = UserResource::class;
+class UpdateHandler extends Handlers
+{
+    public static ?string $uri = '/{id}';
+
+    public static ?string $resource = UserResource::class;
+
     protected static string $permission = 'Update:User';
 
     public static function getMethod()
@@ -16,16 +20,15 @@ class UpdateHandler extends Handlers {
         return Handlers::PUT;
     }
 
-    public static function getModel() {
+    public static function getModel()
+    {
         return static::$resource::getModel();
     }
-
 
     /**
      * Update User
      *
-     * @param UpdateUserRequest $request
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function handler(UpdateUserRequest $request)
     {
@@ -33,9 +36,11 @@ class UpdateHandler extends Handlers {
 
         $model = static::getModel()::find($id);
 
-        if (!$model) return static::sendNotFoundResponse();
+        if (! $model) {
+            return static::sendNotFoundResponse();
+        }
 
-        $data = $request->all();
+        $data = $request->validated();
 
         // A blank/omitted password must leave the existing hash untouched
         // rather than overwrite it with an empty (or unhashed) value.
@@ -47,6 +52,6 @@ class UpdateHandler extends Handlers {
 
         $model->save();
 
-        return static::sendSuccessResponse($model, "Successfully Update Resource");
+        return static::sendSuccessResponse($model, 'Successfully Update Resource');
     }
 }

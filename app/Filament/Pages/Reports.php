@@ -2,33 +2,33 @@
 
 namespace App\Filament\Pages;
 
-use Filament\Schemas\Schema;
-use Filament\Schemas\Components\Grid;
 use App\Exports\ReportsExport;
 use App\Filament\Pages\Concerns\HasReportPeriodFilter;
 use App\Models\Booking;
 use App\Models\Event;
+use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Pages\Page;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Schema;
 use Illuminate\Support\Facades\Response;
 use Maatwebsite\Excel\Facades\Excel;
 use Spatie\LaravelPdf\Enums\Format;
 use Spatie\LaravelPdf\Facades\Pdf;
-use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 
 class Reports extends Page implements HasForms
 {
-    use InteractsWithForms;
-    use HasReportPeriodFilter;
     use HasPageShield;
+    use HasReportPeriodFilter;
+    use InteractsWithForms;
 
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-chart-bar-square';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-chart-bar-square';
 
-    protected static string | \UnitEnum | null $navigationGroup = 'Booking Management';
+    protected static string|\UnitEnum|null $navigationGroup = 'Booking Management';
 
     protected static ?int $navigationSort = 10;
 
@@ -49,12 +49,12 @@ class Reports extends Page implements HasForms
     public function mount(): void
     {
         $this->form->fill([
-            'period'       => 'this_month',
-            'event_id'     => null,
-            'event_date'   => null,
+            'period' => 'this_month',
+            'event_id' => null,
+            'event_date' => null,
             'time_slot_id' => null,
-            'date_from'    => null,
-            'date_to'      => null,
+            'date_from' => null,
+            'date_to' => null,
         ]);
     }
 
@@ -67,12 +67,12 @@ class Reports extends Page implements HasForms
                         Select::make('period')
                             ->label(__('reports.filters.period'))
                             ->options([
-                                'today'      => __('reports.periods.today'),
-                                'this_week'  => __('reports.periods.this_week'),
+                                'today' => __('reports.periods.today'),
+                                'this_week' => __('reports.periods.this_week'),
                                 'this_month' => __('reports.periods.this_month'),
                                 'last_month' => __('reports.periods.last_month'),
-                                'this_year'  => __('reports.periods.this_year'),
-                                'custom'     => __('reports.periods.custom'),
+                                'this_year' => __('reports.periods.this_year'),
+                                'custom' => __('reports.periods.custom'),
                             ])
                             ->default('this_month')
                             ->selectablePlaceholder(false)
@@ -82,10 +82,11 @@ class Reports extends Page implements HasForms
                             ->label(__('reports.filters.event'))
                             ->options(function () {
                                 $locale = app()->getLocale();
+
                                 return Event::query()
                                     ->orderByDesc('start_date')
                                     ->get()
-                                    ->mapWithKeys(fn($e) => [
+                                    ->mapWithKeys(fn ($e) => [
                                         $e->id => $e->getTranslation('title', $locale),
                                     ]);
                             })
@@ -101,28 +102,28 @@ class Reports extends Page implements HasForms
                             ->label(__('reports.filters.event_date'))
                             ->native(false)
                             ->placeholder(__('reports.filters.all_dates'))
-                            ->disabled(fn(callable $get) => !$get('event_id'))
-                            ->minDate(fn(callable $get) => $this->getEventDateBounds($get('event_id'))[0])
-                            ->maxDate(fn(callable $get) => $this->getEventDateBounds($get('event_id'))[1])
-                            ->disabledDates(fn(callable $get) => $this->getDisabledEventDates($get('event_id')))
+                            ->disabled(fn (callable $get) => ! $get('event_id'))
+                            ->minDate(fn (callable $get) => $this->getEventDateBounds($get('event_id'))[0])
+                            ->maxDate(fn (callable $get) => $this->getEventDateBounds($get('event_id'))[1])
+                            ->disabledDates(fn (callable $get) => $this->getDisabledEventDates($get('event_id')))
                             ->live()
-                            ->afterStateUpdated(fn(callable $set) => $set('time_slot_id', null)),
+                            ->afterStateUpdated(fn (callable $set) => $set('time_slot_id', null)),
 
                         Select::make('time_slot_id')
                             ->label(__('reports.filters.time_slot'))
-                            ->options(fn(callable $get) => $this->getTimeSlotOptions($get('event_id'), $get('event_date')))
+                            ->options(fn (callable $get) => $this->getTimeSlotOptions($get('event_id'), $get('event_date')))
                             ->placeholder(__('reports.filters.all_slots'))
-                            ->disabled(fn(callable $get) => !$get('event_id') || !$get('event_date'))
+                            ->disabled(fn (callable $get) => ! $get('event_id') || ! $get('event_date'))
                             ->live(),
 
                         DatePicker::make('date_from')
                             ->label(__('reports.filters.date_from'))
-                            ->visible(fn(callable $get) => $get('period') === 'custom')
+                            ->visible(fn (callable $get) => $get('period') === 'custom')
                             ->live(),
 
                         DatePicker::make('date_to')
                             ->label(__('reports.filters.date_to'))
-                            ->visible(fn(callable $get) => $get('period') === 'custom')
+                            ->visible(fn (callable $get) => $get('period') === 'custom')
                             ->live(),
                     ]),
             ])
@@ -133,53 +134,58 @@ class Reports extends Page implements HasForms
     {
         [$from, $to] = $this->getDateRange();
 
-        $eventId    = $this->data['event_id'] ?? null;
-        $eventDate  = $this->data['event_date'] ?? null;
+        $eventId = $this->data['event_id'] ?? null;
+        $eventDate = $this->data['event_date'] ?? null;
         $timeSlotId = $this->data['time_slot_id'] ?? null;
 
         $bookings = Booking::query()
             ->with(['event', 'ticketType', 'attendees'])
+            ->withCount('entries')
             ->whereBetween('created_at', [$from, $to])
             ->whereIn('status', ['confirmed', 'checked_in'])
-            ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->when($eventDate, fn($q) => $q->where('event_date', $eventDate))
-            ->when($timeSlotId, fn($q) => $q->where('time_slot_id', $timeSlotId))
+            ->when($eventId, fn ($q) => $q->where('event_id', $eventId))
+            ->when($eventDate, fn ($q) => $q->where('event_date', $eventDate))
+            ->when($timeSlotId, fn ($q) => $q->where('time_slot_id', $timeSlotId))
             ->get();
 
         $locale = app()->getLocale();
 
-        $totalBookings    = $bookings->count();
-        $confirmedCount   = $bookings->where('status', 'confirmed')->count();
-        $checkedInCount   = $bookings->where('status', 'checked_in')->count();
-        $totalRevenue     = $bookings->sum('total_price');
-        $totalAttendees   = $bookings->sum('quantity');
+        $totalBookings = $bookings->count();
+        $confirmedCount = $bookings->where('status', 'confirmed')->count();
+        $checkedInCount = $bookings->where('status', 'checked_in')->count();
+        $totalRevenue = $bookings->sum('total_price');
+        $totalAttendees = $bookings->sum('quantity');
+        $totalEntries = $bookings->sum('entries_count');
 
         $byEvent = $bookings->groupBy('event_id')->map(function ($group) use ($locale) {
             $first = $group->first();
+
             return [
-                'event'      => $first->event?->getTranslation('title', $locale) ?? '—',
-                'total'      => $group->count(),
-                'confirmed'  => $group->where('status', 'confirmed')->count(),
+                'event' => $first->event?->getTranslation('title', $locale) ?? '—',
+                'total' => $group->count(),
+                'confirmed' => $group->where('status', 'confirmed')->count(),
                 'checked_in' => $group->where('status', 'checked_in')->count(),
-                'attendees'  => $group->sum('quantity'),
-                'revenue'    => $group->sum('total_price'),
+                'entries' => $group->sum('entries_count'),
+                'attendees' => $group->sum('quantity'),
+                'revenue' => $group->sum('total_price'),
             ];
         })->values();
 
         $byTicket = $bookings->groupBy('ticket_type_id')->map(function ($group) use ($locale) {
             $first = $group->first();
+
             return [
                 'ticket_type' => $first->ticketType?->getTranslation('name', $locale) ?? '—',
-                'bookings'    => $group->count(),
-                'attendees'   => $group->sum('quantity'),
-                'revenue'     => $group->sum('total_price'),
+                'bookings' => $group->count(),
+                'attendees' => $group->sum('quantity'),
+                'revenue' => $group->sum('total_price'),
             ];
         })->values();
 
         return compact(
             'from', 'to',
             'totalBookings', 'confirmedCount', 'checkedInCount', 'totalRevenue',
-            'totalAttendees', 'byEvent', 'byTicket'
+            'totalAttendees', 'totalEntries', 'byEvent', 'byTicket'
         );
     }
 
@@ -194,7 +200,7 @@ class Reports extends Page implements HasForms
                     $report = $this->getReportData();
                     $locale = app()->getLocale();
                     $period = $this->data['period'] ?? 'this_month';
-                    $filename = __('reports.export.filename') . '-' . $period . '-' . now()->format('Y-m-d') . '.pdf';
+                    $filename = __('reports.export.filename').'-'.$period.'-'.now()->format('Y-m-d').'.pdf';
 
                     $pdf = Pdf::view('reports.reports-pdf', [
                         ...$report,
@@ -214,10 +220,10 @@ class Reports extends Page implements HasForms
                         ])
                         ->format(Format::A4)
                         ->margins(38, 12, 18, 12, 'mm')
-                        ->withBrowsershot(fn($browsershot) => $browsershot->waitForFunction('window.pdfReady === true', null, 15000));
+                        ->withBrowsershot(fn ($browsershot) => $browsershot->waitForFunction('window.pdfReady === true', null, 15000));
 
                     return Response::streamDownload(
-                        fn() => print($pdf->generatePdfContent()),
+                        fn () => print ($pdf->generatePdfContent()),
                         $filename,
                         ['Content-Type' => 'application/pdf'],
                     );
@@ -229,11 +235,11 @@ class Reports extends Page implements HasForms
                 ->color('success')
                 ->action(function () {
                     [$from, $to] = $this->getDateRange();
-                    $eventId    = $this->data['event_id'] ?? null;
-                    $eventDate  = $this->data['event_date'] ?? null;
+                    $eventId = $this->data['event_id'] ?? null;
+                    $eventDate = $this->data['event_date'] ?? null;
                     $timeSlotId = $this->data['time_slot_id'] ?? null;
-                    $period     = $this->data['period'] ?? 'this_month';
-                    $filename   = __('reports.export.filename') . '-' . $period . '-' . now()->format('Y-m-d') . '.xlsx';
+                    $period = $this->data['period'] ?? 'this_month';
+                    $filename = __('reports.export.filename').'-'.$period.'-'.now()->format('Y-m-d').'.xlsx';
 
                     return Excel::download(new ReportsExport($from, $to, $eventId, $eventDate, $timeSlotId), $filename);
                 }),

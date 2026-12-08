@@ -121,7 +121,7 @@
                             <div class="{{ $showCapacity ? 'flex justify-between items-start mb-3' : '' }}">
                                 <span>
                                     <span
-                                        class="text-xl font-bold text-gray-900">{{ $showSlotEndTime ? $slot->getTimeRange() : \App\Models\BookingSetting::formatTime($slot->start_time) }}</span>
+                                        class="text-xl font-bold text-gray-900"><span dir="ltr">{{ $showSlotEndTime ? $slot->getTimeRange() : $slot->getStartTimeLabel() }}</span></span>
                                     @if ($kioskMode ?? false ? $slot->showsLabelAtKiosk() : $slot->showsLabelOnline())
                                         <span
                                             class="block text-sm font-medium text-gray-500">{{ $slot->getTranslation('label', app()->getLocale()) }}</span>
@@ -251,7 +251,7 @@
 
                                 {{-- Price --}}
                                 <div class="text-right shrink-0">
-                                    @if ($ticketType->price <= 0)
+                                    @if ($ticketType->price <= 0 && \App\Models\BookingSetting::get('show_free_label', true))
                                         <div class="text-2xl font-black text-green-600">
                                             {{ __('event_booking.step3.free') }}</div>
                                     @else
@@ -296,11 +296,10 @@
                                     @if ($qty > 0)
                                         <div class="text-right shrink-0 min-w-[80px]">
                                             <div class="text-sm font-semibold text-green-700">
-                                                @if ($ticketType->price > 0)
-                                                    @include('partials.currency-amount', [
-                                                        'amount' => $ticketType->price * $qty,
-                                                    ])@else{{ __('event_booking.step3.free') }}
-                                                @endif
+                                                @include('partials.currency-amount', [
+                                                    'amount' => $ticketType->price * $qty,
+                                                    'free' => true,
+                                                ])
                                             </div>
                                             <div class="text-xs text-gray-400">
                                                 {{ __('event_booking.step3.subtotal') }}</div>
@@ -344,15 +343,18 @@
                         </div>
                         <span wire:key="running-total-{{ $totalPrice }}"
                             @if ($kioskMode ?? false) x-data x-init="window.gsap && gsap.from($el, { scale: 1.15, duration: 0.35, ease: 'back.out(2)' })" @endif
-                            class="text-2xl font-black">@include('partials.currency-amount', ['amount' => $totalPrice])</span>
+                            class="text-2xl font-black">@include('partials.currency-amount', ['amount' => $totalPrice, 'free' => true])</span>
                     </div>
                 @endif
 
                 <div class="mt-6 flex items-center gap-4 {{ $kioskMode ?? false ? 'justify-between' : '' }}">
+                    {{-- A kiosk is locked to today, so a dates-only event has no earlier step. --}}
+                    @unless (($kioskMode ?? false) && $event->dates_only)
                     <button wire:click="previousStep"
                         class="touch-manipulation inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-gray-600 hover:text-gray-900 font-medium text-sm transition-colors border border-gray-200 rounded-xl hover:bg-gray-50 sm:w-auto">
                         ← {{ __('event_booking.back') }}
                     </button>
+                    @endunless
                     @if ($totalQty >= $minTickets)
                         <button wire:click="nextStep"
                             class="touch-manipulation px-7 py-2.5 bg-brand text-white font-semibold rounded-xl hover:bg-brand-hover transition-colors shadow-sm">
@@ -469,7 +471,7 @@
                     <span class="font-medium text-gray-300">{{ __('event_booking.step3.running_total') }}</span>
                     <span wire:key="running-total-4-{{ $totalPrice }}"
                         @if ($kioskMode ?? false) x-data x-init="window.gsap && gsap.from($el, { scale: 1.15, duration: 0.35, ease: 'back.out(2)' })" @endif
-                        class="text-2xl font-black">@include('partials.currency-amount', ['amount' => $totalPrice])</span>
+                        class="text-2xl font-black">@include('partials.currency-amount', ['amount' => $totalPrice, 'free' => true])</span>
                 </div>
 
                 <div class="mt-6 flex items-center gap-4 {{ $kioskMode ?? false ? 'justify-between' : '' }}">
@@ -500,7 +502,7 @@
                         <p class="mb-6 text-gray-500">{{ __('event_booking.step5.subheading') }}</p>
 
                         {{-- Copy-contact banner (shown only when > 1 attendee) --}}
-                        @if (count($attendees) > 1 && ($showEmail || $showPhone))
+                        @if (count($attendees) > 1 && $copyFields)
                             <div
                                 class="flex items-start gap-3 p-4 mb-6 border border-indigo-200 bg-indigo-50 rounded-xl">
                                 <input type="checkbox" wire:model.live="copyContactToAll" id="copyContactToAll"
@@ -509,7 +511,7 @@
                                     class="text-sm leading-snug text-indigo-800 cursor-pointer">
                                     <span class="font-semibold">{{ __('event_booking.step5.copy_contact') }}</span>
                                     <span class="block text-indigo-500 text-xs mt-0.5">
-                                        {{ __('event_booking.step5.email_label') }}{{ $showPhone ? ' & ' . __('event_booking.step5.phone_label') : '' }}
+                                        {{ collect($copyFields)->map(fn ($field) => $this->validationAttributes()["attendees.*.$field"])->join(', ', ' & ') }}
                                         {{ __('event_booking.step5.copy_contact_hint') }}
                                     </span>
                                 </label>
@@ -681,7 +683,7 @@
                                         <p class="text-xs text-gray-400 uppercase tracking-wider font-bold mb-0.5">
                                             {{ __('event_booking.summary.time') }}</p>
                                         <p class="font-medium text-gray-800">
-                                            {{ $showSlotEndTime ? $timeSlots->find($selectedSlot)?->getTimeRange() : \App\Models\BookingSetting::formatTime($timeSlots->find($selectedSlot)?->start_time) }}
+                                            <span dir="ltr">{{ $showSlotEndTime ? $timeSlots->find($selectedSlot)?->getTimeRange() : $timeSlots->find($selectedSlot)?->getStartTimeLabel() }}</span>
                                         </p>
                                         @php $summarySlot = $timeSlots->find($selectedSlot); @endphp
                                         @if ($summarySlot && ($kioskMode ?? false ? $summarySlot->showsLabelAtKiosk() : $summarySlot->showsLabelOnline()))
@@ -707,7 +709,9 @@
                                                     {{ $qty }}</span>
                                             </div>
                                             <div class="flex justify-between mb-2 text-xs text-gray-500">
-                                                @if ($ticketType->price > 0)
+                                                @if ($ticketType->price <= 0 && \App\Models\BookingSetting::get('show_free_label', true))
+                                                    <span>{{ __('event_booking.step3.free') }}</span>
+                                                @else
                                                     <span>@include('partials.currency-amount', [
                                                         'amount' => $ticketType->price,
                                                     ]) ×
@@ -715,8 +719,6 @@
                                                     <span>@include('partials.currency-amount', [
                                                         'amount' => $ticketType->price * $qty,
                                                     ])</span>
-                                                @else
-                                                    <span>{{ __('event_booking.step3.free') }}</span>
                                                 @endif
                                             </div>
                                         @endif
@@ -778,7 +780,7 @@
                                     <span
                                         class="text-base font-bold text-gray-900">{{ __('event_booking.summary.total') }}</span>
                                     <span
-                                        class="text-2xl font-black text-green-700">@include('partials.currency-amount', ['amount' => $totalPrice])</span>
+                                        class="text-2xl font-black text-green-700">@include('partials.currency-amount', ['amount' => $totalPrice, 'free' => true])</span>
                                 </div>
 
                             </div>

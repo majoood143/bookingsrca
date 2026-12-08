@@ -149,10 +149,10 @@ class BalanceDueBookingsWidget extends BaseWidget
                                 ->label(__('booking.payments.fields.amount'))
                                 ->numeric()
                                 ->prefix(fn() => new HtmlString(view('partials.currency-label')->render()))
-                                ->minValue(0.01)
+                                ->minValue(0.001)
                                 ->required()
-                                ->default(fn(Booking $record) => round($record->balance_due, 2))
-                                ->helperText(fn(Booking $record) => __('booking.payments.summary.balance_due') . ': ' . BookingSetting::currencySymbol() . ' ' . number_format($record->balance_due, 2)),
+                                ->default(fn(Booking $record) => round($record->balance_due, 3))
+                                ->helperText(fn(Booking $record) => __('booking.payments.summary.balance_due') . ': ' . BookingSetting::currencySymbol() . ' ' . number_format($record->balance_due, 3)),
                         ]),
 
                         TextInput::make('reference')
@@ -180,7 +180,7 @@ class BalanceDueBookingsWidget extends BaseWidget
                     })
                     ->requiresConfirmation()
                     ->modalHeading(__('widgets.balance_due_bookings.record_payment_heading'))
-                    ->modalDescription(fn(Booking $record) => __('widgets.balance_due_bookings.record_payment_description', ['amount' => number_format($record->balance_due, 2)]))
+                    ->modalDescription(fn(Booking $record) => __('widgets.balance_due_bookings.record_payment_description', ['amount' => number_format($record->balance_due, 3)]))
                     ->modalSubmitActionLabel(__('widgets.balance_due_bookings.record_payment_submit')),
 
                 Action::make('view')

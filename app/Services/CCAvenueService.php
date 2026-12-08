@@ -2,12 +2,12 @@
 
 namespace App\Services;
 
-use RuntimeException;
 use App\Models\Booking;
 use App\Models\BookingSetting;
 use App\Models\PaymentGatewayLog;
 use App\Models\PosOrder;
 use App\Models\PosOrderGatewayLog;
+use RuntimeException;
 
 class CCAvenueService
 {
@@ -15,24 +15,31 @@ class CCAvenueService
     // different white-labeled host — override via ccavenue.endpoint_url once
     // the real merchant-provided sandbox/live URLs are known.
     private const SANDBOX_URL = 'https://mti.bankmuscat.com:6443/transaction.do?command=initiateTransaction';
-    private const LIVE_URL    = 'https://smartpaytrns.bankmuscat.com/transaction.do?command=initiateTransaction';
-    private const CIPHER      = 'aes-256-gcm';
-    private const CURRENCY    = 'OMR';
+
+    private const LIVE_URL = 'https://smartpaytrns.bankmuscat.com/transaction.do?command=initiateTransaction';
+
+    private const CIPHER = 'aes-256-gcm';
+
+    private const CURRENCY = 'OMR';
 
     private string $merchantId;
+
     private string $accessCode;
+
     private string $workingKey;
+
     private string $endpointUrl;
-    private bool   $testMode;
+
+    private bool $testMode;
 
     public function __construct()
     {
         $this->merchantId = (string) BookingSetting::get('ccavenue.merchant_id', '');
         $this->accessCode = (string) BookingSetting::get('ccavenue.access_code', '');
         $this->workingKey = (string) BookingSetting::get('ccavenue.working_key', '');
-        $this->testMode   = (bool)   BookingSetting::get('ccavenue.test_mode', true);
+        $this->testMode = (bool) BookingSetting::get('ccavenue.test_mode', true);
 
-        $customUrl         = (string) BookingSetting::get('ccavenue.endpoint_url', '');
+        $customUrl = (string) BookingSetting::get('ccavenue.endpoint_url', '');
         $this->endpointUrl = $customUrl ?: ($this->testMode ? self::SANDBOX_URL : self::LIVE_URL);
     }
 
@@ -56,10 +63,10 @@ class CCAvenueService
         );
 
         if ($cipherText === false) {
-            throw new RuntimeException('CCAvenue encryption failed: ' . openssl_error_string());
+            throw new RuntimeException('CCAvenue encryption failed: '.openssl_error_string());
         }
 
-        return bin2hex($iv) . bin2hex($cipherText . $tag);
+        return bin2hex($iv).bin2hex($cipherText.$tag);
     }
 
     /**
@@ -74,11 +81,11 @@ class CCAvenueService
             throw new RuntimeException('CCAvenue decryption failed: invalid hex payload.');
         }
 
-        $ivLength  = 16;
+        $ivLength = 16;
         $tagLength = 16;
 
-        $iv         = substr($binary, 0, $ivLength);
-        $tag        = substr($binary, -$tagLength);
+        $iv = substr($binary, 0, $ivLength);
+        $tag = substr($binary, -$tagLength);
         $cipherText = substr($binary, $ivLength, -$tagLength);
 
         $plainText = openssl_decrypt(
@@ -91,7 +98,7 @@ class CCAvenueService
         );
 
         if ($plainText === false) {
-            throw new RuntimeException('CCAvenue decryption failed: ' . openssl_error_string());
+            throw new RuntimeException('CCAvenue decryption failed: '.openssl_error_string());
         }
 
         return $plainText;
@@ -115,37 +122,37 @@ class CCAvenueService
     public function buildRedirectPayload(Booking $booking): array
     {
         $callbackUrl = route('payment.callback.ccavenue');
-        $attendee    = $booking->attendees->first();
-        $orderId     = preg_replace('/[^A-Za-z0-9]/', '', $booking->booking_reference);
+        $attendee = $booking->attendees->first();
+        $orderId = preg_replace('/[^A-Za-z0-9]/', '', $booking->booking_reference);
 
         $plainData = [
-            'merchant_id'      => $this->merchantId,
-            'order_id'         => $orderId,
-            'amount'           => number_format((float) $booking->total_price, 3, '.', ''),
-            'redirect_url'     => $callbackUrl,
-            'cancel_url'       => $callbackUrl,
-            'billing_name'     => trim(($attendee?->first_name ?: 'Guest') . ' ' . ($attendee?->last_name ?: '')),
-            'billing_address'  => $booking->event?->location ?: 'Raza Farm',
-            'billing_city'     => 'Muscat',
-            'billing_state'    => 'Muscat',
-            'billing_zip'      => '100',
-            'billing_country'  => 'Oman',
-            'billing_tel'      => preg_replace('/\D+/', '', $attendee?->phone ?: '00000000') ?: '00000000',
-            'billing_email'    => $attendee?->email ?: 'noemail@razatfarm.gov.om',
-            'delivery_name'    => '',
+            'merchant_id' => $this->merchantId,
+            'order_id' => $orderId,
+            'amount' => number_format((float) $booking->total_price, 3, '.', ''),
+            'redirect_url' => $callbackUrl,
+            'cancel_url' => $callbackUrl,
+            'billing_name' => trim(($attendee?->first_name ?: 'Guest').' '.($attendee?->last_name ?: '')),
+            'billing_address' => $booking->event?->location ?: 'Raza Farm',
+            'billing_city' => 'Muscat',
+            'billing_state' => 'Muscat',
+            'billing_zip' => '100',
+            'billing_country' => 'Oman',
+            'billing_tel' => preg_replace('/\D+/', '', $attendee?->phone ?: '00000000') ?: '00000000',
+            'billing_email' => $attendee?->email ?: config('mail.from.address'),
+            'delivery_name' => '',
             'delivery_address' => '',
-            'delivery_city'    => '',
-            'delivery_state'   => '',
-            'delivery_zip'     => '',
+            'delivery_city' => '',
+            'delivery_state' => '',
+            'delivery_zip' => '',
             'delivery_country' => '',
-            'delivery_tel'     => '',
-            'language'         => 'EN',
-            'currency'         => self::CURRENCY,
-            'tid'              => (string) time(),
+            'delivery_tel' => '',
+            'language' => 'EN',
+            'currency' => self::CURRENCY,
+            'tid' => (string) time(),
         ];
 
         $queryString = http_build_query($plainData);
-        $encRequest  = $this->encrypt($queryString);
+        $encRequest = $this->encrypt($queryString);
 
         PaymentGatewayLog::log(
             $booking,
@@ -158,8 +165,8 @@ class CCAvenueService
         $booking->update(['payment_session_id' => $orderId]);
 
         return [
-            'url'         => $this->endpointUrl,
-            'encRequest'  => $encRequest,
+            'url' => $this->endpointUrl,
+            'encRequest' => $encRequest,
             'access_code' => $this->accessCode,
         ];
     }
@@ -172,36 +179,36 @@ class CCAvenueService
     public function buildOrderRedirectPayload(PosOrder $order): array
     {
         $callbackUrl = route('shop.payment.callback.ccavenue');
-        $orderId     = preg_replace('/[^A-Za-z0-9]/', '', $order->order_number);
+        $orderId = preg_replace('/[^A-Za-z0-9]/', '', $order->order_number);
 
         $plainData = [
-            'merchant_id'      => $this->merchantId,
-            'order_id'         => $orderId,
-            'amount'           => number_format((float) $order->grand_total, 3, '.', ''),
-            'redirect_url'     => $callbackUrl,
-            'cancel_url'       => $callbackUrl,
-            'billing_name'     => $order->contact_name,
-            'billing_address'  => $order->address_line_1 ?: 'Raza Farm',
-            'billing_city'     => $order->city ?: 'Muscat',
-            'billing_state'    => $order->state ?: 'Muscat',
-            'billing_zip'      => $order->zip_code ?: '100',
-            'billing_country'  => $order->country ?: 'Oman',
-            'billing_tel'      => preg_replace('/\D+/', '', $order->contact_mobile) ?: '00000000',
-            'billing_email'    => $order->contact_email,
-            'delivery_name'    => '',
+            'merchant_id' => $this->merchantId,
+            'order_id' => $orderId,
+            'amount' => number_format((float) $order->grand_total, 3, '.', ''),
+            'redirect_url' => $callbackUrl,
+            'cancel_url' => $callbackUrl,
+            'billing_name' => $order->contact_name,
+            'billing_address' => $order->address_line_1 ?: 'Raza Farm',
+            'billing_city' => $order->city ?: 'Muscat',
+            'billing_state' => $order->state ?: 'Muscat',
+            'billing_zip' => $order->zip_code ?: '100',
+            'billing_country' => $order->country ?: 'Oman',
+            'billing_tel' => preg_replace('/\D+/', '', $order->contact_mobile) ?: '00000000',
+            'billing_email' => $order->contact_email,
+            'delivery_name' => '',
             'delivery_address' => '',
-            'delivery_city'    => '',
-            'delivery_state'   => '',
-            'delivery_zip'     => '',
+            'delivery_city' => '',
+            'delivery_state' => '',
+            'delivery_zip' => '',
             'delivery_country' => '',
-            'delivery_tel'     => '',
-            'language'         => 'EN',
-            'currency'         => self::CURRENCY,
-            'tid'              => (string) time(),
+            'delivery_tel' => '',
+            'language' => 'EN',
+            'currency' => self::CURRENCY,
+            'tid' => (string) time(),
         ];
 
         $queryString = http_build_query($plainData);
-        $encRequest  = $this->encrypt($queryString);
+        $encRequest = $this->encrypt($queryString);
 
         PosOrderGatewayLog::log(
             $order,
@@ -214,15 +221,15 @@ class CCAvenueService
         $order->update(['payment_method' => 'ccavenue', 'payment_reference' => $orderId]);
 
         return [
-            'url'         => $this->endpointUrl,
-            'encRequest'  => $encRequest,
+            'url' => $this->endpointUrl,
+            'encRequest' => $encRequest,
             'access_code' => $this->accessCode,
         ];
     }
 
     public function isConfigured(): bool
     {
-        return !empty($this->merchantId) && !empty($this->accessCode) && !empty($this->workingKey);
+        return ! empty($this->merchantId) && ! empty($this->accessCode) && ! empty($this->workingKey);
     }
 
     public function isTestMode(): bool

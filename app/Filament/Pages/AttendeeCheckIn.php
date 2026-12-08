@@ -16,8 +16,8 @@ use Marcelorodrigo\FilamentBarcodeScannerField\Forms\Components\BarcodeInput;
 
 class AttendeeCheckIn extends Page implements HasForms
 {
-    use InteractsWithForms;
     use HasPageShield;
+    use InteractsWithForms;
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-qr-code';
 
@@ -224,7 +224,7 @@ class AttendeeCheckIn extends Page implements HasForms
             Notification::make()
                 ->warning()
                 ->title(__('attendee_check_in.notifications.date_restricted_warning_title'))
-                ->body(__($bodyKey, ['date' => $formattedDate]) . ' ' . __('attendee_check_in.notifications.date_restricted_override_note'))
+                ->body(__($bodyKey, ['date' => $formattedDate]).' '.__('attendee_check_in.notifications.date_restricted_override_note'))
                 ->persistent()
                 ->send();
 
@@ -277,15 +277,37 @@ class AttendeeCheckIn extends Page implements HasForms
             return;
         }
 
-        $attendee->setCheckedIn(! $attendee->checked_in);
+        $checkingIn = ! $attendee->checked_in;
+        $attendee->setCheckedIn($checkingIn);
         $this->booking->load('attendees.ticketType');
         $this->refreshEventStats($this->booking);
 
         Notification::make()
             ->success()
-            ->title($attendee->checked_in
+            ->title($checkingIn
                 ? __('attendee_check_in.notifications.checked_in_title')
                 : __('attendee_check_in.notifications.undo_title'))
+            ->body($attendee->getFullName())
+            ->send();
+    }
+
+    // Lets an already checked-in ticket in again, within the event's entry limit.
+    public function addEntry(int $attendeeId): void
+    {
+        $attendee = $this->booking?->attendees->firstWhere('id', $attendeeId);
+
+        if (! $attendee) {
+            return;
+        }
+
+        $refused = $attendee->enter() !== null;
+        $this->booking->load('attendees.ticketType');
+
+        Notification::make()
+            ->status($refused ? 'danger' : 'success')
+            ->title($refused
+                ? __('attendee_check_in.notifications.entry_limit_title')
+                : __('attendee_check_in.notifications.entry_added_title'))
             ->body($attendee->getFullName())
             ->send();
     }
@@ -302,9 +324,7 @@ class AttendeeCheckIn extends Page implements HasForms
             return;
         }
 
-        BookingAttendee::query()
-            ->whereIn('id', $remaining->pluck('id'))
-            ->update(['checked_in' => true, 'checked_in_at' => now()]);
+        $remaining->each->checkIn();
 
         $this->booking->load('attendees.ticketType');
         $this->refreshEventStats($this->booking);

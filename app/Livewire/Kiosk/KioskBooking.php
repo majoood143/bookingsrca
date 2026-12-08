@@ -120,8 +120,12 @@ class KioskBooking extends Component
         // Only a genuine absence of any active/future slot today is a dead end.
         if (in_array($today, $bookable)) {
             $this->noAvailabilityToday = false;
+            $this->selectedSlot = null;
             $this->selectDate($today);
-        } else {
+        }
+
+        // A dates-only day has no slot list to fall back on when this kiosk can't sell it.
+        if (! in_array($today, $bookable) || ($this->event->dates_only && ! $this->selectedSlot)) {
             $this->noAvailabilityToday = true;
             $this->selectedDate = null;
             $this->step = 1;

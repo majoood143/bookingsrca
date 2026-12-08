@@ -32,7 +32,7 @@ class PromoCode extends Model
     ];
 
     protected $casts = [
-        'discount_value' => 'decimal:2',
+        'discount_value' => 'decimal:3',
         'max_discount_amount' => 'decimal:3',
         'max_uses'       => 'integer',
         'used_count'     => 'integer',
@@ -102,7 +102,7 @@ class PromoCode extends Model
     public function calculateDiscount(float $subtotal): float
     {
         if ($this->discount_type === 'percentage') {
-            $discount = round(($subtotal * (float) $this->discount_value) / 100, 2);
+            $discount = round(($subtotal * (float) $this->discount_value) / 100, 3);
 
             // A capped percentage ("50% up to 20 OMR") never gives more than the cap
             return $this->max_discount_amount !== null ? min($discount, (float) $this->max_discount_amount) : $discount;

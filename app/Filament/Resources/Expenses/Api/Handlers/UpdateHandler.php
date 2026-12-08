@@ -1,14 +1,18 @@
 <?php
+
 namespace App\Filament\Resources\Expenses\Api\Handlers;
 
-use Illuminate\Http\Request;
-use Rupadana\ApiService\Http\Handlers;
 use App\Filament\Resources\ExpenseResource;
 use App\Filament\Resources\Expenses\Api\Requests\UpdateExpenseRequest;
+use Illuminate\Http\JsonResponse;
+use Rupadana\ApiService\Http\Handlers;
 
-class UpdateHandler extends Handlers {
-    public static string | null $uri = '/{id}';
-    public static string | null $resource = ExpenseResource::class;
+class UpdateHandler extends Handlers
+{
+    public static ?string $uri = '/{id}';
+
+    public static ?string $resource = ExpenseResource::class;
+
     protected static string $permission = 'Update:Expense';
 
     public static function getMethod()
@@ -16,16 +20,15 @@ class UpdateHandler extends Handlers {
         return Handlers::PUT;
     }
 
-    public static function getModel() {
+    public static function getModel()
+    {
         return static::$resource::getModel();
     }
-
 
     /**
      * Update Expense
      *
-     * @param UpdateExpenseRequest $request
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function handler(UpdateExpenseRequest $request)
     {
@@ -33,12 +36,14 @@ class UpdateHandler extends Handlers {
 
         $model = static::getModel()::find($id);
 
-        if (!$model) return static::sendNotFoundResponse();
+        if (! $model) {
+            return static::sendNotFoundResponse();
+        }
 
-        $model->fill($request->all());
+        $model->fill($request->validated());
 
         $model->save();
 
-        return static::sendSuccessResponse($model, "Successfully Update Resource");
+        return static::sendSuccessResponse($model, 'Successfully Update Resource');
     }
 }

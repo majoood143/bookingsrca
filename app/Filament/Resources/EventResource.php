@@ -2,64 +2,63 @@
 
 namespace App\Filament\Resources;
 
-use Filament\Schemas\Schema;
-use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Fieldset;
-use Filament\Schemas\Components\Grid;
-use Filament\Schemas\Components\Tabs;
-use Filament\Schemas\Components\Tabs\Tab;
-use Filament\Forms\Components\TextInput;
-use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Utilities\Set;
-use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\RichEditor;
-use Filament\Forms\Components\Repeater;
-use Filament\Forms\Components\DatePicker;
-use Filament\Forms\Components\Toggle;
-use Filament\Forms\Components\CheckboxList;
-use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\Select;
-use Filament\Tables\Columns\ImageColumn;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Columns\IconColumn;
-use Filament\Tables\Columns\BadgeColumn;
-use Filament\Tables\Filters\SelectFilter;
-use Filament\Tables\Filters\TernaryFilter;
-use Filament\Tables\Filters\Filter;
-use Carbon\Carbon;
-use Filament\Actions\ActionGroup;
-use Filament\Actions\ViewAction;
-use Filament\Actions\EditAction;
-use Filament\Actions\DeleteAction;
-use Filament\Actions\Action;
-use Filament\Notifications\Notification;
-use Filament\Support\Enums\Size;
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
-use Filament\Actions\BulkAction;
-use Filament\Actions\CreateAction;
-use App\Filament\Resources\EventResource\Pages\ListEvents;
 use App\Filament\Resources\EventResource\Pages\CreateEvent;
 use App\Filament\Resources\EventResource\Pages\EditEvent;
-use App\Filament\Resources\EventResource\Pages\ViewEvent;
 use App\Filament\Resources\EventResource\Pages\ListEventActivities;
-use App\Filament\Resources\EventResource\Pages;
+use App\Filament\Resources\EventResource\Pages\ListEvents;
+use App\Filament\Resources\EventResource\Pages\ViewEvent;
 use App\Filament\Resources\EventResource\RelationManagers;
 use App\Models\BookingSetting;
 use App\Models\Event;
+use App\Models\EventFieldVisibilitySetting;
 use App\Services\CommissionService;
-use Filament\Forms;
+use Carbon\Carbon;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\CreateAction;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Repeater;
+use Filament\Forms\Components\RichEditor;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
-use Filament\Tables;
+use Filament\Schemas\Components\Fieldset;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Tabs;
+use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Schema;
+use Filament\Support\Enums\Size;
+use Filament\Tables\Columns\BadgeColumn;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\ImageColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Str;
 
 class EventResource extends Resource
 {
     protected static ?string $model = Event::class;
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-calendar-days';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-calendar-days';
+
     protected static ?int $navigationSort = 1;
 
     public static function getNavigationGroup(): ?string
@@ -216,6 +215,73 @@ class EventResource extends Resource
                                     ->columns(1)
                                     ->collapsible(),
 
+                                Section::make(__('event.sections.dates_only'))
+                                    ->description(__('event.sections.dates_only_desc'))
+                                    ->schema([
+                                        Toggle::make('dates_only')
+                                            ->label(__('event.fields.dates_only'))
+                                            ->helperText(fn (?Event $record) => $record?->hasUpcomingBookings()
+                                                ? __('event.fields.dates_only_locked')
+                                                : __('event.fields.dates_only_helper'))
+                                            ->disabled(fn (?Event $record) => (bool) $record?->hasUpcomingBookings())
+                                            ->default(false)
+                                            ->live(),
+
+                                        TextInput::make('daily_capacity')
+                                            ->label(__('event.fields.daily_capacity'))
+                                            ->helperText(__('event.fields.daily_capacity_helper'))
+                                            ->required()
+                                            ->integer()
+                                            ->minValue(1)
+                                            ->maxValue(10000)
+                                            ->suffix(__('event.suffix.people'))
+                                            ->visible(fn (Get $get) => (bool) $get('dates_only')),
+                                    ])
+                                    ->columns(1)
+                                    ->collapsible(),
+
+                                Section::make(__('event.sections.entry'))
+                                    ->description(__('event.sections.entry_desc'))
+                                    ->schema([
+                                        Grid::make(2)
+                                            ->schema([
+                                                TextInput::make('entries_per_ticket')
+                                                    ->label(__('event.fields.entries_per_ticket'))
+                                                    ->helperText(__('event.fields.entries_per_ticket_helper'))
+                                                    ->required()
+                                                    ->integer()
+                                                    ->minValue(0)
+                                                    ->maxValue(1000)
+                                                    ->default(1),
+
+                                                TextInput::make('reentry_wait_minutes')
+                                                    ->label(__('event.fields.reentry_wait_minutes'))
+                                                    ->helperText(__('event.fields.reentry_wait_minutes_helper'))
+                                                    ->required()
+                                                    ->integer()
+                                                    ->minValue(0)
+                                                    ->maxValue(1440)
+                                                    ->default(5),
+                                            ]),
+
+                                        TextInput::make('gate_token')
+                                            ->label(__('event.fields.gate_token'))
+                                            ->helperText(fn () => __('event.fields.gate_token_helper', ['url' => route('gate.scan')]))
+                                            ->password()
+                                            ->revealable()
+                                            ->autocomplete('new-password')
+                                            ->minLength(32)
+                                            ->maxLength(255)
+                                            ->unique(ignoreRecord: true)
+                                            ->suffixAction(
+                                                Action::make('generateGateToken')
+                                                    ->icon('heroicon-o-arrow-path')
+                                                    ->action(fn (Set $set) => $set('gate_token', Str::random(40)))
+                                            ),
+                                    ])
+                                    ->columns(1)
+                                    ->collapsible(),
+
                                 Section::make(__('event.sections.booking_cutoff'))
                                     ->description(__('event.sections.booking_cutoff_desc'))
                                     ->schema([
@@ -237,7 +303,7 @@ class EventResource extends Resource
                                                 Select::make('booking_cutoff_unit')
                                                     ->label(__('event.fields.booking_cutoff_unit'))
                                                     ->options([
-                                                        'hours'   => __('event.options.booking_cutoff_units.hours'),
+                                                        'hours' => __('event.options.booking_cutoff_units.hours'),
                                                         'minutes' => __('event.options.booking_cutoff_units.minutes'),
                                                     ])
                                                     ->default('hours')
@@ -264,8 +330,8 @@ class EventResource extends Resource
                                             ->options(__('event.options.days'))
                                             ->columns(4)
                                             ->gridDirection('row')
-                                            ->visible(fn(Get $get): bool => $get('is_recurring') === true)
-                                            ->required(fn(Get $get): bool => $get('is_recurring') === true)
+                                            ->visible(fn (Get $get): bool => $get('is_recurring') === true)
+                                            ->required(fn (Get $get): bool => $get('is_recurring') === true)
                                             ->helperText(__('event.fields.recurring_days_helper')),
                                     ])
                                     ->columns(1)
@@ -387,12 +453,12 @@ class EventResource extends Resource
                                     ->schema([
                                         RichEditor::make('admission_policies.en')
                                             ->label(__('event.fields.admission_policies_en'))
-                                            //->toolbarButtons(['bold', 'italic', 'bulletList', 'orderedList', 'undo', 'redo'])
+                                            // ->toolbarButtons(['bold', 'italic', 'bulletList', 'orderedList', 'undo', 'redo'])
                                             ->helperText(__('event.fields.admission_policies_helper')),
 
                                         RichEditor::make('admission_policies.ar')
                                             ->label(__('event.fields.admission_policies_ar'))
-                                            //->toolbarButtons(['bold', 'italic', 'bulletList', 'orderedList', 'undo', 'redo'])
+                                            // ->toolbarButtons(['bold', 'italic', 'bulletList', 'orderedList', 'undo', 'redo'])
                                             ->helperText(__('event.fields.admission_policies_helper')),
                                     ])
                                     ->columns(1)
@@ -426,7 +492,7 @@ class EventResource extends Resource
                                             ->options(function () {
                                                 $options = __('event.options.status');
 
-                                                if (!\App\Models\BookingSetting::get('module_private_events_enabled', true)) {
+                                                if (! BookingSetting::get('module_private_events_enabled', true)) {
                                                     unset($options['private']);
                                                 }
 
@@ -579,6 +645,11 @@ class EventResource extends Resource
                                 Section::make(__('event.sections.field_visibility'))
                                     ->description(__('event.sections.field_visibility_desc'))
                                     ->relationship('fieldVisibilitySetting')
+                                    // Never configured shows as the default, so saving the event doesn't turn copying off.
+                                    ->mutateRelationshipDataBeforeFillUsing(fn (array $data): array => [
+                                        ...$data,
+                                        'event_booking_copy_fields' => $data['event_booking_copy_fields'] ?? EventFieldVisibilitySetting::DEFAULT_COPY_FIELDS,
+                                    ])
                                     ->schema([
                                         Section::make(__('event.sections.field_visibility_event_booking'))
                                             ->description(__('event.sections.field_visibility_event_booking_desc'))
@@ -593,6 +664,15 @@ class EventResource extends Resource
                                                 Grid::make(3)
                                                     ->schema(static::fieldVisibilityFieldset('event_booking'))
                                                     ->visible(fn (Get $get): bool => (bool) $get('event_booking_override_enabled')),
+
+                                                CheckboxList::make('event_booking_copy_fields')
+                                                    ->label(__('event.fields.copy_fields'))
+                                                    ->helperText(__('event.fields.copy_fields_helper'))
+                                                    ->options(collect(EventFieldVisibilitySetting::COPYABLE_FIELDS)
+                                                        ->mapWithKeys(fn (string $field) => [$field => __("event.fields.field_{$field}")])
+                                                        ->all())
+                                                    ->default(EventFieldVisibilitySetting::DEFAULT_COPY_FIELDS)
+                                                    ->columns(3),
                                             ])
                                             ->columns(1)
                                             ->collapsible(),
@@ -627,15 +707,15 @@ class EventResource extends Resource
     protected static function fieldVisibilityFieldset(string $prefix): array
     {
         $fields = [
-            'email'                => __('event.fields.field_email'),
-            'phone'                => __('event.fields.field_phone'),
-            'date_of_birth'        => __('event.fields.field_date_of_birth'),
-            'gender'               => __('event.fields.field_gender'),
-            'nationality'          => __('event.fields.field_nationality'),
-            'identity_number'      => __('event.fields.field_identity_number'),
-            'passport_number'      => __('event.fields.field_passport_number'),
+            'email' => __('event.fields.field_email'),
+            'phone' => __('event.fields.field_phone'),
+            'date_of_birth' => __('event.fields.field_date_of_birth'),
+            'gender' => __('event.fields.field_gender'),
+            'nationality' => __('event.fields.field_nationality'),
+            'identity_number' => __('event.fields.field_identity_number'),
+            'passport_number' => __('event.fields.field_passport_number'),
             'identity_card_upload' => __('event.fields.field_identity_card_upload'),
-            'passport_upload'      => __('event.fields.field_passport_upload'),
+            'passport_upload' => __('event.fields.field_passport_upload'),
         ];
 
         return collect($fields)
@@ -667,7 +747,7 @@ class EventResource extends Resource
 
                 TextColumn::make('title')
                     ->label(__('event.columns.title'))
-                    ->getStateUsing(fn($record) => $record->getTranslation('title', app()->getLocale()))
+                    ->getStateUsing(fn ($record) => $record->getTranslation('title', app()->getLocale()))
                     ->searchable(['title->en', 'title->ar'])
                     ->sortable()
                     ->weight('bold')
@@ -675,13 +755,13 @@ class EventResource extends Resource
 
                 TextColumn::make('organizer')
                     ->label(__('event.columns.organizer'))
-                    ->getStateUsing(fn($record) => $record->getTranslation('organizer', app()->getLocale()))
+                    ->getStateUsing(fn ($record) => $record->getTranslation('organizer', app()->getLocale()))
                     ->searchable(['organizer->en', 'organizer->ar'])
                     ->toggleable(),
 
                 TextColumn::make('location')
                     ->label(__('event.columns.location'))
-                    ->getStateUsing(fn($record) => $record->getTranslation('location', app()->getLocale()))
+                    ->getStateUsing(fn ($record) => $record->getTranslation('location', app()->getLocale()))
                     ->searchable(['location->en', 'location->ar'])
                     ->toggleable()
                     ->limit(30),
@@ -709,15 +789,15 @@ class EventResource extends Resource
                     ->label(__('event.columns.status'))
                     ->colors([
                         'secondary' => 'draft',
-                        'success'   => 'published',
-                        'danger'    => 'cancelled',
-                        'warning'   => 'private',
+                        'success' => 'published',
+                        'danger' => 'cancelled',
+                        'warning' => 'private',
                     ])
                     ->icons([
-                        'heroicon-o-pencil'       => 'draft',
+                        'heroicon-o-pencil' => 'draft',
                         'heroicon-o-check-circle' => 'published',
-                        'heroicon-o-x-circle'     => 'cancelled',
-                        'heroicon-o-lock-closed'  => 'private',
+                        'heroicon-o-x-circle' => 'cancelled',
+                        'heroicon-o-lock-closed' => 'private',
                     ]),
 
                 TextColumn::make('bookings_count')
@@ -784,11 +864,11 @@ class EventResource extends Resource
                         return $query
                             ->when(
                                 $data['start_from'],
-                                fn(Builder $query, $date): Builder => $query->whereDate('start_date', '>=', $date),
+                                fn (Builder $query, $date): Builder => $query->whereDate('start_date', '>=', $date),
                             )
                             ->when(
                                 $data['start_until'],
-                                fn(Builder $query, $date): Builder => $query->whereDate('start_date', '<=', $date),
+                                fn (Builder $query, $date): Builder => $query->whereDate('start_date', '<=', $date),
                             );
                     })
                     ->indicateUsing(function (array $data): array {
@@ -803,6 +883,7 @@ class EventResource extends Resource
                                 'date' => Carbon::parse($data['start_until'])->toFormattedDateString(),
                             ]);
                         }
+
                         return $indicators;
                     }),
             ])
@@ -810,13 +891,24 @@ class EventResource extends Resource
                 ActionGroup::make([
                     ViewAction::make(),
                     EditAction::make(),
-                    DeleteAction::make(),
+                    DeleteAction::make()
+                        ->before(function (Event $record, $action) {
+                            if ($record->bookings()->exists()) {
+                                Notification::make()
+                                    ->danger()
+                                    ->title(__('event.notifications.cannot_delete'))
+                                    ->body(__('event.notifications.has_bookings'))
+                                    ->send();
+
+                                $action->cancel();
+                            }
+                        }),
 
                     Action::make('viewOnSite')
                         ->label(__('event.actions.view_on_site'))
                         ->icon('heroicon-o-arrow-top-right-on-square')
                         ->color('info')
-                        ->url(fn(Event $record): string => route('event.booking', $record->slug))
+                        ->url(fn (Event $record): string => route('event.booking', $record->slug))
                         ->openUrlInNewTab(),
 
                     Action::make('duplicate')
@@ -825,8 +917,9 @@ class EventResource extends Resource
                         ->color('secondary')
                         ->action(function (Event $record) {
                             $newEvent = $record->replicate();
-                            $newEvent->slug = $record->slug . '-copy-' . time();
+                            $newEvent->slug = $record->slug.'-copy-'.time();
                             $newEvent->status = 'draft';
+                            $newEvent->gate_token = null;
                             $newEvent->save();
 
                             Notification::make()
@@ -845,7 +938,20 @@ class EventResource extends Resource
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    DeleteBulkAction::make()
+                        ->before(function ($records, $action) {
+                            $hasBookings = $records->filter(fn (Event $record) => $record->bookings()->exists());
+
+                            if ($hasBookings->isNotEmpty()) {
+                                Notification::make()
+                                    ->danger()
+                                    ->title(__('event.notifications.cannot_delete'))
+                                    ->body(__('event.notifications.bulk_has_bookings', ['count' => $hasBookings->count()]))
+                                    ->send();
+
+                                $action->cancel();
+                            }
+                        }),
 
                     BulkAction::make('publish')
                         ->label(__('event.actions.publish_selected'))
@@ -897,10 +1003,10 @@ class EventResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'      => ListEvents::route('/'),
-            'create'     => CreateEvent::route('/create'),
-            'edit'       => EditEvent::route('/{record}/edit'),
-            'view'       => ViewEvent::route('/{record}'),
+            'index' => ListEvents::route('/'),
+            'create' => CreateEvent::route('/create'),
+            'edit' => EditEvent::route('/{record}/edit'),
+            'view' => ViewEvent::route('/{record}'),
             'activities' => ListEventActivities::route('/{record}/activities'),
         ];
     }

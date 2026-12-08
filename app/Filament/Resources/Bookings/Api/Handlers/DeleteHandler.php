@@ -1,13 +1,18 @@
 <?php
+
 namespace App\Filament\Resources\Bookings\Api\Handlers;
 
+use App\Filament\Resources\BookingResource;
+use App\Models\Booking;
 use Illuminate\Http\Request;
 use Rupadana\ApiService\Http\Handlers;
-use App\Filament\Resources\BookingResource;
 
-class DeleteHandler extends Handlers {
-    public static string | null $uri = '/{id}';
-    public static string | null $resource = BookingResource::class;
+class DeleteHandler extends Handlers
+{
+    public static ?string $uri = '/{id}';
+
+    public static ?string $resource = BookingResource::class;
+
     protected static string $permission = 'Delete:Booking';
 
     public static function getMethod()
@@ -15,26 +20,25 @@ class DeleteHandler extends Handlers {
         return Handlers::DELETE;
     }
 
-    public static function getModel() {
+    public static function getModel()
+    {
         return static::$resource::getModel();
     }
 
-    /**
-     * Delete Booking
-     *
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
-     */
     public function handler(Request $request)
     {
-        $id = $request->route('id');
+        $booking = Booking::find($request->route('id'));
 
-        $model = static::getModel()::find($id);
+        if (! $booking) {
+            return static::sendNotFoundResponse();
+        }
 
-        if (!$model) return static::sendNotFoundResponse();
+        if (! $booking->canBeDeleted()) {
+            return response()->json(['message' => __('booking.notifications.cannot_delete_body')], 422);
+        }
 
-        $model->delete();
+        $booking->delete();
 
-        return static::sendSuccessResponse($model, "Successfully Delete Resource");
+        return static::sendSuccessResponse($booking, 'Successfully Delete Resource');
     }
 }

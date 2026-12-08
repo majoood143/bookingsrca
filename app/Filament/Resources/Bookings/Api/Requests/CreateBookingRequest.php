@@ -3,53 +3,40 @@
 namespace App\Filament\Resources\Bookings\Api\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
+// Integrations send who and what; prices, status and stock are decided by StaffBookingService.
 class CreateBookingRequest extends FormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
     public function authorize(): bool
     {
         return true;
     }
 
-    /**
-     * Get the validation rules that apply to the request.
-     *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
-     */
     public function rules(): array
     {
         return [
-			'booking_reference' => 'required',
-			'event_id' => 'required',
-			'time_slot_id' => 'required',
-			'ticket_type_id' => 'required',
-			'event_date' => 'required|date',
-			'quantity' => 'required',
-			'ticket_price' => 'required|numeric',
-			'services_price' => 'required|numeric',
-			'total_price' => 'required|numeric',
-			'promo_code_id' => 'required',
-			'discount_amount' => 'required|numeric',
-			'source' => 'required',
-			'locale' => 'required',
-			'ip_address' => 'required',
-			'user_agent' => 'required|string',
-			'created_by' => 'required',
-			'kiosk_id' => 'required',
-			'status' => 'required',
-			'payment_method' => 'required',
-			'payment_status' => 'required',
-			'payment_session_id' => 'required',
-			'payment_reference' => 'required',
-			'qr_code' => 'required',
-			'confirmed_at' => 'required',
-			'cancelled_at' => 'required',
-			'refunded_at' => 'required',
-			'refunded_by' => 'required',
-			'refund_reason' => 'required|string'
-		];
+            'event_id' => 'required|integer|exists:events,id',
+            'time_slot_id' => 'required|integer',
+            'event_date' => 'required|date_format:Y-m-d',
+            'attendees' => 'required|array|min:1|max:100',
+            'attendees.*.ticket_type_id' => 'required|integer',
+            'attendees.*.first_name' => 'required|string|max:255',
+            'attendees.*.last_name' => 'required|string|max:255',
+            'attendees.*.email' => 'nullable|email|max:255',
+            'attendees.*.phone' => 'nullable|string|max:30',
+            'attendees.*.date_of_birth' => 'nullable|date_format:Y-m-d|before:today',
+            'attendees.*.gender' => ['nullable', Rule::in(array_keys(__('booking.options.gender')))],
+            'attendees.*.nationality' => ['nullable', Rule::in(array_keys(__('booking.options.nationality')))],
+            'attendees.*.identity_number' => 'nullable|string|max:50',
+            'attendees.*.passport_number' => 'nullable|string|max:50',
+            'attendees.*.extra_service_ids' => 'nullable|array',
+            'attendees.*.extra_service_ids.*' => 'integer',
+            'payment' => 'nullable|array',
+            'payment.method' => ['nullable', Rule::in(array_keys(__('booking.payments.methods')))],
+            'payment.amount' => 'nullable|numeric|min:0',
+            'payment.reference' => 'nullable|string|max:255',
+            'payment.notes' => 'nullable|string|max:1000',
+        ];
     }
 }

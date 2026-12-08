@@ -2,47 +2,46 @@
 
 namespace App\Filament\Resources;
 
-use Filament\Schemas\Schema;
-use Filament\Schemas\Components\Section;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Columns\IconColumn;
-use Filament\Tables\Filters\SelectFilter;
-use Filament\Tables\Filters\TernaryFilter;
-use Filament\Tables\Filters\Filter;
-use Filament\Forms\Components\DatePicker;
-use Filament\Actions\ActionGroup;
-use Filament\Actions\ViewAction;
-use Filament\Actions\Action;
-use Filament\Notifications\Notification;
-use Filament\Support\Enums\Size;
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\BulkAction;
-use App\Filament\Resources\BookingAttendeeResource\Pages\ListBookingAttendees;
+use App\Exports\BookingAttendeesExport;
 use App\Filament\Resources\BookingAttendeeResource\Pages\ListBookingAttendeeActivities;
+use App\Filament\Resources\BookingAttendeeResource\Pages\ListBookingAttendees;
 use App\Filament\Resources\BookingAttendeeResource\Pages\ViewBookingAttendee;
-use App\Filament\Resources\BookingAttendeeResource\Pages;
 use App\Models\BookingAttendee;
+use App\Models\BookingSetting;
 use App\Models\Event;
 use App\Models\TicketType;
 use App\Models\TimeSlot;
-use Filament\Infolists\Components\TextEntry;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\ViewAction;
+use Filament\Forms\Components\DatePicker;
 use Filament\Infolists\Components\IconEntry;
 use Filament\Infolists\Components\ImageEntry;
 use Filament\Infolists\Components\RepeatableEntry;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
-use Filament\Tables;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Schema;
+use Filament\Support\Enums\Size;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 use pxlrbt\FilamentExcel\Actions\Tables\ExportBulkAction;
-use App\Exports\BookingAttendeesExport;
-use App\Models\BookingSetting;
-use Mpdf\Tag\Columns;
 
 class BookingAttendeeResource extends Resource
 {
     protected static ?string $model = BookingAttendee::class;
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-users';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-users';
+
     protected static ?int $navigationSort = 2;
 
     public static function getNavigationGroup(): ?string
@@ -92,31 +91,31 @@ class BookingAttendeeResource extends Resource
                             ->label(__('booking_attendee.fields.date_of_birth'))
                             ->date('M d, Y')
                             ->placeholder('—')
-                            ->visible(fn() => (bool) BookingSetting::get('show_date_of_birth', true)),
+                            ->visible(fn () => (bool) BookingSetting::get('show_date_of_birth', true)),
 
                         TextEntry::make('gender')
                             ->label(__('booking_attendee.fields.gender'))
-                            ->formatStateUsing(fn($state) => $state ? ucfirst($state) : '—')
-                            ->visible(fn() => (bool) BookingSetting::get('show_gender', true)),
+                            ->formatStateUsing(fn ($state) => $state ? ucfirst($state) : '—')
+                            ->visible(fn () => (bool) BookingSetting::get('show_gender', true)),
 
                         TextEntry::make('nationality')
                             ->label(__('booking_attendee.fields.nationality'))
                             ->placeholder('—')
-                            ->visible(fn() => (bool) BookingSetting::get('show_nationality', true)),
+                            ->visible(fn () => (bool) BookingSetting::get('show_nationality', true)),
 
                         TextEntry::make('identity_number')
                             ->label(__('booking_attendee.fields.identity_number'))
                             ->placeholder('—')
-                            ->visible(fn() => (bool) BookingSetting::get('show_identity_number', true)),
+                            ->visible(fn () => (bool) BookingSetting::get('show_identity_number', true)),
 
                         TextEntry::make('passport_number')
                             ->label(__('booking_attendee.fields.passport_number'))
                             ->placeholder('—')
-                            ->visible(fn() => (bool) BookingSetting::get('show_passport_number', true)),
+                            ->visible(fn () => (bool) BookingSetting::get('show_passport_number', true)),
 
                         IconEntry::make('has_identity_card_upload')
                             ->label(__('booking_attendee.fields.identity_card_upload'))
-                            ->getStateUsing(fn(BookingAttendee $record) => $record->hasIdentityCardUpload())
+                            ->getStateUsing(fn (BookingAttendee $record) => $record->hasIdentityCardUpload())
                             ->boolean()
                             ->trueIcon('heroicon-o-document-check')
                             ->falseIcon('heroicon-o-document')
@@ -125,7 +124,7 @@ class BookingAttendeeResource extends Resource
 
                         IconEntry::make('has_passport_upload')
                             ->label(__('booking_attendee.fields.passport_upload'))
-                            ->getStateUsing(fn(BookingAttendee $record) => $record->hasPassportUpload())
+                            ->getStateUsing(fn (BookingAttendee $record) => $record->hasPassportUpload())
                             ->boolean()
                             ->trueIcon('heroicon-o-document-check')
                             ->falseIcon('heroicon-o-document')
@@ -145,7 +144,7 @@ class BookingAttendeeResource extends Resource
 
                         TextEntry::make('ticketType.name')
                             ->label(__('booking_attendee.fields.ticket_type'))
-                            ->getStateUsing(fn($record) => $record->ticketType
+                            ->getStateUsing(fn ($record) => $record->ticketType
                                 ? $record->ticketType->getTranslation('name', app()->getLocale())
                                 : '—'),
 
@@ -184,7 +183,7 @@ class BookingAttendeeResource extends Resource
                             ->label(__('booking_attendee.fields.qr_code'))
                             ->disk('public')
                             ->height(120)
-                            ->visible(fn($record) => filled($record->qr_code)),
+                            ->visible(fn ($record) => filled($record->qr_code)),
                     ]),
 
                 Section::make(__('booking_attendee.sections.booking_info'))
@@ -195,11 +194,11 @@ class BookingAttendeeResource extends Resource
                             ->label(__('booking_attendee.fields.booking_reference'))
                             ->copyable()
                             ->weight('bold')
-                            ->url(fn($record) => BookingResource::getUrl('view', ['record' => $record->booking_id])),
+                            ->url(fn ($record) => BookingResource::getUrl('view', ['record' => $record->booking_id])),
 
                         TextEntry::make('booking.event.title')
                             ->label(__('booking_attendee.fields.event'))
-                            ->getStateUsing(fn($record) => $record->booking->event->getTranslation('title', app()->getLocale())),
+                            ->getStateUsing(fn ($record) => $record->booking->event->getTranslation('title', app()->getLocale())),
 
                         TextEntry::make('booking.event_date')
                             ->label(__('booking_attendee.fields.event_date'))
@@ -207,21 +206,21 @@ class BookingAttendeeResource extends Resource
 
                         TextEntry::make('booking.timeSlot.time_range')
                             ->label(__('booking_attendee.fields.time_slot'))
-                            ->getStateUsing(fn($record) => $record->booking->timeSlot->getTimeRange())
+                            ->getStateUsing(fn ($record) => $record->booking->timeSlot->getTimeRange())
                             ->badge()
                             ->color('info'),
 
                         TextEntry::make('booking.status')
                             ->label(__('booking_attendee.fields.booking_status'))
                             ->badge()
-                            ->color(fn(string $state): string => match ($state) {
-                                'pending'    => 'warning',
-                                'confirmed'  => 'success',
-                                'cancelled'  => 'danger',
+                            ->color(fn (string $state): string => match ($state) {
+                                'pending' => 'warning',
+                                'confirmed' => 'success',
+                                'cancelled' => 'danger',
                                 'checked_in' => 'primary',
-                                default      => 'gray',
+                                default => 'gray',
                             })
-                            ->formatStateUsing(fn($state) => ucfirst(str_replace('_', ' ', $state))),
+                            ->formatStateUsing(fn ($state) => ucfirst(str_replace('_', ' ', $state))),
                     ]),
 
                 Section::make(__('booking_attendee.sections.extra_services'))
@@ -232,7 +231,7 @@ class BookingAttendeeResource extends Resource
                             ->schema([
                                 TextEntry::make('name')
                                     ->label(__('booking_attendee.fields.service_name'))
-                                    ->getStateUsing(fn($record) => $record->getTranslation('name', app()->getLocale())),
+                                    ->getStateUsing(fn ($record) => $record->getTranslation('name', app()->getLocale())),
 
                                 TextEntry::make('pivot.quantity')
                                     ->label(__('booking_attendee.fields.service_quantity'))
@@ -248,7 +247,7 @@ class BookingAttendeeResource extends Resource
                             ->contained(false),
                     ])
                     ->collapsible()
-                    ->visible(fn($record) => $record->booking->extraServices->isNotEmpty()),
+                    ->visible(fn ($record) => $record->booking->extraServices->isNotEmpty()),
             ])
             ->columns(1);
     }
@@ -260,7 +259,7 @@ class BookingAttendeeResource extends Resource
             ->columns([
                 TextColumn::make('full_name')
                     ->label(__('booking_attendee.columns.name'))
-                    ->getStateUsing(fn($record) => $record->getFullName())
+                    ->getStateUsing(fn ($record) => $record->getFullName())
                     ->searchable(['first_name', 'last_name'])
                     ->sortable(['first_name'])
                     ->toggleable()
@@ -268,7 +267,7 @@ class BookingAttendeeResource extends Resource
 
                 TextColumn::make('phone')
                     ->label(__('booking_attendee.columns.phone'))
-                    ->description(fn($record) => $record->email)
+                    ->description(fn ($record) => $record->email)
                     ->searchable()
                     ->copyable()
                     ->toggleable()
@@ -294,7 +293,7 @@ class BookingAttendeeResource extends Resource
 
                 TextColumn::make('booking.event.title')
                     ->label(__('booking_attendee.columns.event'))
-                    ->getStateUsing(fn($record) => $record->booking->event->getTranslation('title', app()->getLocale()))
+                    ->getStateUsing(fn ($record) => $record->booking->event->getTranslation('title', app()->getLocale()))
                     ->searchable()
                     ->wrap()
                     ->toggleable()
@@ -309,15 +308,15 @@ class BookingAttendeeResource extends Resource
 
                 TextColumn::make('booking.timeSlot.time_range')
                     ->label(__('booking_attendee.columns.time'))
-                    ->getStateUsing(fn($record) => $record->booking->timeSlot?->getTimeRange())
+                    ->getStateUsing(fn ($record) => $record->booking->timeSlot?->getTimeRange())
                     ->badge()
                     ->toggleable()
-                    //->searchable()
+                    // ->searchable()
                     ->color('info'),
 
                 TextColumn::make('ticketType.name')
                     ->label(__('booking_attendee.columns.ticket_type'))
-                    ->getStateUsing(fn($record) => $record->ticketType
+                    ->getStateUsing(fn ($record) => $record->ticketType
                         ? $record->ticketType->getTranslation('name', app()->getLocale())
                         : '—')
                     ->badge()
@@ -353,14 +352,14 @@ class BookingAttendeeResource extends Resource
                 TextColumn::make('booking.status')
                     ->label(__('booking_attendee.columns.booking_status'))
                     ->badge()
-                    ->color(fn(string $state): string => match ($state) {
-                        'pending'    => 'warning',
-                        'confirmed'  => 'success',
-                        'cancelled'  => 'danger',
+                    ->color(fn (string $state): string => match ($state) {
+                        'pending' => 'warning',
+                        'confirmed' => 'success',
+                        'cancelled' => 'danger',
                         'checked_in' => 'primary',
-                        default      => 'gray',
+                        default => 'gray',
                     })
-                    ->formatStateUsing(fn($state) => ucfirst(str_replace('_', ' ', $state)))
+                    ->formatStateUsing(fn ($state) => ucfirst(str_replace('_', ' ', $state)))
                     ->toggleable(isToggledHiddenByDefault: true),
 
                 TextColumn::make('created_at')
@@ -373,15 +372,15 @@ class BookingAttendeeResource extends Resource
                 SelectFilter::make('event')
                     ->label(__('booking_attendee.filters.event'))
                     ->options(
-                        fn() => Event::query()
+                        fn () => Event::query()
                             ->get()
-                            ->mapWithKeys(fn($event) => [$event->id => $event->getTranslation('title', 'en')])
+                            ->mapWithKeys(fn ($event) => [$event->id => $event->getTranslation('title', 'en')])
                             ->toArray()
                     )
                     ->query(function (Builder $query, array $data) {
                         $values = (array) ($data['values'] ?? []);
-                        if (!empty($values)) {
-                            $query->whereHas('booking', fn($q) => $q->whereIn('event_id', $values));
+                        if (! empty($values)) {
+                            $query->whereHas('booking', fn ($q) => $q->whereIn('event_id', $values));
                         }
                     })
                     ->searchable()
@@ -401,28 +400,26 @@ class BookingAttendeeResource extends Resource
                         return $query
                             ->when(
                                 $data['event_date_from'] ?? null,
-                                fn(Builder $query, $date): Builder => $query->whereHas('booking', fn($q) => $q->whereDate('event_date', '>=', $date)),
+                                fn (Builder $query, $date): Builder => $query->whereHas('booking', fn ($q) => $q->whereDate('event_date', '>=', $date)),
                             )
                             ->when(
                                 $data['event_date_until'] ?? null,
-                                fn(Builder $query, $date): Builder => $query->whereHas('booking', fn($q) => $q->whereDate('event_date', '<=', $date)),
+                                fn (Builder $query, $date): Builder => $query->whereHas('booking', fn ($q) => $q->whereDate('event_date', '<=', $date)),
                             );
                     })
                     ->indicateUsing(function (array $data): array {
                         $indicators = [];
 
                         if ($data['event_date_from'] ?? null) {
-                            $indicators[] = __('booking_attendee.filters.date_from') . ' ' . $data['event_date_from'];
+                            $indicators[] = __('booking_attendee.filters.date_from').' '.$data['event_date_from'];
                         }
 
                         if ($data['event_date_until'] ?? null) {
-                            $indicators[] = __('booking_attendee.filters.date_until') . ' ' . $data['event_date_until'];
+                            $indicators[] = __('booking_attendee.filters.date_until').' '.$data['event_date_until'];
                         }
 
                         return $indicators;
                     }),
-
-
 
                 SelectFilter::make('time_slot')
                     ->label(__('booking_attendee.filters.time_slot'))
@@ -432,22 +429,22 @@ class BookingAttendeeResource extends Resource
                         return TimeSlot::query()
                             ->when(
                                 $eventDateFilter['event_date_from'] ?? null,
-                                fn($query, $date) => $query->whereDate('date', '>=', $date),
+                                fn ($query, $date) => $query->whereDate('date', '>=', $date),
                             )
                             ->when(
                                 $eventDateFilter['event_date_until'] ?? null,
-                                fn($query, $date) => $query->whereDate('date', '<=', $date),
+                                fn ($query, $date) => $query->whereDate('date', '<=', $date),
                             )
                             ->orderBy('date')
                             ->orderBy('start_time')
                             ->get()
-                            ->mapWithKeys(fn($slot) => [$slot->id => $slot->date->format('Y-m-d') . ' - ' . $slot->getTimeRange()])
+                            ->mapWithKeys(fn ($slot) => [$slot->id => $slot->date->format('Y-m-d').' - '.$slot->getTimeRange()])
                             ->toArray();
                     })
                     ->query(function (Builder $query, array $data) {
                         $values = (array) ($data['values'] ?? []);
-                        if (!empty($values)) {
-                            $query->whereHas('booking', fn($q) => $q->whereIn('time_slot_id', $values));
+                        if (! empty($values)) {
+                            $query->whereHas('booking', fn ($q) => $q->whereIn('time_slot_id', $values));
                         }
                     })
                     ->searchable()
@@ -456,14 +453,14 @@ class BookingAttendeeResource extends Resource
                 SelectFilter::make('ticket_type')
                     ->label(__('booking_attendee.filters.ticket_type'))
                     ->options(
-                        fn() => TicketType::query()
+                        fn () => TicketType::query()
                             ->get()
-                            ->mapWithKeys(fn($ticketType) => [$ticketType->id => $ticketType->getTranslation('name', 'en')])
+                            ->mapWithKeys(fn ($ticketType) => [$ticketType->id => $ticketType->getTranslation('name', 'en')])
                             ->toArray()
                     )
                     ->query(function (Builder $query, array $data) {
                         $values = (array) ($data['values'] ?? []);
-                        if (!empty($values)) {
+                        if (! empty($values)) {
                             $query->whereIn('ticket_type_id', $values);
                         }
                     })
@@ -473,15 +470,15 @@ class BookingAttendeeResource extends Resource
                 SelectFilter::make('booking_status')
                     ->label(__('booking_attendee.filters.booking_status'))
                     ->options([
-                        'pending'    => 'Pending',
-                        'confirmed'  => 'Confirmed',
-                        'cancelled'  => 'Cancelled',
+                        'pending' => 'Pending',
+                        'confirmed' => 'Confirmed',
+                        'cancelled' => 'Cancelled',
                         'checked_in' => 'Checked In',
                     ])
                     ->query(function (Builder $query, array $data) {
                         $values = (array) ($data['values'] ?? []);
-                        if (!empty($values)) {
-                            $query->whereHas('booking', fn($q) => $q->whereIn('status', $values));
+                        if (! empty($values)) {
+                            $query->whereHas('booking', fn ($q) => $q->whereIn('status', $values));
                         }
                     })
                     ->multiple(),
@@ -522,7 +519,7 @@ class BookingAttendeeResource extends Resource
                         })
                         ->requiresConfirmation()
                         ->modalHeading(__('booking_attendee.modals.resend_heading'))
-                        ->modalDescription(fn(BookingAttendee $record) => __('booking_attendee.modals.resend_description', ['email' => $record->email]))
+                        ->modalDescription(fn (BookingAttendee $record) => __('booking_attendee.modals.resend_description', ['email' => $record->email]))
                         ->modalSubmitActionLabel(__('booking_attendee.modals.resend_submit'))
                         ->tooltip(__('booking_attendee.tooltips.resend_ticket')),
 
@@ -530,42 +527,42 @@ class BookingAttendeeResource extends Resource
                         ->label(__('booking_attendee.actions.download_ticket'))
                         ->icon('heroicon-o-arrow-down-tray')
                         ->color('info')
-                        ->url(fn(BookingAttendee $record) => $record->getPdfUrl())
+                        ->url(fn (BookingAttendee $record) => $record->getPdfUrl())
                         ->openUrlInNewTab()
-                        ->visible(fn(BookingAttendee $record) => filled($record->pdf_path))
+                        ->visible(fn (BookingAttendee $record) => filled($record->pdf_path))
                         ->tooltip(__('booking_attendee.tooltips.download_ticket')),
 
                     Action::make('download_identity_card')
                         ->label(__('booking_attendee.actions.download_identity_card'))
                         ->icon('heroicon-o-identification')
                         ->color('info')
-                        ->action(fn(BookingAttendee $record) => response()->download(
+                        ->action(fn (BookingAttendee $record) => response()->download(
                             Storage::disk('local')->path($record->identity_card_path),
                         ))
-                        ->visible(fn(BookingAttendee $record) => $record->hasIdentityCardUpload())
+                        ->visible(fn (BookingAttendee $record) => $record->hasIdentityCardUpload())
                         ->tooltip(__('booking_attendee.tooltips.download_identity_card')),
 
                     Action::make('download_passport')
                         ->label(__('booking_attendee.actions.download_passport'))
                         ->icon('heroicon-o-globe-alt')
                         ->color('info')
-                        ->action(fn(BookingAttendee $record) => response()->download(
+                        ->action(fn (BookingAttendee $record) => response()->download(
                             Storage::disk('local')->path($record->passport_path),
                         ))
-                        ->visible(fn(BookingAttendee $record) => $record->hasPassportUpload())
+                        ->visible(fn (BookingAttendee $record) => $record->hasPassportUpload())
                         ->tooltip(__('booking_attendee.tooltips.download_passport')),
 
                     Action::make('check_in')
-                        ->label(fn(BookingAttendee $record) => $record->checked_in
+                        ->label(fn (BookingAttendee $record) => $record->checked_in
                             ? __('booking_attendee.actions.undo_check_in')
                             : __('booking_attendee.actions.check_in'))
-                        ->icon(fn(BookingAttendee $record) => $record->checked_in
+                        ->icon(fn (BookingAttendee $record) => $record->checked_in
                             ? 'heroicon-o-arrow-uturn-left'
                             : 'heroicon-o-check-badge')
-                        ->color(fn(BookingAttendee $record) => $record->checked_in ? 'warning' : 'primary')
+                        ->color(fn (BookingAttendee $record) => $record->checked_in ? 'warning' : 'primary')
                         ->action(function (BookingAttendee $record) {
                             if ($record->checked_in) {
-                                $record->update(['checked_in' => false, 'checked_in_at' => null]);
+                                $record->setCheckedIn(false);
                                 Notification::make()
                                     ->warning()
                                     ->title(__('booking_attendee.notifications.check_in_undone'))
@@ -582,16 +579,16 @@ class BookingAttendeeResource extends Resource
                         })
                         ->requiresConfirmation()
                         ->modalHeading(__('booking_attendee.modals.check_in_heading'))
-                        ->modalDescription(fn(BookingAttendee $record) => __('booking_attendee.modals.check_in_description', ['name' => $record->getFullName()]))
+                        ->modalDescription(fn (BookingAttendee $record) => __('booking_attendee.modals.check_in_description', ['name' => $record->getFullName()]))
                         ->modalSubmitActionLabel(__('booking_attendee.modals.check_in_submit'))
                         ->tooltip(__('booking_attendee.tooltips.check_in'))
-                        ->visible(fn(BookingAttendee $record) => in_array($record->booking->status, ['confirmed', 'checked_in'])),
+                        ->visible(fn (BookingAttendee $record) => in_array($record->booking->status, ['confirmed', 'checked_in'])),
 
                     Action::make('view_booking')
                         ->label(__('booking_attendee.actions.view_booking'))
                         ->icon('heroicon-o-rectangle-stack')
                         ->color('gray')
-                        ->url(fn(BookingAttendee $record) => BookingResource::getUrl('view', ['record' => $record->booking_id]))
+                        ->url(fn (BookingAttendee $record) => BookingResource::getUrl('view', ['record' => $record->booking_id]))
                         ->openUrlInNewTab(),
                 ])
                     ->label(__('booking_attendee.actions.more_actions'))
@@ -606,8 +603,8 @@ class BookingAttendeeResource extends Resource
                         ->exports([
                             BookingAttendeesExport::make(
                                 visibleTableColumns: collect($table->getColumns())
-                                    ->reject(fn($column) => $column->isToggledHidden())
-                                    ->map(fn($column) => $column->getName())
+                                    ->reject(fn ($column) => $column->isToggledHidden())
+                                    ->map(fn ($column) => $column->getName())
                                     ->values()
                                     ->all()
                             )->queue(),
@@ -626,7 +623,7 @@ class BookingAttendeeResource extends Resource
                             Notification::make()
                                 ->success()
                                 ->title(__('booking_attendee.notifications.ticket_resent'))
-                                ->body("Sent: {$sent}" . ($failed ? ", Failed: {$failed}" : ''))
+                                ->body("Sent: {$sent}".($failed ? ", Failed: {$failed}" : ''))
                                 ->send();
                         })
                         ->requiresConfirmation(),
@@ -637,8 +634,8 @@ class BookingAttendeeResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'      => ListBookingAttendees::route('/'),
-            'view'       => ViewBookingAttendee::route('/{record}'),
+            'index' => ListBookingAttendees::route('/'),
+            'view' => ViewBookingAttendee::route('/{record}'),
             'activities' => ListBookingAttendeeActivities::route('/{record}/activities'),
         ];
     }

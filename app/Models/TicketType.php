@@ -36,7 +36,7 @@ class TicketType extends Model
     }
 
     protected $casts = [
-        'price' => 'decimal:2',
+        'price' => 'decimal:3',
         'sale_start_date' => 'date',
         'sale_end_date' => 'date',
         'is_active' => 'boolean',
@@ -51,6 +51,12 @@ class TicketType extends Model
     public function bookings()
     {
         return $this->hasMany(Booking::class);
+    }
+
+    // A mixed booking stores only its first type on bookings; the others live on attendee rows.
+    public function isInUse(): bool
+    {
+        return $this->bookings()->exists() || BookingAttendee::where('ticket_type_id', $this->id)->exists();
     }
 
     public function dependsOnMany()

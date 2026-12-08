@@ -86,6 +86,8 @@ return [
         'pending_booking_expiry_minutes_helper' => 'Unpaid bookings are automatically cancelled after this many minutes.',
         'show_slot_end_time' => 'Show Time Slot End Time',
         'show_slot_end_time_helper' => 'When off, only the start time is shown for time slots on the booking and kiosk pages (e.g. "09:00" instead of "09:00 - 10:00").',
+        'show_free_label' => 'Show "FREE" for Free Tickets',
+        'show_free_label_helper' => 'When on, tickets priced 0 are shown as "FREE" instead of 0.000 in the booking flow, kiosk and confirmation emails.',
 
         'checkin_date_restriction_enabled' => 'Restrict Check-In to Event Date',
         'checkin_date_restriction_enabled_helper' => 'When enabled, the Check-In Scan page checks the booking\'s event date before allowing check-in.',

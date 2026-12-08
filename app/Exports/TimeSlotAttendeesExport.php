@@ -93,7 +93,7 @@ class TimeSlotAttendeesExport implements FromCollection, WithHeadings, WithMappi
         return array_merge($row, [
             $attendee->ticket_number,
             $attendee->ticketType?->getTranslation('name', app()->getLocale()),
-            number_format($attendee->ticket_price, 2),
+            number_format($attendee->ticket_price, 3),
             $attendee->booking->booking_reference,
             ucfirst(str_replace('_', ' ', $attendee->booking->status)),
             $attendee->email_sent ? 'Yes' : 'No',

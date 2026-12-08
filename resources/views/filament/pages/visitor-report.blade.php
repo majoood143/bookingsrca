@@ -15,12 +15,13 @@
         {{ __('visitor_report.document.period', ['from' => $from->format('Y-m-d'), 'to' => $to->format('Y-m-d')]) }}
     </p>
 
-    <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+    <div class="grid grid-cols-2 gap-4 sm:grid-cols-5">
         @php
             $stats = [
                 ['label' => __('visitor_report.stats.total_visitors'), 'value' => $report['totalVisitors'], 'color' => 'bg-emerald-100 dark:bg-emerald-900/40', 'text' => 'text-emerald-700 dark:text-emerald-300'],
                 ['label' => __('visitor_report.stats.total_bookings'), 'value' => $report['totalBookings'], 'color' => 'bg-gray-100 dark:bg-gray-800', 'text' => 'text-gray-800 dark:text-gray-100'],
                 ['label' => __('visitor_report.stats.checked_in'), 'value' => $report['checkedInCount'], 'color' => 'bg-blue-100 dark:bg-blue-900/40', 'text' => 'text-blue-700 dark:text-blue-300'],
+                ['label' => __('visitor_report.stats.total_entries'), 'value' => $report['totalEntries'], 'color' => 'bg-blue-100 dark:bg-blue-900/40', 'text' => 'text-blue-700 dark:text-blue-300'],
                 ['label' => __('visitor_report.stats.events_covered'), 'value' => $report['eventsCovered'], 'color' => 'bg-purple-100 dark:bg-purple-900/40', 'text' => 'text-purple-700 dark:text-purple-300'],
             ];
         @endphp

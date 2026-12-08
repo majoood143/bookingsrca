@@ -18,20 +18,22 @@ class IndividualTicket extends Mailable implements ShouldQueue
     public function __construct(BookingAttendee $attendee)
     {
         $this->attendee = $attendee;
+        // Set here, not in build(): Laravel applies the locale before build() runs.
+        $this->locale($attendee->booking->locale ?? 'en');
     }
 
     public function build()
     {
         $booking = $this->attendee->booking;
-        $locale  = $booking->locale ?? 'en';
+        $locale = $booking->locale ?? 'en';
 
         $email = $this->locale($locale)
             ->subject(__('event_booking.email.ticket_subject', ['ticket_number' => $this->attendee->ticket_number], $locale))
             ->view('emails.individual-ticket')
             ->with([
                 'attendee' => $this->attendee,
-                'booking'  => $booking,
-                'locale'   => $locale,
+                'booking' => $booking,
+                'locale' => $locale,
             ]);
 
         // Attach PDF ticket
@@ -39,7 +41,7 @@ class IndividualTicket extends Mailable implements ShouldQueue
             $email->attach(
                 Storage::disk('public')->path($this->attendee->pdf_path),
                 [
-                    'as' => 'ticket-' . $this->attendee->ticket_number . '.pdf',
+                    'as' => 'ticket-'.$this->attendee->ticket_number.'.pdf',
                     'mime' => 'application/pdf',
                 ]
             );
@@ -50,7 +52,7 @@ class IndividualTicket extends Mailable implements ShouldQueue
             $email->attach(
                 Storage::disk('public')->path($this->attendee->qr_code),
                 [
-                    'as' => 'qr-code-' . $this->attendee->ticket_number . '.png',
+                    'as' => 'qr-code-'.$this->attendee->ticket_number.'.png',
                     'mime' => 'image/png',
                 ]
             );

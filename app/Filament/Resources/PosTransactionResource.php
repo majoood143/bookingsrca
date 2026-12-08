@@ -6,22 +6,24 @@ use App\Filament\Resources\PosTransactionResource\Pages\ListPosTransactions;
 use App\Filament\Resources\PosTransactionResource\Pages\ViewPosTransaction;
 use App\Filament\Resources\PosTransactionResource\RelationManagers\ItemsRelationManager;
 use App\Filament\Resources\PosTransactionResource\RelationManagers\PaymentsRelationManager;
+use App\Models\BookingSetting;
 use App\Models\PosTransaction;
-use App\Services\Printing\ThermalPrintService;
 use App\Services\PosTransactionService;
+use App\Services\Printing\ThermalPrintService;
 use Exception;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\ViewAction;
+use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Response;
@@ -31,12 +33,14 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class PosTransactionResource extends Resource
 {
     protected static ?string $model = PosTransaction::class;
+
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-receipt-refund';
+
     protected static ?int $navigationSort = 44;
 
     public static function canAccess(): bool
     {
-        return parent::canAccess() && (bool) \App\Models\BookingSetting::get('module_pos_enabled', true);
+        return parent::canAccess() && (bool) BookingSetting::get('module_pos_enabled', true);
     }
 
     public static function canCreate(): bool
@@ -89,7 +93,7 @@ class PosTransactionResource extends Resource
                 TextColumn::make('status')
                     ->label(__('pos.transaction.fields.status'))
                     ->badge()
-                    ->formatStateUsing(fn (string $state) => __('pos.transaction.status.' . $state))
+                    ->formatStateUsing(fn (string $state) => __('pos.transaction.status.'.$state))
                     ->color(fn (string $state) => match ($state) {
                         'completed' => 'success',
                         'voided' => 'gray',
@@ -124,8 +128,8 @@ class PosTransactionResource extends Resource
                     ->label(__('pos.transaction.fields.cashier')),
                 Filter::make('created_at')
                     ->schema([
-                        \Filament\Forms\Components\DatePicker::make('from'),
-                        \Filament\Forms\Components\DatePicker::make('until'),
+                        DatePicker::make('from'),
+                        DatePicker::make('until'),
                     ])
                     ->query(function (Builder $query, array $data): Builder {
                         return $query
@@ -228,7 +232,7 @@ class PosTransactionResource extends Resource
                     Action::make('viewPayments')
                         ->label(__('pos.transaction.actions.view_payments'))
                         ->icon('heroicon-o-banknotes')
-                        ->modalHeading(fn (PosTransaction $record) => __('pos.transaction.actions.view_payments') . ' - ' . $record->transaction_number)
+                        ->modalHeading(fn (PosTransaction $record) => __('pos.transaction.actions.view_payments').' - '.$record->transaction_number)
                         ->modalContent(fn (PosTransaction $record) => view('filament.modals.pos-payments', [
                             'payments' => $record->payments,
                         ]))
@@ -253,11 +257,11 @@ class PosTransactionResource extends Resource
 
                     DeleteAction::make()
                         ->label(__('pos.transaction.actions.delete'))
-                        ->before(function (PosTransaction $record) {
-                            if (!$record->canBeDeleted()) {
+                        ->before(function (PosTransaction $record, $action) {
+                            if (! $record->canBeDeleted()) {
                                 Notification::make()->danger()->title(__('pos.transaction.notifications.cannot_delete'))->send();
 
-                                return false;
+                                $action->cancel();
                             }
                         })
                         ->successNotificationTitle(__('pos.transaction.notifications.deleted')),
@@ -274,7 +278,7 @@ class PosTransactionResource extends Resource
         $locale = app()->getLocale();
         $record->loadMissing(['items.itemable', 'terminal', 'cashier', 'customer']);
 
-        $filename = __('pos.transaction.invoice.filename', ['number' => $record->transaction_number], $locale) . '.pdf';
+        $filename = __('pos.transaction.invoice.filename', ['number' => $record->transaction_number], $locale).'.pdf';
 
         $pdf = Pdf::view('reports.pos-transaction-invoice-pdf', [
             'transaction' => $record,
@@ -282,7 +286,7 @@ class PosTransactionResource extends Resource
         ])->format('a4');
 
         return Response::streamDownload(
-            fn () => print($pdf->generatePdfContent()),
+            fn () => print ($pdf->generatePdfContent()),
             $filename,
             ['Content-Type' => 'application/pdf'],
         );
@@ -293,7 +297,7 @@ class PosTransactionResource extends Resource
         $locale = app()->getLocale();
         $record->loadMissing(['items.itemable', 'customer']);
 
-        $filename = __('pos.packaging_slip.filename', ['number' => $record->transaction_number], $locale) . '.pdf';
+        $filename = __('pos.packaging_slip.filename', ['number' => $record->transaction_number], $locale).'.pdf';
 
         $pdf = Pdf::view('reports.pos-packaging-slip-pdf', [
             'documentTitle' => __('pos.packaging_slip.document_title', [], $locale),
@@ -307,7 +311,7 @@ class PosTransactionResource extends Resource
         ])->format('a4');
 
         return Response::streamDownload(
-            fn () => print($pdf->generatePdfContent()),
+            fn () => print ($pdf->generatePdfContent()),
             $filename,
             ['Content-Type' => 'application/pdf'],
         );
@@ -318,7 +322,7 @@ class PosTransactionResource extends Resource
         $locale = app()->getLocale();
         $record->loadMissing(['items.itemable', 'customer', 'deliveryPerson']);
 
-        $filename = __('pos.delivery_note.filename', ['number' => $record->transaction_number], $locale) . '.pdf';
+        $filename = __('pos.delivery_note.filename', ['number' => $record->transaction_number], $locale).'.pdf';
 
         $pdf = Pdf::view('reports.pos-delivery-note-pdf', [
             'documentTitle' => __('pos.delivery_note.document_title', [], $locale),
@@ -328,13 +332,13 @@ class PosTransactionResource extends Resource
             'customerPhone' => $record->customer?->mobile,
             'address' => $record->shipping_address,
             'deliveryPerson' => $record->deliveryPerson?->name,
-            'status' => $record->shipping_status ? __('pos.screen.shipping_modal.statuses.' . $record->shipping_status, [], $locale) : null,
+            'status' => $record->shipping_status ? __('pos.screen.shipping_modal.statuses.'.$record->shipping_status, [], $locale) : null,
             'items' => static::itemLines($record, $locale),
             'locale' => $locale,
         ])->format('a4');
 
         return Response::streamDownload(
-            fn () => print($pdf->generatePdfContent()),
+            fn () => print ($pdf->generatePdfContent()),
             $filename,
             ['Content-Type' => 'application/pdf'],
         );

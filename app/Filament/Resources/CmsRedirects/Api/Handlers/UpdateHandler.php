@@ -1,14 +1,18 @@
 <?php
+
 namespace App\Filament\Resources\CmsRedirects\Api\Handlers;
 
-use Illuminate\Http\Request;
-use Rupadana\ApiService\Http\Handlers;
 use App\Filament\Resources\CmsRedirectResource;
 use App\Filament\Resources\CmsRedirects\Api\Requests\UpdateCmsRedirectRequest;
+use Illuminate\Http\JsonResponse;
+use Rupadana\ApiService\Http\Handlers;
 
-class UpdateHandler extends Handlers {
-    public static string | null $uri = '/{id}';
-    public static string | null $resource = CmsRedirectResource::class;
+class UpdateHandler extends Handlers
+{
+    public static ?string $uri = '/{id}';
+
+    public static ?string $resource = CmsRedirectResource::class;
+
     protected static string $permission = 'Update:CmsRedirect';
 
     public static function getMethod()
@@ -16,16 +20,15 @@ class UpdateHandler extends Handlers {
         return Handlers::PUT;
     }
 
-    public static function getModel() {
+    public static function getModel()
+    {
         return static::$resource::getModel();
     }
-
 
     /**
      * Update CmsRedirect
      *
-     * @param UpdateCmsRedirectRequest $request
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function handler(UpdateCmsRedirectRequest $request)
     {
@@ -33,12 +36,14 @@ class UpdateHandler extends Handlers {
 
         $model = static::getModel()::find($id);
 
-        if (!$model) return static::sendNotFoundResponse();
+        if (! $model) {
+            return static::sendNotFoundResponse();
+        }
 
-        $model->fill($request->all());
+        $model->fill($request->validated());
 
         $model->save();
 
-        return static::sendSuccessResponse($model, "Successfully Update Resource");
+        return static::sendSuccessResponse($model, 'Successfully Update Resource');
     }
 }

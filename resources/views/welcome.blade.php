@@ -153,7 +153,7 @@
                                 <div class="text-sm">
                                     @if (is_null($minPrice))
                                         &nbsp;
-                                    @elseif ($minPrice <= 0)
+                                    @elseif ($minPrice <= 0 && \App\Models\BookingSetting::get('show_free_label', true))
                                         <span class="font-bold text-gray-900">{{ __('home.card.free') }}</span>
                                     @else
                                         <span class="text-gray-500">{{ __('home.card.from') }}</span>

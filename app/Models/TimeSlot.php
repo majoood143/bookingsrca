@@ -3,15 +3,14 @@
 namespace App\Models;
 
 use Carbon\Carbon;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\Translatable\HasTranslations;
 
 class TimeSlot extends Model
 {
-
     use HasFactory, HasTranslations, LogsActivity;
 
     protected $translatable = ['label'];
@@ -29,6 +28,7 @@ class TimeSlot extends Model
         'current_bookings',
         'is_active',
         'booking_channel',
+        'is_all_day',
     ];
 
     public function getActivitylogOptions(): LogOptions
@@ -47,6 +47,7 @@ class TimeSlot extends Model
         'show_label_online' => 'boolean',
         'show_label_kiosk' => 'boolean',
         'show_capacity_online' => 'boolean',
+        'is_all_day' => 'boolean',
     ];
 
     // MySQL's native DATE column silently truncates a full "Y-m-d H:i:s"
@@ -70,21 +71,33 @@ class TimeSlot extends Model
         return $this->hasMany(Booking::class);
     }
 
+    // Active slots of the kind the event currently sells: its all-day slots when
+    // it is "dates only", its timed ones otherwise. The other kind is kept but dormant.
+    public function scopeSellable($query)
+    {
+        return $query->where('time_slots.is_active', true)
+            ->whereHas('event', fn ($event) => $event->whereColumn('events.dates_only', 'time_slots.is_all_day'));
+    }
+
     // Helper methods
+
+    public function matchesEventMode(): bool
+    {
+        return (bool) $this->is_all_day === (bool) $this->event->dates_only;
+    }
+
+    // When selling stops (before any cutoff): a timed slot at its start, an all-day one at midnight.
+    public function getSalesEndDateTime(): Carbon
+    {
+        return $this->is_all_day ? $this->date->copy()->addDay()->startOfDay() : $this->getStartDateTime();
+    }
 
     // Quantity currently held against this slot: confirmed bookings plus pending
     // ones still awaiting payment. Computed live (not from the current_bookings
     // counter, which only updates on confirm()) so in-flight checkouts count too.
     public function getActiveBookedQuantity(): int
     {
-        return (int) $this->bookings()
-            ->where(function ($query) {
-                $query->where('status', 'confirmed')
-                    ->orWhere(function ($query) {
-                        $query->where('status', 'pending')->where('payment_status', '!=', 'failed');
-                    });
-            })
-            ->sum('quantity');
+        return (int) $this->bookings()->holdingCapacity()->sum('quantity');
     }
 
     public function getRemainingCapacity()
@@ -94,7 +107,7 @@ class TimeSlot extends Model
 
     public function isAvailable($quantity = 1)
     {
-        return $this->is_active && $this->getRemainingCapacity() >= $quantity;
+        return $this->is_active && $this->matchesEventMode() && $this->getRemainingCapacity() >= $quantity;
     }
 
     public function isBookableOnline(): bool
@@ -143,7 +156,7 @@ class TimeSlot extends Model
     // "today" by the `datetime:H:i` cast.
     public function getStartDateTime(): Carbon
     {
-        return Carbon::parse($this->date->format('Y-m-d') . ' ' . $this->start_time->format('H:i:s'));
+        return Carbon::parse($this->date->format('Y-m-d').' '.$this->start_time->format('H:i:s'));
     }
 
     // Real end instant, rolled to the next calendar day when the slot is
@@ -151,7 +164,7 @@ class TimeSlot extends Model
     // whether "now" still falls within the slot.
     public function getEndDateTime(): Carbon
     {
-        $end = Carbon::parse($this->date->format('Y-m-d') . ' ' . $this->end_time->format('H:i:s'));
+        $end = Carbon::parse($this->date->format('Y-m-d').' '.$this->end_time->format('H:i:s'));
 
         return $this->isOvernight() ? $end->addDay() : $end;
     }
@@ -160,14 +173,27 @@ class TimeSlot extends Model
     // when the slot rolls over midnight (e.g. "00:30 (next day)").
     public function getEndTimeLabel(): string
     {
+        if ($this->is_all_day) {
+            return __('time_slot.all_day');
+        }
+
         $label = BookingSetting::formatTime($this->end_time);
 
-        return $this->isOvernight() ? $label . ' ' . __('time_slot.suffix.next_day') : $label;
+        return $this->isOvernight() ? $label.' '.__('time_slot.suffix.next_day') : $label;
     }
 
-    public function getTimeRange()
+    public function getStartTimeLabel(): string
     {
-        return BookingSetting::formatTime($this->start_time) . ' - ' . $this->getEndTimeLabel();
+        return $this->is_all_day ? __('time_slot.all_day') : BookingSetting::formatTime($this->start_time);
+    }
+
+    public function getTimeRange(?string $locale = null)
+    {
+        if ($this->is_all_day) {
+            return __('time_slot.all_day', [], $locale);
+        }
+
+        return BookingSetting::formatTime($this->start_time).' - '.$this->getEndTimeLabel();
     }
 
     // Admin-facing label for this slot (e.g. "Bus 2"), falling back to an

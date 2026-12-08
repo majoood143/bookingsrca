@@ -21,7 +21,9 @@
         $progressSteps[] = ['value' => 0, 'label' => __('kiosk_booking.choose_event.heading')];
     }
     if ($kiosk->is_active) {
-        $progressSteps[] = ['value' => 2, 'label' => __('kiosk_booking.progress.time')];
+        if (! ($event->dates_only ?? false)) {
+            $progressSteps[] = ['value' => 2, 'label' => __('kiosk_booking.progress.time')];
+        }
         $progressSteps[] = ['value' => 3, 'label' => __('kiosk_booking.progress.tickets')];
         if (isset($extraServices) && $extraServices->isNotEmpty()) {
             $progressSteps[] = ['value' => 4, 'label' => __('kiosk_booking.progress.extras')];
@@ -415,7 +417,7 @@
                             <p class="text-xs text-gray-400 uppercase tracking-wider font-bold mb-1">
                                 {{ __('kiosk_booking.confirmation.amount_due') }}</p>
                             <p class="text-2xl font-black text-amber-600">
-                                @include('partials.currency-amount', ['amount' => $confirmedBooking->total_price])</p>
+                                @include('partials.currency-amount', ['amount' => $confirmedBooking->total_price, 'free' => true])</p>
                         </div>
                     @endif
                 </div>

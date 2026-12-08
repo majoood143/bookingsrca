@@ -1,14 +1,18 @@
 <?php
+
 namespace App\Filament\Resources\PaymentGatewayLogs\Api\Handlers;
 
-use Illuminate\Http\Request;
-use Rupadana\ApiService\Http\Handlers;
 use App\Filament\Resources\PaymentGatewayLogResource;
 use App\Filament\Resources\PaymentGatewayLogs\Api\Requests\CreatePaymentGatewayLogRequest;
+use Illuminate\Http\JsonResponse;
+use Rupadana\ApiService\Http\Handlers;
 
-class CreateHandler extends Handlers {
-    public static string | null $uri = '/';
-    public static string | null $resource = PaymentGatewayLogResource::class;
+class CreateHandler extends Handlers
+{
+    public static ?string $uri = '/';
+
+    public static ?string $resource = PaymentGatewayLogResource::class;
+
     protected static string $permission = 'Create:PaymentGatewayLog';
 
     public static function getMethod()
@@ -16,24 +20,24 @@ class CreateHandler extends Handlers {
         return Handlers::POST;
     }
 
-    public static function getModel() {
+    public static function getModel()
+    {
         return static::$resource::getModel();
     }
 
     /**
      * Create PaymentGatewayLog
      *
-     * @param CreatePaymentGatewayLogRequest $request
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function handler(CreatePaymentGatewayLogRequest $request)
     {
         $model = new (static::getModel());
 
-        $model->fill($request->all());
+        $model->fill($request->validated());
 
         $model->save();
 
-        return static::sendSuccessResponse($model, "Successfully Create Resource");
+        return static::sendSuccessResponse($model, 'Successfully Create Resource');
     }
 }

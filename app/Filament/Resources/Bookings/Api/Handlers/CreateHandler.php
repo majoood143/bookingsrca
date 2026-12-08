@@ -1,14 +1,19 @@
 <?php
+
 namespace App\Filament\Resources\Bookings\Api\Handlers;
 
-use Illuminate\Http\Request;
-use Rupadana\ApiService\Http\Handlers;
 use App\Filament\Resources\BookingResource;
 use App\Filament\Resources\Bookings\Api\Requests\CreateBookingRequest;
+use App\Services\StaffBookingService;
+use Exception;
+use Rupadana\ApiService\Http\Handlers;
 
-class CreateHandler extends Handlers {
-    public static string | null $uri = '/';
-    public static string | null $resource = BookingResource::class;
+class CreateHandler extends Handlers
+{
+    public static ?string $uri = '/';
+
+    public static ?string $resource = BookingResource::class;
+
     protected static string $permission = 'Create:Booking';
 
     public static function getMethod()
@@ -16,24 +21,31 @@ class CreateHandler extends Handlers {
         return Handlers::POST;
     }
 
-    public static function getModel() {
+    public static function getModel()
+    {
         return static::$resource::getModel();
     }
 
-    /**
-     * Create Booking
-     *
-     * @param CreateBookingRequest $request
-     * @return \Illuminate\Http\JsonResponse
-     */
-    public function handler(CreateBookingRequest $request)
+    public function handler(CreateBookingRequest $request, StaffBookingService $bookings)
     {
-        $model = new (static::getModel());
+        $data = $request->validated();
+        $payment = $data['payment'] ?? [];
 
-        $model->fill($request->all());
+        try {
+            $booking = $bookings->create(
+                data: $data,
+                attendees: $data['attendees'],
+                payment: [
+                    'payment_method' => $payment['method'] ?? 'cash',
+                    'amount' => $payment['amount'] ?? 0,
+                    'reference' => $payment['reference'] ?? null,
+                    'notes' => $payment['notes'] ?? null,
+                ],
+            );
+        } catch (Exception $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
-        $model->save();
-
-        return static::sendSuccessResponse($model, "Successfully Create Resource");
+        return static::sendSuccessResponse($booking->fresh(), 'Successfully Create Resource')->setStatusCode(201);
     }
 }

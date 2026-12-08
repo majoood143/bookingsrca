@@ -2,13 +2,13 @@
 
 namespace App\Filament\Resources\BookingResource\Pages;
 
-use Filament\Actions\CreateAction;
-use Filament\Schemas\Components\Tabs\Tab;
-use App\Models\Booking;
-use App\Filament\Resources\BookingResource;
 use App\Exports\BookingsExport;
-use Filament\Actions;
+use App\Filament\Pages\BookingWizard;
+use App\Filament\Resources\BookingResource;
+use App\Models\Booking;
+use Filament\Actions\Action;
 use Filament\Resources\Pages\ListRecords;
+use Filament\Schemas\Components\Tabs\Tab;
 use Illuminate\Database\Eloquent\Builder;
 use pxlrbt\FilamentExcel\Actions\Pages\ExportAction;
 
@@ -24,13 +24,16 @@ class ListBookings extends ListRecords
                 ->icon('heroicon-o-arrow-down-tray')
                 ->exports([
                     BookingsExport::make()
-                        ->withFilename(fn () => 'bookings-' . now()->format('Y-m-d'))
+                        ->withFilename(fn () => 'bookings-'.now()->format('Y-m-d'))
                         ->queue(),
                 ]),
 
-            CreateAction::make()
+            // One admin booking screen: the wizard prices through the same engine as web and kiosk.
+            Action::make('new_booking')
                 ->label(__('booking.actions.new_booking'))
-                ->icon('heroicon-o-plus'),
+                ->icon('heroicon-o-plus')
+                ->url(fn () => BookingWizard::getUrl())
+                ->visible(fn () => BookingWizard::canAccess()),
         ];
     }
 
@@ -38,31 +41,31 @@ class ListBookings extends ListRecords
     {
         return [
             'all' => Tab::make(__('booking.tabs.all'))
-                ->badge(fn() => Booking::count()),
+                ->badge(fn () => Booking::count()),
 
             'pending' => Tab::make(__('booking.tabs.pending'))
-                ->modifyQueryUsing(fn(Builder $query) => $query->where('status', 'pending'))
-                ->badge(fn() => Booking::where('status', 'pending')->count())
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'pending'))
+                ->badge(fn () => Booking::where('status', 'pending')->count())
                 ->badgeColor('warning'),
 
             'confirmed' => Tab::make(__('booking.tabs.confirmed'))
-                ->modifyQueryUsing(fn(Builder $query) => $query->where('status', 'confirmed'))
-                ->badge(fn() => Booking::where('status', 'confirmed')->count())
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'confirmed'))
+                ->badge(fn () => Booking::where('status', 'confirmed')->count())
                 ->badgeColor('success'),
 
             'checked_in' => Tab::make(__('booking.tabs.checked_in'))
-                ->modifyQueryUsing(fn(Builder $query) => $query->where('status', 'checked_in'))
-                ->badge(fn() => Booking::where('status', 'checked_in')->count())
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'checked_in'))
+                ->badge(fn () => Booking::where('status', 'checked_in')->count())
                 ->badgeColor('primary'),
 
             'cancelled' => Tab::make(__('booking.tabs.cancelled'))
-                ->modifyQueryUsing(fn(Builder $query) => $query->where('status', 'cancelled'))
-                ->badge(fn() => Booking::where('status', 'cancelled')->count())
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'cancelled'))
+                ->badge(fn () => Booking::where('status', 'cancelled')->count())
                 ->badgeColor('danger'),
 
             'refunded' => Tab::make(__('booking.tabs.refunded'))
-                ->modifyQueryUsing(fn(Builder $query) => $query->where('status', 'refunded'))
-                ->badge(fn() => Booking::where('status', 'refunded')->count())
+                ->modifyQueryUsing(fn (Builder $query) => $query->where('status', 'refunded'))
+                ->badge(fn () => Booking::where('status', 'refunded')->count())
                 ->badgeColor('gray'),
         ];
     }

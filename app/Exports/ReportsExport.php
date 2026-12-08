@@ -5,16 +5,16 @@ namespace App\Exports;
 use App\Models\Booking;
 use Illuminate\Support\Carbon;
 use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
-use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class ReportsExport implements FromCollection, WithHeadings, WithMapping, WithStyles, WithTitle, ShouldAutoSize
+class ReportsExport implements FromCollection, ShouldAutoSize, WithHeadings, WithMapping, WithStyles, WithTitle
 {
     public function __construct(
         protected Carbon $from,
@@ -33,6 +33,7 @@ class ReportsExport implements FromCollection, WithHeadings, WithMapping, WithSt
     {
         $query = Booking::query()
             ->with(['event', 'timeSlot', 'ticketType', 'attendees', 'extraServices'])
+            ->withCount('entries')
             ->whereBetween('created_at', [$this->from, $this->to])
             ->whereIn('status', ['confirmed', 'checked_in'])
             ->orderBy('created_at', 'desc');
@@ -70,6 +71,7 @@ class ReportsExport implements FromCollection, WithHeadings, WithMapping, WithSt
             __('reports.export.headings.cancelled_at'),
             __('reports.export.headings.refunded_at'),
             __('reports.export.headings.created_at'),
+            __('reports.stats.total_entries'),
         ];
     }
 
@@ -78,7 +80,7 @@ class ReportsExport implements FromCollection, WithHeadings, WithMapping, WithSt
         $locale = app()->getLocale();
 
         $attendeeNames = $booking->attendees
-            ->map(fn($a) => $a->first_name . ' ' . $a->last_name)
+            ->map(fn ($a) => $a->first_name.' '.$a->last_name)
             ->implode(', ');
 
         $timeSlotLabel = $booking->timeSlot
@@ -92,15 +94,16 @@ class ReportsExport implements FromCollection, WithHeadings, WithMapping, WithSt
             $timeSlotLabel,
             $booking->ticketType?->getTranslation('name', $locale) ?? '',
             $booking->quantity,
-            number_format((float) $booking->ticket_price, 2),
-            number_format((float) $booking->services_price, 2),
-            number_format((float) $booking->total_price, 2),
+            number_format((float) $booking->ticket_price, 3),
+            number_format((float) $booking->services_price, 3),
+            number_format((float) $booking->total_price, 3),
             ucfirst(str_replace('_', ' ', $booking->status)),
             $attendeeNames,
             $booking->confirmed_at?->format('Y-m-d H:i') ?? '',
             $booking->cancelled_at?->format('Y-m-d H:i') ?? '',
             $booking->refunded_at?->format('Y-m-d H:i') ?? '',
             $booking->created_at?->format('Y-m-d H:i') ?? '',
+            $booking->entries_count,
         ];
     }
 
@@ -110,7 +113,7 @@ class ReportsExport implements FromCollection, WithHeadings, WithMapping, WithSt
             1 => [
                 'font' => ['bold' => true, 'color' => ['argb' => 'FFFFFFFF']],
                 'fill' => [
-                    'fillType'   => Fill::FILL_SOLID,
+                    'fillType' => Fill::FILL_SOLID,
                     'startColor' => ['argb' => 'FFF59E0B'],
                 ],
                 'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER],

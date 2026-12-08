@@ -38,7 +38,7 @@ class PaymentsRelationManager extends RelationManager
                 ->numeric()
                 ->prefix(fn () => new HtmlString(view('partials.currency-label')->render()))
                 ->required()
-                ->minValue(0.01)
+                ->minValue(0.001)
                 ->default(fn() => $this->getOwnerRecord()->balance_due),
 
             TextInput::make('reference')

@@ -17,7 +17,7 @@ class PromoCodeUsage extends Model
     ];
 
     protected $casts = [
-        'discount_amount' => 'decimal:2',
+        'discount_amount' => 'decimal:3',
         'used_at'         => 'datetime',
     ];
 

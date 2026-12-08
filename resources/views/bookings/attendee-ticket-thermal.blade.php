@@ -153,7 +153,7 @@
     </div>
     <div class="info-row">
         <span class="info-key">{{ $t('time') }}</span>
-        <span class="info-val">{{ $booking->timeSlot->getTimeRange() }}</span>
+        <span class="info-val">{{ $booking->timeSlot->getTimeRange($locale) }}</span>
     </div>
     <div class="info-row">
         <span class="info-key">{{ $t('location') }}</span>
@@ -161,6 +161,12 @@
     </div>
 
     <div class="divider"></div>
+
+    @if ($booking->event->gate_token)
+        <div style="text-align: center;">
+            <img src="{{ \App\Support\QrCode::dataUri($attendee->ticket_number, 260) }}" alt="{{ $attendee->ticket_number }}">
+        </div>
+    @endif
 
     <div class="barcode-strip">
         <img src="{{ $barcode }}" alt="{{ $t('booking_reference') }}">

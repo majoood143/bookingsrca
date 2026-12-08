@@ -19,7 +19,7 @@ class BookingPayment extends Model
     ];
 
     protected $casts = [
-        'amount' => 'decimal:2',
+        'amount' => 'decimal:3',
     ];
 
     protected static function boot()

@@ -2,51 +2,49 @@
 
 namespace App\Filament\Resources;
 
-use Filament\Schemas\Schema;
-use Filament\Schemas\Components\Section;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\DatePicker;
-use Filament\Schemas\Components\Grid;
-use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\RichEditor;
-use Filament\Forms\Components\Placeholder;
-use Illuminate\Support\HtmlString;
-use Filament\Forms\Components\Toggle;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Columns\IconColumn;
-use Filament\Tables\Filters\SelectFilter;
-use Filament\Tables\Filters\TernaryFilter;
-use Filament\Tables\Filters\Filter;
-use Filament\Actions\ActionGroup;
-use Filament\Actions\ViewAction;
-use Filament\Actions\EditAction;
-use Filament\Actions\Action;
-use Filament\Notifications\Notification;
-use Filament\Actions\DeleteAction;
-use Filament\Support\Enums\Size;
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
-use Filament\Actions\BulkAction;
-use Filament\Actions\CreateAction;
-use App\Filament\Resources\TicketTypeResource\Pages\ListTicketTypes;
 use App\Filament\Resources\TicketTypeResource\Pages\CreateTicketType;
 use App\Filament\Resources\TicketTypeResource\Pages\EditTicketType;
 use App\Filament\Resources\TicketTypeResource\Pages\ListTicketTypeActivities;
-use App\Filament\Resources\TicketTypeResource\Pages;
+use App\Filament\Resources\TicketTypeResource\Pages\ListTicketTypes;
 use App\Models\TicketType;
-use App\Models\Event;
-use Filament\Forms;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\CreateAction;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\RichEditor;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
-use Filament\Tables;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Support\Enums\Size;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Filament\Schemas\Components\Utilities\Get;
+use Illuminate\Support\HtmlString;
 
 class TicketTypeResource extends Resource
 {
     protected static ?string $model = TicketType::class;
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-ticket';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-ticket';
+
     protected static ?int $navigationSort = 3;
 
     public static function getNavigationGroup(): ?string
@@ -79,7 +77,7 @@ class TicketTypeResource extends Resource
                         Select::make('event_id')
                             ->label(__('ticket_type.fields.event'))
                             ->relationship('event', 'title')
-                            ->getOptionLabelFromRecordUsing(fn($record) => $record->getTranslation('title', 'en'))
+                            ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('title', 'en'))
                             ->searchable(['title->en', 'title->ar'])
                             ->preload()
                             ->required()
@@ -99,7 +97,7 @@ class TicketTypeResource extends Resource
                                     ->required(),
                                 Select::make('status')
                                     ->options([
-                                        'draft'     => __('ticket_type.create_event_form.draft'),
+                                        'draft' => __('ticket_type.create_event_form.draft'),
                                         'published' => __('ticket_type.create_event_form.published'),
                                     ])
                                     ->default('published')
@@ -170,7 +168,7 @@ class TicketTypeResource extends Resource
                                     ->prefix('OMR')
                                     ->minValue(0)
                                     ->maxValue(999999.99)
-                                    ->step(0.01)
+                                    ->step(0.001)
                                     ->default(0)
                                     ->helperText(__('ticket_type.fields.price_helper')),
 
@@ -192,7 +190,7 @@ class TicketTypeResource extends Resource
                                     ->dehydrated(false)
                                     ->suffix(__('ticket_type.suffix.sold'))
                                     ->helperText(__('ticket_type.fields.quantity_sold_helper'))
-                                    ->visible(fn($record) => $record !== null),
+                                    ->visible(fn ($record) => $record !== null),
                             ]),
                     ])
                     ->columns(1)
@@ -220,7 +218,7 @@ class TicketTypeResource extends Resource
                         Placeholder::make('sale_period_info')
                             ->label('')
                             ->content(function ($record) {
-                                if (!$record) {
+                                if (! $record) {
                                     return __('ticket_type.sale_period_status.pending');
                                 }
 
@@ -228,29 +226,29 @@ class TicketTypeResource extends Resource
                                 $startDate = $record->sale_start_date?->format('Y-m-d');
                                 $endDate = $record->sale_end_date?->format('Y-m-d');
 
-                                if (!$startDate && !$endDate) {
+                                if (! $startDate && ! $endDate) {
                                     return new HtmlString(
-                                        "<span class='text-green-600 font-medium'>" . __('ticket_type.sale_period_status.always_available') . "</span>"
+                                        "<span class='text-green-600 font-medium'>".__('ticket_type.sale_period_status.always_available').'</span>'
                                     );
                                 }
 
                                 if ($startDate && $now < $startDate) {
                                     return new HtmlString(
-                                        "<span class='text-orange-600 font-medium'>" . __('ticket_type.sale_period_status.not_yet', ['date' => $startDate]) . "</span>"
+                                        "<span class='text-orange-600 font-medium'>".__('ticket_type.sale_period_status.not_yet', ['date' => $startDate]).'</span>'
                                     );
                                 }
 
                                 if ($endDate && $now > $endDate) {
                                     return new HtmlString(
-                                        "<span class='text-red-600 font-medium'>" . __('ticket_type.sale_period_status.ended', ['date' => $endDate]) . "</span>"
+                                        "<span class='text-red-600 font-medium'>".__('ticket_type.sale_period_status.ended', ['date' => $endDate]).'</span>'
                                     );
                                 }
 
                                 return new HtmlString(
-                                    "<span class='text-green-600 font-medium'>" . __('ticket_type.sale_period_status.currently') . "</span>"
+                                    "<span class='text-green-600 font-medium'>".__('ticket_type.sale_period_status.currently').'</span>'
                                 );
                             })
-                            ->visible(fn($record) => $record !== null),
+                            ->visible(fn ($record) => $record !== null),
                     ])
                     ->columns(1)
                     ->collapsible()
@@ -287,7 +285,7 @@ class TicketTypeResource extends Resource
                             ->searchable(),
                     ])
                     ->collapsible()
-                    ->collapsed(fn ($record) => !$record?->dependsOnMany()->exists()),
+                    ->collapsed(fn ($record) => ! $record?->dependsOnMany()->exists()),
 
                 Section::make(__('ticket_type.sections.sales_overview'))
                     ->description(__('ticket_type.sections.sales_overview_desc'))
@@ -295,7 +293,7 @@ class TicketTypeResource extends Resource
                         Placeholder::make('sales_info')
                             ->label('')
                             ->content(function ($record) {
-                                if (!$record) {
+                                if (! $record) {
                                     return __('ticket_type.sales_info.pending');
                                 }
 
@@ -313,22 +311,22 @@ class TicketTypeResource extends Resource
                                     <div class='space-y-4'>
                                         <div class='grid grid-cols-3 gap-4 text-sm'>
                                             <div class='bg-blue-50 p-3 rounded-lg'>
-                                                <div class='text-xs text-gray-600 mb-1'>" . __('ticket_type.sales_info.sold') . "</div>
+                                                <div class='text-xs text-gray-600 mb-1'>".__('ticket_type.sales_info.sold')."</div>
                                                 <div class='text-2xl font-bold text-blue-600'>{$record->quantity_sold}</div>
                                             </div>
                                             <div class='bg-{$color}-50 p-3 rounded-lg'>
-                                                <div class='text-xs text-gray-600 mb-1'>" . __('ticket_type.sales_info.available') . "</div>
+                                                <div class='text-xs text-gray-600 mb-1'>".__('ticket_type.sales_info.available')."</div>
                                                 <div class='text-2xl font-bold text-{$color}-600'>{$remaining}</div>
                                             </div>
                                             <div class='bg-gray-50 p-3 rounded-lg'>
-                                                <div class='text-xs text-gray-600 mb-1'>" . __('ticket_type.sales_info.total') . "</div>
+                                                <div class='text-xs text-gray-600 mb-1'>".__('ticket_type.sales_info.total')."</div>
                                                 <div class='text-2xl font-bold text-gray-900'>{$record->quantity_available}</div>
                                             </div>
                                         </div>
 
                                         <div>
                                             <div class='flex justify-between text-xs text-gray-600 mb-1'>
-                                                <span>" . __('ticket_type.sales_info.sales_progress') . "</span>
+                                                <span>".__('ticket_type.sales_info.sales_progress')."</span>
                                                 <span>{$percentage}%</span>
                                             </div>
                                             <div class='w-full bg-gray-200 rounded-full h-3'>
@@ -338,20 +336,20 @@ class TicketTypeResource extends Resource
 
                                         <div class='grid grid-cols-2 gap-4 text-sm pt-3 border-t'>
                                             <div>
-                                                <div class='text-xs text-gray-600'>" . __('ticket_type.sales_info.revenue_generated') . "</div>
-                                                <div class='text-lg font-bold text-green-600'>OMR" . number_format($totalRevenue, 3) . "</div>
+                                                <div class='text-xs text-gray-600'>".__('ticket_type.sales_info.revenue_generated')."</div>
+                                                <div class='text-lg font-bold text-green-600'>OMR".number_format($totalRevenue, 3)."</div>
                                             </div>
                                             <div>
-                                                <div class='text-xs text-gray-600'>" . __('ticket_type.sales_info.potential_revenue') . "</div>
-                                                <div class='text-lg font-bold text-gray-900'>OMR" . number_format($potentialRevenue, 3) . "</div>
+                                                <div class='text-xs text-gray-600'>".__('ticket_type.sales_info.potential_revenue')."</div>
+                                                <div class='text-lg font-bold text-gray-900'>OMR".number_format($potentialRevenue, 3).'</div>
                                             </div>
                                         </div>
                                     </div>
-                                ");
+                                ');
                             })
-                            ->visible(fn($record) => $record !== null),
+                            ->visible(fn ($record) => $record !== null),
                     ])
-                    ->visible(fn($record) => $record !== null)
+                    ->visible(fn ($record) => $record !== null)
                     ->collapsible(),
             ])
             ->columns(1);
@@ -363,7 +361,7 @@ class TicketTypeResource extends Resource
             ->columns([
                 TextColumn::make('event.title')
                     ->label(__('ticket_type.columns.event'))
-                    ->getStateUsing(fn($record) => $record->event->getTranslation('title', app()->getLocale()))
+                    ->getStateUsing(fn ($record) => $record->event->getTranslation('title', app()->getLocale()))
                     ->searchable(['title->en', 'title->ar'])
                     ->sortable()
                     ->weight('medium')
@@ -372,7 +370,7 @@ class TicketTypeResource extends Resource
 
                 TextColumn::make('name')
                     ->label(__('ticket_type.columns.name'))
-                    ->getStateUsing(fn($record) => $record->getTranslation('name', app()->getLocale()))
+                    ->getStateUsing(fn ($record) => $record->getTranslation('name', app()->getLocale()))
                     ->searchable(['name->en', 'name->ar'])
                     ->sortable()
                     ->weight('bold')
@@ -402,17 +400,17 @@ class TicketTypeResource extends Resource
 
                 TextColumn::make('remaining_quantity')
                     ->label(__('ticket_type.columns.available'))
-                    ->getStateUsing(fn($record) => $record->getRemainingQuantity())
+                    ->getStateUsing(fn ($record) => $record->getRemainingQuantity())
                     ->badge()
-                    ->color(fn($state) => match (true) {
+                    ->color(fn ($state) => match (true) {
                         $state > 50 => 'success',
                         $state > 20 => 'info',
-                        $state > 0  => 'warning',
-                        default     => 'danger',
+                        $state > 0 => 'warning',
+                        default => 'danger',
                     })
-                    ->icon(fn($state) => match (true) {
+                    ->icon(fn ($state) => match (true) {
                         $state > 0 => 'heroicon-o-check-circle',
-                        default    => 'heroicon-o-x-circle',
+                        default => 'heroicon-o-x-circle',
                     })
                     ->sortable(query: function (Builder $query, string $direction): Builder {
                         return $query->orderByRaw("(quantity_available - quantity_sold) {$direction}");
@@ -421,15 +419,18 @@ class TicketTypeResource extends Resource
                 TextColumn::make('sales_percentage')
                     ->label(__('ticket_type.columns.sold_pct'))
                     ->getStateUsing(function ($record) {
-                        if ($record->quantity_available == 0) return '0%';
-                        return round(($record->quantity_sold / $record->quantity_available) * 100) . '%';
+                        if ($record->quantity_available == 0) {
+                            return '0%';
+                        }
+
+                        return round(($record->quantity_sold / $record->quantity_available) * 100).'%';
                     })
                     ->badge()
-                    ->color(fn($state) => match (true) {
+                    ->color(fn ($state) => match (true) {
                         intval($state) >= 90 => 'danger',
                         intval($state) >= 70 => 'warning',
                         intval($state) >= 50 => 'info',
-                        default              => 'success',
+                        default => 'success',
                     })
                     ->alignCenter()
                     ->sortable(query: function (Builder $query, string $direction): Builder {
@@ -438,7 +439,7 @@ class TicketTypeResource extends Resource
 
                 TextColumn::make('revenue')
                     ->label(__('ticket_type.columns.revenue'))
-                    ->getStateUsing(fn($record) => $record->quantity_sold * $record->price)
+                    ->getStateUsing(fn ($record) => $record->quantity_sold * $record->price)
                     ->money('OMR')
                     ->sortable(query: function (Builder $query, string $direction): Builder {
                         return $query->orderByRaw("(quantity_sold * price) {$direction}");
@@ -471,22 +472,36 @@ class TicketTypeResource extends Resource
                     ->label(__('ticket_type.columns.sale_period'))
                     ->getStateUsing(function ($record) {
                         $start = $record->sale_start_date?->format('M d, Y');
-                        $end   = $record->sale_end_date?->format('M d, Y');
+                        $end = $record->sale_end_date?->format('M d, Y');
 
-                        if (!$start && !$end) return __('ticket_type.sale_period_column.always');
-                        if ($start && !$end)  return __('ticket_type.sale_period_column.from', ['date' => $start]);
-                        if (!$start && $end)  return __('ticket_type.sale_period_column.until', ['date' => $end]);
+                        if (! $start && ! $end) {
+                            return __('ticket_type.sale_period_column.always');
+                        }
+                        if ($start && ! $end) {
+                            return __('ticket_type.sale_period_column.from', ['date' => $start]);
+                        }
+                        if (! $start && $end) {
+                            return __('ticket_type.sale_period_column.until', ['date' => $end]);
+                        }
+
                         return "{$start} - {$end}";
                     })
                     ->badge()
                     ->color(function ($record) {
-                        $now   = now()->format('Y-m-d');
+                        $now = now()->format('Y-m-d');
                         $start = $record->sale_start_date?->format('Y-m-d');
-                        $end   = $record->sale_end_date?->format('Y-m-d');
+                        $end = $record->sale_end_date?->format('Y-m-d');
 
-                        if (!$start && !$end) return 'success';
-                        if ($start && $now < $start) return 'warning';
-                        if ($end && $now > $end) return 'danger';
+                        if (! $start && ! $end) {
+                            return 'success';
+                        }
+                        if ($start && $now < $start) {
+                            return 'warning';
+                        }
+                        if ($end && $now > $end) {
+                            return 'danger';
+                        }
+
                         return 'success';
                     })
                     ->toggleable(isToggledHiddenByDefault: true),
@@ -515,7 +530,7 @@ class TicketTypeResource extends Resource
                 SelectFilter::make('event')
                     ->label(__('ticket_type.filters.by_event'))
                     ->relationship('event', 'title')
-                    ->getOptionLabelFromRecordUsing(fn($record) => $record->getTranslation('title', 'en'))
+                    ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('title', 'en'))
                     ->searchable()
                     ->preload()
                     ->multiple(),
@@ -532,10 +547,10 @@ class TicketTypeResource extends Resource
                         Select::make('availability_status')
                             ->label(__('ticket_type.filters.availability_show'))
                             ->options([
-                                'available'       => __('ticket_type.filters.avail_available'),
-                                'sold_out'        => __('ticket_type.filters.avail_sold_out'),
+                                'available' => __('ticket_type.filters.avail_available'),
+                                'sold_out' => __('ticket_type.filters.avail_sold_out'),
                                 'almost_sold_out' => __('ticket_type.filters.avail_almost'),
-                                'low_stock'       => __('ticket_type.filters.avail_low'),
+                                'low_stock' => __('ticket_type.filters.avail_low'),
                             ])
                             ->native(false),
                     ])
@@ -543,29 +558,29 @@ class TicketTypeResource extends Resource
                         return $query
                             ->when(
                                 $data['availability_status'] === 'available',
-                                fn(Builder $query): Builder => $query->whereColumn('quantity_sold', '<', 'quantity_available')
+                                fn (Builder $query): Builder => $query->whereColumn('quantity_sold', '<', 'quantity_available')
                             )
                             ->when(
                                 $data['availability_status'] === 'sold_out',
-                                fn(Builder $query): Builder => $query->whereColumn('quantity_sold', '>=', 'quantity_available')
+                                fn (Builder $query): Builder => $query->whereColumn('quantity_sold', '>=', 'quantity_available')
                             )
                             ->when(
                                 $data['availability_status'] === 'almost_sold_out',
-                                fn(Builder $query): Builder => $query->whereRaw('(quantity_sold / quantity_available) >= 0.8')
+                                fn (Builder $query): Builder => $query->whereRaw('(quantity_sold / quantity_available) >= 0.8')
                             )
                             ->when(
                                 $data['availability_status'] === 'low_stock',
-                                fn(Builder $query): Builder => $query->whereRaw('(quantity_available - quantity_sold) < 50')
+                                fn (Builder $query): Builder => $query->whereRaw('(quantity_available - quantity_sold) < 50')
                                     ->whereColumn('quantity_sold', '<', 'quantity_available')
                             );
                     })
                     ->indicateUsing(function (array $data): ?string {
                         return match ($data['availability_status'] ?? null) {
-                            'available'       => __('ticket_type.filters.ind_available'),
-                            'sold_out'        => __('ticket_type.filters.ind_sold_out'),
+                            'available' => __('ticket_type.filters.ind_available'),
+                            'sold_out' => __('ticket_type.filters.ind_sold_out'),
                             'almost_sold_out' => __('ticket_type.filters.ind_almost'),
-                            'low_stock'       => __('ticket_type.filters.ind_low'),
-                            default           => null,
+                            'low_stock' => __('ticket_type.filters.ind_low'),
+                            default => null,
                         };
                     }),
 
@@ -588,11 +603,11 @@ class TicketTypeResource extends Resource
                         return $query
                             ->when(
                                 $data['price_from'],
-                                fn(Builder $query, $price): Builder => $query->where('price', '>=', $price),
+                                fn (Builder $query, $price): Builder => $query->where('price', '>=', $price),
                             )
                             ->when(
                                 $data['price_to'],
-                                fn(Builder $query, $price): Builder => $query->where('price', '<=', $price),
+                                fn (Builder $query, $price): Builder => $query->where('price', '<=', $price),
                             );
                     })
                     ->indicateUsing(function (array $data): array {
@@ -603,6 +618,7 @@ class TicketTypeResource extends Resource
                         if ($data['price_to'] ?? null) {
                             $indicators['price_to'] = __('ticket_type.filters.ind_price_to', ['amount' => number_format($data['price_to'], 3)]);
                         }
+
                         return $indicators;
                     }),
             ])
@@ -612,13 +628,13 @@ class TicketTypeResource extends Resource
                     EditAction::make(),
 
                     Action::make('toggle_active')
-                        ->label(fn($record) => $record->is_active
+                        ->label(fn ($record) => $record->is_active
                             ? __('ticket_type.actions.deactivate')
                             : __('ticket_type.actions.activate'))
-                        ->icon(fn($record) => $record->is_active ? 'heroicon-o-x-circle' : 'heroicon-o-check-circle')
-                        ->color(fn($record) => $record->is_active ? 'danger' : 'success')
+                        ->icon(fn ($record) => $record->is_active ? 'heroicon-o-x-circle' : 'heroicon-o-check-circle')
+                        ->color(fn ($record) => $record->is_active ? 'danger' : 'success')
                         ->action(function (TicketType $record) {
-                            $record->update(['is_active' => !$record->is_active]);
+                            $record->update(['is_active' => ! $record->is_active]);
 
                             Notification::make()
                                 ->success()
@@ -629,23 +645,23 @@ class TicketTypeResource extends Resource
                                 ->send();
                         })
                         ->requiresConfirmation()
-                        ->modalHeading(fn($record) => $record->is_active
+                        ->modalHeading(fn ($record) => $record->is_active
                             ? __('ticket_type.modals.deactivate_heading')
                             : __('ticket_type.modals.activate_heading'))
-                        ->modalDescription(fn($record) => $record->is_active
+                        ->modalDescription(fn ($record) => $record->is_active
                             ? __('ticket_type.modals.deactivate_description')
                             : __('ticket_type.modals.activate_description')),
 
                     DeleteAction::make()
-                        ->before(function (TicketType $record) {
-                            if ($record->bookings()->count() > 0) {
+                        ->before(function (TicketType $record, $action) {
+                            if ($record->isInUse()) {
                                 Notification::make()
                                     ->danger()
                                     ->title(__('ticket_type.notifications.cannot_delete'))
                                     ->body(__('ticket_type.notifications.has_bookings'))
                                     ->send();
 
-                                return false;
+                                $action->cancel();
                             }
                         }),
                 ])
@@ -658,8 +674,8 @@ class TicketTypeResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()
-                        ->before(function ($records) {
-                            $hasBookings = $records->filter(fn($record) => $record->bookings()->count() > 0);
+                        ->before(function ($records, $action) {
+                            $hasBookings = $records->filter(fn ($record) => $record->isInUse());
 
                             if ($hasBookings->count() > 0) {
                                 Notification::make()
@@ -668,7 +684,7 @@ class TicketTypeResource extends Resource
                                     ->body(__('ticket_type.notifications.bulk_has_bookings', ['count' => $hasBookings->count()]))
                                     ->send();
 
-                                return false;
+                                $action->cancel();
                             }
                         }),
 
@@ -720,9 +736,9 @@ class TicketTypeResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'      => ListTicketTypes::route('/'),
-            'create'     => CreateTicketType::route('/create'),
-            'edit'       => EditTicketType::route('/{record}/edit'),
+            'index' => ListTicketTypes::route('/'),
+            'create' => CreateTicketType::route('/create'),
+            'edit' => EditTicketType::route('/{record}/edit'),
             'activities' => ListTicketTypeActivities::route('/{record}/activities'),
         ];
     }

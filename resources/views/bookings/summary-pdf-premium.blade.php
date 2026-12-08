@@ -376,7 +376,7 @@
                     <div class="info-key">Date & Time</div>
                     <div class="info-val">
                         📆 {{ $booking->event_date->format('l, F j, Y') }} • 
-                        🕒 {{ $booking->timeSlot->getTimeRange() }}
+                        🕒 {{ $booking->timeSlot->getTimeRange('en') }}
                     </div>
                 </div>
                 <div class="info-item">

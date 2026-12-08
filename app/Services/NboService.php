@@ -259,7 +259,7 @@ class NboService
             'postalCode' => '100',
             'locality' => 'Muscat',
             'administrativeArea' => 'Muscat',
-            'email' => $attendee?->email ?: 'noemail@razatfarm.gov.om',
+            'email' => $attendee?->email ?: config('mail.from.address'),
         ];
     }
 

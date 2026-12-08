@@ -2,11 +2,9 @@
 
 namespace App\Filament\Resources\EventResource\Pages;
 
-use Filament\Actions\ViewAction;
-use Filament\Actions\DeleteAction;
 use App\Filament\Resources\EventResource;
-use App\Filament\Resources\EventResource\Pages\ViewEvent;
-use App\Filament\Resources\EventResource\Pages\ListEventActivities;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\ViewAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditEvent extends EditRecord
@@ -33,6 +31,12 @@ class EditEvent extends EditRecord
             ViewAction::make(),
             DeleteAction::make(),
         ];
+    }
+
+    // $hidden keeps the token out of the API, and out of the form's default fill too.
+    protected function mutateFormDataBeforeFill(array $data): array
+    {
+        return [...$data, 'gate_token' => $this->getRecord()->gate_token];
     }
 
     protected function getRedirectUrl(): string

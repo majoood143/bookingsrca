@@ -2,12 +2,14 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\Translatable\HasTranslations;
-use Illuminate\Support\Str;
 
 class Event extends Model
 {
@@ -29,6 +31,11 @@ class Event extends Model
         'status',
         'password',
         'max_attendees',
+        'dates_only',
+        'daily_capacity',
+        'entries_per_ticket',
+        'reentry_wait_minutes',
+        'gate_token',
         'booking_cutoff_enabled',
         'booking_cutoff_value',
         'booking_cutoff_unit',
@@ -40,7 +47,7 @@ class Event extends Model
         'promotional_video_url',
     ];
 
-    protected $hidden = ['password'];
+    protected $hidden = ['password', 'gate_token'];
 
     protected $translatable = ['title', 'description', 'location', 'organizer', 'timeline', 'terms_and_conditions', 'terms_url', 'admission_policies'];
 
@@ -49,6 +56,10 @@ class Event extends Model
         'start_date' => 'date',
         'end_date' => 'date',
         'is_recurring' => 'boolean',
+        'dates_only' => 'boolean',
+        'daily_capacity' => 'integer',
+        'entries_per_ticket' => 'integer',
+        'reentry_wait_minutes' => 'integer',
         'faq' => 'array',
         'booking_cutoff_enabled' => 'boolean',
         'booking_cutoff_value' => 'integer',
@@ -59,7 +70,7 @@ class Event extends Model
         return LogOptions::defaults()
             ->logOnly([
                 'title', 'description', 'location', 'location_link', 'organizer', 'organizer_phone',
-                'status', 'start_date', 'end_date', 'max_attendees',
+                'status', 'start_date', 'end_date', 'max_attendees', 'dates_only', 'daily_capacity', 'entries_per_ticket', 'reentry_wait_minutes',
                 'booking_cutoff_enabled', 'booking_cutoff_value', 'booking_cutoff_unit',
                 'is_recurring', 'recurring_days',
                 'timeline', 'faq', 'terms_and_conditions', 'terms_url', 'admission_policies', 'promotional_video_url',
@@ -75,6 +86,14 @@ class Event extends Model
         static::creating(function ($event) {
             if (empty($event->slug)) {
                 $event->slug = Str::slug($event->getTranslation('title', 'en'));
+            }
+        });
+
+        static::saved(function ($event) {
+            if ($event->dates_only && ($event->wasRecentlyCreated || $event->wasChanged([
+                'dates_only', 'daily_capacity', 'start_date', 'end_date', 'is_recurring', 'recurring_days',
+            ]))) {
+                $event->syncAllDaySlots((int) $event->getRawOriginal('daily_capacity'));
             }
         });
     }
@@ -186,6 +205,43 @@ class Event extends Model
             && hash_equals($this->password, $value);
     }
 
+    // Keeps one all-day slot per upcoming date of a "dates only" event. Days the
+    // admin closed or gave their own capacity are left as they are.
+    protected function syncAllDaySlots(int $previousCapacity): void
+    {
+        DB::transaction(function () use ($previousCapacity) {
+            // Two simultaneous saves must not both create a date's slot (double capacity).
+            static::whereKey($this->id)->lockForUpdate()->first();
+
+            $dates = $this->getAvailableDates();
+            $upcoming = fn () => $this->timeSlots()->where('is_all_day', true)->where('date', '>=', today()->format('Y-m-d'));
+
+            $upcoming()->whereNotIn('date', $dates)->whereDoesntHave('bookings')->delete();
+            $upcoming()->where('max_attendees', $previousCapacity)->update(['max_attendees' => $this->daily_capacity]);
+
+            $existing = $upcoming()->get()->map(fn ($slot) => $slot->date->format('Y-m-d'))->all();
+
+            foreach (array_diff($dates, $existing) as $date) {
+                $this->timeSlots()->create([
+                    'date' => $date,
+                    'start_time' => '00:00',
+                    // The odd second can't clash with a real 00:00-00:00 slot (unique index on date + times).
+                    'end_time' => '00:00:01',
+                    'max_attendees' => $this->daily_capacity,
+                    'is_active' => true,
+                    'is_all_day' => true,
+                ]);
+            }
+        });
+    }
+
+    // Switching between timed and dates-only would strand these customers' seats
+    // on slots that no longer count towards what is being sold.
+    public function hasUpcomingBookings(): bool
+    {
+        return $this->bookings()->holdingCapacity()->whereDate('event_date', '>=', today())->exists();
+    }
+
     // Helper methods
     public function getAvailableDates()
     {
@@ -220,15 +276,12 @@ class Event extends Model
         $now = now();
 
         $slotDates = $this->timeSlots()
-            ->where('is_active', true)
+            ->sellable()
             ->get()
             ->filter(function ($slot) use ($now) {
-                $slotStart = \Carbon\Carbon::parse(
-                    $slot->date->format('Y-m-d') . ' ' . $slot->start_time->format('H:i:s')
-                );
-                return $slotStart->gt($now) && !$this->isBookingCutoffPassed($slot);
+                return $slot->getSalesEndDateTime()->gt($now) && ! $this->isBookingCutoffPassed($slot);
             })
-            ->map(fn($slot) => $slot->date->format('Y-m-d'))
+            ->map(fn ($slot) => $slot->date->format('Y-m-d'))
             ->unique();
 
         return array_values(array_intersect($this->getAvailableDates(), $slotDates->all()));
@@ -242,13 +295,10 @@ class Event extends Model
         $now = now();
 
         $slots = $this->timeSlots()
-            ->where('is_active', true)
+            ->sellable()
             ->get()
             ->filter(function ($slot) use ($now) {
-                $slotStart = \Carbon\Carbon::parse(
-                    $slot->date->format('Y-m-d') . ' ' . $slot->start_time->format('H:i:s')
-                );
-                return $slotStart->gt($now) && !$this->isBookingCutoffPassed($slot);
+                return $slot->getSalesEndDateTime()->gt($now) && ! $this->isBookingCutoffPassed($slot);
             });
 
         if ($slots->isEmpty()) {
@@ -288,7 +338,7 @@ class Event extends Model
 
     // The moment bookings close for the given slot, or null when no cutoff
     // is configured for this event.
-    public function bookingClosesAt(TimeSlot $slot): ?\Carbon\Carbon
+    public function bookingClosesAt(TimeSlot $slot): ?Carbon
     {
         return self::cutoffClosesAtFor($slot, $this->getBookingCutoffMinutes());
     }
@@ -298,24 +348,20 @@ class Event extends Model
     // enabled/value/unit trio without duplicating this logic.
     public static function cutoffMinutesFor(?bool $enabled, ?int $value, ?string $unit): ?int
     {
-        if (!$enabled || !$value) {
+        if (! $enabled || ! $value) {
             return null;
         }
 
         return $unit === 'hours' ? $value * 60 : $value;
     }
 
-    public static function cutoffClosesAtFor(TimeSlot $slot, ?int $cutoffMinutes): ?\Carbon\Carbon
+    public static function cutoffClosesAtFor(TimeSlot $slot, ?int $cutoffMinutes): ?Carbon
     {
         if ($cutoffMinutes === null) {
             return null;
         }
 
-        $slotStart = \Carbon\Carbon::parse(
-            $slot->date->format('Y-m-d') . ' ' . $slot->start_time->format('H:i:s')
-        );
-
-        return $slotStart->subMinutes($cutoffMinutes);
+        return $slot->getSalesEndDateTime()->subMinutes($cutoffMinutes);
     }
 
     public function isBookingCutoffPassed(TimeSlot $slot): bool
@@ -350,4 +396,3 @@ class Event extends Model
         return null;
     }
 }
-

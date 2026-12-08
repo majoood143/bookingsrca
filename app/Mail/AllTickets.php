@@ -18,22 +18,24 @@ class AllTickets extends Mailable implements ShouldQueue
     public function __construct(Booking $booking)
     {
         $this->booking = $booking;
+        // Set here, not in build(): Laravel applies the locale before build() runs.
+        $this->locale($booking->locale ?? 'en');
     }
 
     public function build()
     {
         $booking = $this->booking;
-        $locale  = $booking->locale ?? 'en';
+        $locale = $booking->locale ?? 'en';
         $primary = $booking->attendees->first();
 
         $email = $this->locale($locale)
             ->subject(__('event_booking.email.tickets_subject', ['reference' => $booking->booking_reference], $locale))
             ->view('emails.all-tickets')
             ->with([
-                'booking'   => $booking,
+                'booking' => $booking,
                 'attendees' => $booking->attendees,
-                'primary'   => $primary,
-                'locale'    => $locale,
+                'primary' => $primary,
+                'locale' => $locale,
             ]);
 
         // Attach every attendee's PDF ticket and QR code to this single email
@@ -42,7 +44,7 @@ class AllTickets extends Mailable implements ShouldQueue
                 $email->attach(
                     Storage::disk('public')->path($attendee->pdf_path),
                     [
-                        'as' => 'ticket-' . $attendee->ticket_number . '.pdf',
+                        'as' => 'ticket-'.$attendee->ticket_number.'.pdf',
                         'mime' => 'application/pdf',
                     ]
                 );
@@ -52,7 +54,7 @@ class AllTickets extends Mailable implements ShouldQueue
                 $email->attach(
                     Storage::disk('public')->path($attendee->qr_code),
                     [
-                        'as' => 'qr-code-' . $attendee->ticket_number . '.png',
+                        'as' => 'qr-code-'.$attendee->ticket_number.'.png',
                         'mime' => 'image/png',
                     ]
                 );

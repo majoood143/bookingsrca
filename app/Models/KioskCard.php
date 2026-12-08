@@ -21,7 +21,7 @@ class KioskCard extends Model
     ];
 
     protected $casts = [
-        'balance' => 'decimal:2',
+        'balance' => 'decimal:3',
     ];
 
     public function getActivitylogOptions(): LogOptions

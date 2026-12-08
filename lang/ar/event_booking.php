@@ -144,8 +144,6 @@ return [
         'continue_to_payment'    => 'الانتقال إلى الدفع',
         'validating'             => 'جارٍ التحقق...',
         'booking_summary'        => 'ملخص الحجز',
-        'email_label'            => 'البريد الإلكتروني',
-        'phone_label'            => 'الهاتف',
 
         // مسار إدخال بيانات الضيوف التدريجي في الكشك
         'reuse_prompt_heading' => 'هل تريد استخدام بيانات :name للجميع؟',

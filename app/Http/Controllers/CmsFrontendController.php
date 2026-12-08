@@ -90,6 +90,7 @@ class CmsFrontendController extends Controller
                 'Disallow: /lang/',
                 'Disallow: /livewire/',
                 'Disallow: /events/*/signage',
+                'Disallow: /draw/',
                 'Disallow: /play/*/api/',
                 'Disallow: /explore/*/scan/',
                 'Sitemap: '.url('/sitemap.xml'),

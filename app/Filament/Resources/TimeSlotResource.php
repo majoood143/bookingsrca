@@ -2,53 +2,53 @@
 
 namespace App\Filament\Resources;
 
-use Filament\Schemas\Schema;
-use Filament\Schemas\Components\Section;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\DatePicker;
-use Filament\Schemas\Components\Grid;
-use Filament\Forms\Components\TimePicker;
-use Filament\Forms\Components\Toggle;
-use Filament\Forms\Components\Placeholder;
-use Illuminate\Support\HtmlString;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Columns\IconColumn;
-use Filament\Tables\Filters\SelectFilter;
-use Filament\Tables\Filters\TernaryFilter;
-use Filament\Tables\Filters\Filter;
-use Filament\Actions\ActionGroup;
-use Filament\Actions\ViewAction;
-use Filament\Actions\EditAction;
-use Filament\Actions\Action;
-use Filament\Notifications\Notification;
-use Filament\Actions\DeleteAction;
-use Filament\Support\Enums\Size;
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
-use Filament\Actions\BulkAction;
-use Filament\Actions\CreateAction;
-use App\Filament\Resources\TimeSlotResource\Pages\ListTimeSlots;
+use App\Exports\TimeSlotAttendeesExport;
 use App\Filament\Resources\TimeSlotResource\Pages\CreateTimeSlot;
 use App\Filament\Resources\TimeSlotResource\Pages\EditTimeSlot;
 use App\Filament\Resources\TimeSlotResource\Pages\ListTimeSlotActivities;
-use App\Filament\Resources\TimeSlotResource\Pages;
-use App\Models\TimeSlot;
-use App\Models\Event;
+use App\Filament\Resources\TimeSlotResource\Pages\ListTimeSlots;
 use App\Models\BookingSetting;
-use App\Exports\TimeSlotAttendeesExport;
-use Filament\Forms;
+use App\Models\Event;
+use App\Models\TimeSlot;
+use Carbon\Carbon;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\CreateAction;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\TimePicker;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
-use Filament\Tables;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Support\Enums\Size;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Filament\Schemas\Components\Utilities\Get;
+use Illuminate\Support\HtmlString;
 use Maatwebsite\Excel\Facades\Excel;
 
 class TimeSlotResource extends Resource
 {
     protected static ?string $model = TimeSlot::class;
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-clock';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-clock';
+
     protected static ?int $navigationSort = 2;
 
     public static function getNavigationGroup(): ?string
@@ -80,8 +80,11 @@ class TimeSlotResource extends Resource
                     ->schema([
                         Select::make('event_id')
                             ->label(__('time_slot.fields.event'))
-                            ->relationship('event', 'title')
-                            ->getOptionLabelFromRecordUsing(fn($record) => $record->getTranslation('title', 'en'))
+                            ->relationship('event', 'title', fn (Builder $query, ?TimeSlot $record) => $query->where(
+                                fn (Builder $query) => $query->where('dates_only', false)->orWhere('id', $record?->event_id)
+                            ))
+                            ->disabled(fn (?TimeSlot $record) => (bool) $record?->is_all_day)
+                            ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('title', 'en'))
                             ->searchable(['title->en', 'title->ar'])
                             ->preload()
                             ->required()
@@ -101,7 +104,7 @@ class TimeSlotResource extends Resource
                                     ->required(),
                                 Select::make('status')
                                     ->options([
-                                        'draft'     => __('time_slot.create_event_form.draft'),
+                                        'draft' => __('time_slot.create_event_form.draft'),
                                         'published' => __('time_slot.create_event_form.published'),
                                     ])
                                     ->default('published')
@@ -110,21 +113,22 @@ class TimeSlotResource extends Resource
 
                         DatePicker::make('date')
                             ->label(__('time_slot.fields.date'))
+                            ->disabled(fn (?TimeSlot $record) => (bool) $record?->is_all_day)
                             ->required()
                             ->native(false)
                             ->displayFormat('Y-m-d')
                             ->live()
-                            ->minDate(fn(Get $get) => Event::find($get('event_id'))?->start_date)
-                            ->maxDate(fn(Get $get) => Event::find($get('event_id'))?->end_date)
+                            ->minDate(fn (Get $get) => Event::find($get('event_id'))?->start_date)
+                            ->maxDate(fn (Get $get) => Event::find($get('event_id'))?->end_date)
                             ->rule(function (Get $get) {
                                 return function (string $attribute, $value, \Closure $fail) use ($get) {
                                     $event = Event::find($get('event_id'));
-                                    if (!$event || !$value) {
+                                    if (! $event || ! $value) {
                                         return;
                                     }
                                     if ($event->is_recurring) {
-                                        $day = strtolower(\Carbon\Carbon::parse($value)->format('l'));
-                                        if (!in_array($day, $event->recurring_days ?? [])) {
+                                        $day = strtolower(Carbon::parse($value)->format('l'));
+                                        if (! in_array($day, $event->recurring_days ?? [])) {
                                             $fail(__('time_slot.fields.date_not_recurring_day'));
                                         }
                                     }
@@ -132,7 +136,7 @@ class TimeSlotResource extends Resource
                             })
                             ->unique(
                                 table: 'time_slots',
-                                modifyRuleUsing: fn($rule, Get $get) => $rule
+                                modifyRuleUsing: fn ($rule, Get $get) => $rule
                                     ->where('event_id', $get('event_id'))
                                     ->where('start_time', $get('start_time'))
                                     ->where('end_time', $get('end_time')),
@@ -160,7 +164,8 @@ class TimeSlotResource extends Resource
                                     ->native(false)
                                     ->displayFormat(BookingSetting::timeFormat())
                                     ->helperText(__('time_slot.fields.end_time_helper')),
-                            ]),
+                            ])
+                            ->hidden(fn (?TimeSlot $record) => (bool) $record?->is_all_day),
 
                         Grid::make(2)
                             ->schema([
@@ -192,7 +197,7 @@ class TimeSlotResource extends Resource
                                     ->default(true)
                                     ->inline(false),
                             ])
-                            ->visible(fn(Get $get) => filled($get('label.en')) || filled($get('label.ar'))),
+                            ->visible(fn (Get $get) => filled($get('label.en')) || filled($get('label.ar'))),
 
                         Grid::make(2)
                             ->schema([
@@ -214,7 +219,7 @@ class TimeSlotResource extends Resource
                                     ->dehydrated(false)
                                     ->suffix(__('time_slot.suffix.booked'))
                                     ->helperText(__('time_slot.fields.current_bookings_helper'))
-                                    ->visible(fn($record) => $record !== null),
+                                    ->visible(fn ($record) => $record !== null),
                             ]),
 
                         Toggle::make('show_capacity_online')
@@ -232,9 +237,9 @@ class TimeSlotResource extends Resource
                         Select::make('booking_channel')
                             ->label(__('time_slot.fields.booking_channel'))
                             ->options([
-                                'both'   => __('time_slot.fields.booking_channel_both'),
+                                'both' => __('time_slot.fields.booking_channel_both'),
                                 'online' => __('time_slot.fields.booking_channel_online'),
-                                'kiosk'  => __('time_slot.fields.booking_channel_kiosk'),
+                                'kiosk' => __('time_slot.fields.booking_channel_kiosk'),
                             ])
                             ->default('both')
                             ->required()
@@ -249,7 +254,7 @@ class TimeSlotResource extends Resource
                         Placeholder::make('capacity_info')
                             ->label('')
                             ->content(function ($record) {
-                                if (!$record) {
+                                if (! $record) {
                                     return __('time_slot.capacity_info.pending');
                                 }
 
@@ -263,20 +268,20 @@ class TimeSlotResource extends Resource
                                 return new HtmlString("
                                     <div class='space-y-2'>
                                         <div class='flex justify-between text-sm'>
-                                            <span>" . __('time_slot.capacity_info.booked') . " <strong>{$record->current_bookings}</strong></span>
-                                            <span>" . __('time_slot.capacity_info.available') . " <strong class='text-{$color}-600'>{$remaining}</strong></span>
-                                            <span>" . __('time_slot.capacity_info.total') . " <strong>{$record->max_attendees}</strong></span>
+                                            <span>".__('time_slot.capacity_info.booked')." <strong>{$record->current_bookings}</strong></span>
+                                            <span>".__('time_slot.capacity_info.available')." <strong class='text-{$color}-600'>{$remaining}</strong></span>
+                                            <span>".__('time_slot.capacity_info.total')." <strong>{$record->max_attendees}</strong></span>
                                         </div>
                                         <div class='w-full bg-gray-200 rounded-full h-2.5'>
                                             <div class='bg-{$color}-600 h-2.5 rounded-full' style='width: {$percentage}%'></div>
                                         </div>
-                                        <p class='text-xs text-gray-500'>" . __('time_slot.capacity_info.filled_pct', ['percent' => $percentage]) . "</p>
+                                        <p class='text-xs text-gray-500'>".__('time_slot.capacity_info.filled_pct', ['percent' => $percentage]).'</p>
                                     </div>
-                                ");
+                                ');
                             })
-                            ->visible(fn($record) => $record !== null),
+                            ->visible(fn ($record) => $record !== null),
                     ])
-                    ->visible(fn($record) => $record !== null)
+                    ->visible(fn ($record) => $record !== null)
                     ->collapsible(),
             ])
             ->columns(1);
@@ -288,7 +293,7 @@ class TimeSlotResource extends Resource
             ->columns([
                 TextColumn::make('event.title')
                     ->label(__('time_slot.columns.event'))
-                    ->getStateUsing(fn($record) => $record->event->getTranslation('title', app()->getLocale()))
+                    ->getStateUsing(fn ($record) => $record->event->getTranslation('title', app()->getLocale()))
                     ->searchable(['title->en', 'title->ar'])
                     ->sortable()
                     ->weight('medium')
@@ -304,7 +309,7 @@ class TimeSlotResource extends Resource
 
                 TextColumn::make('start_time')
                     ->label(__('time_slot.columns.start_time'))
-                    ->time(BookingSetting::timeFormat())
+                    ->getStateUsing(fn ($record) => $record->getStartTimeLabel())
                     ->sortable()
                     ->badge()
                     ->searchable()
@@ -312,7 +317,7 @@ class TimeSlotResource extends Resource
 
                 TextColumn::make('end_time')
                     ->label(__('time_slot.columns.end_time'))
-                    ->getStateUsing(fn($record) => $record->getEndTimeLabel())
+                    ->getStateUsing(fn ($record) => $record->getEndTimeLabel())
                     ->sortable()
                     ->badge()
                     ->searchable()
@@ -320,7 +325,7 @@ class TimeSlotResource extends Resource
 
                 TextColumn::make('time_range')
                     ->label(__('time_slot.columns.time_range'))
-                    ->getStateUsing(fn($record) => $record->getTimeRange())
+                    ->getStateUsing(fn ($record) => $record->getTimeRange())
                     ->badge()
                     ->color('primary')
                     ->icon('heroicon-o-clock')
@@ -342,20 +347,20 @@ class TimeSlotResource extends Resource
                     ->numeric()
                     ->sortable()
                     ->alignCenter()
-                    ->color(fn($record) => $record->current_bookings >= $record->max_attendees ? 'danger' : 'success'),
+                    ->color(fn ($record) => $record->current_bookings >= $record->max_attendees ? 'danger' : 'success'),
 
                 TextColumn::make('remaining_capacity')
                     ->label(__('time_slot.columns.available'))
-                    ->getStateUsing(fn($record) => $record->getRemainingCapacity())
+                    ->getStateUsing(fn ($record) => $record->getRemainingCapacity())
                     ->badge()
-                    ->color(fn($state) => match (true) {
+                    ->color(fn ($state) => match (true) {
                         $state > 20 => 'success',
-                        $state > 0  => 'warning',
-                        default     => 'danger',
+                        $state > 0 => 'warning',
+                        default => 'danger',
                     })
-                    ->icon(fn($state) => match (true) {
+                    ->icon(fn ($state) => match (true) {
                         $state > 0 => 'heroicon-o-check-circle',
-                        default    => 'heroicon-o-x-circle',
+                        default => 'heroicon-o-x-circle',
                     })
                     ->sortable(query: function (Builder $query, string $direction): Builder {
                         return $query->orderByRaw("(max_attendees - current_bookings) {$direction}");
@@ -364,8 +369,11 @@ class TimeSlotResource extends Resource
                 TextColumn::make('availability_percentage')
                     ->label(__('time_slot.columns.filled'))
                     ->getStateUsing(function ($record) {
-                        if ($record->max_attendees == 0) return '0%';
-                        return round(($record->current_bookings / $record->max_attendees) * 100) . '%';
+                        if ($record->max_attendees == 0) {
+                            return '0%';
+                        }
+
+                        return round(($record->current_bookings / $record->max_attendees) * 100).'%';
                     })
                     ->alignCenter()
                     ->toggleable(),
@@ -381,12 +389,12 @@ class TimeSlotResource extends Resource
 
                 TextColumn::make('booking_channel')
                     ->label(__('time_slot.columns.booking_channel'))
-                    ->formatStateUsing(fn(string $state) => __('time_slot.fields.booking_channel_' . $state))
+                    ->formatStateUsing(fn (string $state) => __('time_slot.fields.booking_channel_'.$state))
                     ->badge()
-                    ->color(fn(string $state) => match ($state) {
+                    ->color(fn (string $state) => match ($state) {
                         'online' => 'info',
-                        'kiosk'  => 'warning',
-                        default  => 'gray',
+                        'kiosk' => 'warning',
+                        default => 'gray',
                     })
                     ->toggleable(),
 
@@ -425,18 +433,18 @@ class TimeSlotResource extends Resource
                         return $query
                             ->when(
                                 $data['from_date'],
-                                fn(Builder $query, $date): Builder => $query->whereDate('date', '>=', $date),
+                                fn (Builder $query, $date): Builder => $query->whereDate('date', '>=', $date),
                             )
                             ->when(
                                 $data['to_date'],
-                                fn(Builder $query, $date): Builder => $query->whereDate('date', '<=', $date),
+                                fn (Builder $query, $date): Builder => $query->whereDate('date', '<=', $date),
                             );
                     }),
 
                 SelectFilter::make('event')
                     ->label(__('time_slot.filters.by_event'))
                     ->relationship('event', 'title')
-                    ->getOptionLabelFromRecordUsing(fn($record) => $record->getTranslation('title', 'en'))
+                    ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('title', 'en'))
                     ->searchable()
                     ->preload()
                     ->multiple(),
@@ -450,9 +458,9 @@ class TimeSlotResource extends Resource
                 SelectFilter::make('booking_channel')
                     ->label(__('time_slot.filters.booking_channel'))
                     ->options([
-                        'both'   => __('time_slot.fields.booking_channel_both'),
+                        'both' => __('time_slot.fields.booking_channel_both'),
                         'online' => __('time_slot.fields.booking_channel_online'),
-                        'kiosk'  => __('time_slot.fields.booking_channel_kiosk'),
+                        'kiosk' => __('time_slot.fields.booking_channel_kiosk'),
                     ]),
 
                 Filter::make('availability')
@@ -461,8 +469,8 @@ class TimeSlotResource extends Resource
                         Select::make('availability_status')
                             ->label(__('time_slot.filters.availability_show'))
                             ->options([
-                                'available'   => __('time_slot.filters.avail_available'),
-                                'full'        => __('time_slot.filters.avail_full'),
+                                'available' => __('time_slot.filters.avail_available'),
+                                'full' => __('time_slot.filters.avail_full'),
                                 'almost_full' => __('time_slot.filters.avail_almost'),
                             ])
                             ->native(false),
@@ -471,26 +479,27 @@ class TimeSlotResource extends Resource
                         return $query
                             ->when(
                                 $data['availability_status'] === 'available',
-                                fn(Builder $query): Builder => $query->whereColumn('current_bookings', '<', 'max_attendees')
+                                fn (Builder $query): Builder => $query->whereColumn('current_bookings', '<', 'max_attendees')
                             )
                             ->when(
                                 $data['availability_status'] === 'full',
-                                fn(Builder $query): Builder => $query->whereColumn('current_bookings', '>=', 'max_attendees')
+                                fn (Builder $query): Builder => $query->whereColumn('current_bookings', '>=', 'max_attendees')
                             )
                             ->when(
                                 $data['availability_status'] === 'almost_full',
-                                fn(Builder $query): Builder => $query->whereRaw('(current_bookings / max_attendees) >= 0.8')
+                                fn (Builder $query): Builder => $query->whereRaw('(current_bookings / max_attendees) >= 0.8')
                             );
                     })
                     ->indicateUsing(function (array $data): ?string {
-                        if (!$data['availability_status']) {
+                        if (! $data['availability_status']) {
                             return null;
                         }
+
                         return match ($data['availability_status']) {
-                            'available'   => __('time_slot.filters.ind_available'),
-                            'full'        => __('time_slot.filters.ind_full'),
+                            'available' => __('time_slot.filters.ind_available'),
+                            'full' => __('time_slot.filters.ind_full'),
                             'almost_full' => __('time_slot.filters.ind_almost'),
-                            default       => null,
+                            default => null,
                         };
                     }),
 
@@ -508,11 +517,11 @@ class TimeSlotResource extends Resource
                         return $query
                             ->when(
                                 $data['from_time'],
-                                fn(Builder $query, $time): Builder => $query->where('start_time', '>=', $time),
+                                fn (Builder $query, $time): Builder => $query->where('start_time', '>=', $time),
                             )
                             ->when(
                                 $data['to_time'],
-                                fn(Builder $query, $time): Builder => $query->where('end_time', '<=', $time),
+                                fn (Builder $query, $time): Builder => $query->where('end_time', '<=', $time),
                             );
                     }),
             ])
@@ -525,8 +534,8 @@ class TimeSlotResource extends Resource
                         ->label(__('time_slot.actions.view_attendees'))
                         ->icon('heroicon-o-users')
                         ->color('info')
-                        ->modalHeading(fn($record) => __('time_slot.actions.view_attendees') . ' - ' . $record->getTimeRange())
-                        ->modalContent(fn(TimeSlot $record) => view('filament.modals.time-slot-attendees', [
+                        ->modalHeading(fn ($record) => __('time_slot.actions.view_attendees').' - '.$record->getTimeRange())
+                        ->modalContent(fn (TimeSlot $record) => view('filament.modals.time-slot-attendees', [
                             'timeSlot' => $record->load('bookings.attendees.ticketType'),
                         ]))
                         ->modalSubmitAction(false)
@@ -539,21 +548,21 @@ class TimeSlotResource extends Resource
                         ->label(__('time_slot.actions.download_attendees'))
                         ->icon('heroicon-o-arrow-down-tray')
                         ->color('success')
-                        ->action(fn(TimeSlot $record) => Excel::download(
+                        ->action(fn (TimeSlot $record) => Excel::download(
                             new TimeSlotAttendeesExport($record),
-                            'time-slot-' . $record->id . '-attendees.xlsx'
+                            'time-slot-'.$record->id.'-attendees.xlsx'
                         ))
-                        ->disabled(fn(TimeSlot $record) => $record->current_bookings === 0)
+                        ->disabled(fn (TimeSlot $record) => $record->current_bookings === 0)
                         ->tooltip(__('time_slot.tooltips.download_attendees')),
 
                     Action::make('toggle_active')
-                        ->label(fn($record) => $record->is_active
+                        ->label(fn ($record) => $record->is_active
                             ? __('time_slot.actions.deactivate')
                             : __('time_slot.actions.activate'))
-                        ->icon(fn($record) => $record->is_active ? 'heroicon-o-x-circle' : 'heroicon-o-check-circle')
-                        ->color(fn($record) => $record->is_active ? 'danger' : 'success')
+                        ->icon(fn ($record) => $record->is_active ? 'heroicon-o-x-circle' : 'heroicon-o-check-circle')
+                        ->color(fn ($record) => $record->is_active ? 'danger' : 'success')
                         ->action(function (TimeSlot $record) {
-                            $record->update(['is_active' => !$record->is_active]);
+                            $record->update(['is_active' => ! $record->is_active]);
 
                             Notification::make()
                                 ->success()
@@ -564,15 +573,15 @@ class TimeSlotResource extends Resource
                                 ->send();
                         })
                         ->requiresConfirmation()
-                        ->modalHeading(fn($record) => $record->is_active
+                        ->modalHeading(fn ($record) => $record->is_active
                             ? __('time_slot.modals.deactivate_heading')
                             : __('time_slot.modals.activate_heading'))
-                        ->modalDescription(fn($record) => $record->is_active
+                        ->modalDescription(fn ($record) => $record->is_active
                             ? __('time_slot.modals.deactivate_description')
                             : __('time_slot.modals.activate_description')),
 
                     DeleteAction::make()
-                        ->before(function (TimeSlot $record) {
+                        ->before(function (TimeSlot $record, $action) {
                             if ($record->bookings()->count() > 0) {
                                 Notification::make()
                                     ->danger()
@@ -580,7 +589,7 @@ class TimeSlotResource extends Resource
                                     ->body(__('time_slot.notifications.has_bookings'))
                                     ->send();
 
-                                return false;
+                                $action->cancel();
                             }
                         }),
                 ])
@@ -593,8 +602,8 @@ class TimeSlotResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()
-                        ->before(function ($records) {
-                            $hasBookings = $records->filter(fn($record) => $record->bookings()->count() > 0);
+                        ->before(function ($records, $action) {
+                            $hasBookings = $records->filter(fn ($record) => $record->bookings()->count() > 0);
 
                             if ($hasBookings->count() > 0) {
                                 Notification::make()
@@ -603,7 +612,7 @@ class TimeSlotResource extends Resource
                                     ->body(__('time_slot.notifications.bulk_has_bookings', ['count' => $hasBookings->count()]))
                                     ->send();
 
-                                return false;
+                                $action->cancel();
                             }
                         }),
 
@@ -670,16 +679,19 @@ class TimeSlotResource extends Resource
                             $updated = 0;
 
                             foreach ($records as $record) {
-                                if ($data['from_date'] && $record->date->lt(\Carbon\Carbon::parse($data['from_date']))) {
+                                if ($record->is_all_day) {
                                     continue;
                                 }
-                                if ($data['to_date'] && $record->date->gt(\Carbon\Carbon::parse($data['to_date']))) {
+                                if ($data['from_date'] && $record->date->lt(Carbon::parse($data['from_date']))) {
+                                    continue;
+                                }
+                                if ($data['to_date'] && $record->date->gt(Carbon::parse($data['to_date']))) {
                                     continue;
                                 }
 
                                 $record->update([
                                     'start_time' => $data['start_time'],
-                                    'end_time'   => $data['end_time'],
+                                    'end_time' => $data['end_time'],
                                 ]);
                                 $updated++;
                             }
@@ -711,9 +723,9 @@ class TimeSlotResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'      => ListTimeSlots::route('/'),
-            'create'     => CreateTimeSlot::route('/create'),
-            'edit'       => EditTimeSlot::route('/{record}/edit'),
+            'index' => ListTimeSlots::route('/'),
+            'create' => CreateTimeSlot::route('/create'),
+            'edit' => EditTimeSlot::route('/{record}/edit'),
             'activities' => ListTimeSlotActivities::route('/{record}/activities'),
         ];
     }

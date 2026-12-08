@@ -11,6 +11,7 @@ class EventFieldVisibilitySetting extends Model
 
     protected $fillable = [
         'event_id',
+        'event_booking_copy_fields',
 
         'event_booking_override_enabled',
         'event_booking_show_email',
@@ -54,6 +55,7 @@ class EventFieldVisibilitySetting extends Model
     ];
 
     protected $casts = [
+        'event_booking_copy_fields' => 'array',
         'event_booking_override_enabled'       => 'boolean',
         'event_booking_show_email'             => 'boolean',
         'event_booking_require_email'          => 'boolean',
@@ -100,6 +102,15 @@ class EventFieldVisibilitySetting extends Model
         'email', 'phone', 'date_of_birth', 'gender', 'nationality', 'identity_number',
         'passport_number', 'identity_card_upload', 'passport_upload',
     ];
+
+    // Fields the public booking page may copy from the first attendee to the
+    // others. Document uploads are left out: they are personal to each attendee.
+    public const COPYABLE_FIELDS = [
+        'first_name', 'last_name', 'email', 'phone', 'date_of_birth', 'gender',
+        'nationality', 'identity_number', 'passport_number',
+    ];
+
+    public const DEFAULT_COPY_FIELDS = ['email', 'phone'];
 
     public function event()
     {

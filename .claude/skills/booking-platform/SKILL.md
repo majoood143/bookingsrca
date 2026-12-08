@@ -23,22 +23,28 @@ Every change follows these five steps in order. No step is optional for a change
 
 | Concern | The one owner | Never |
 |---|---|---|
-| Price + lock stock for a sale | `SeatAllocationService::lockAndPrice()` inside `DB::transaction` | price math in a component or controller |
+| Price + lock stock for a sale (web, kiosk **and admin**) | `SeatAllocationService::lockAndPrice()` inside `DB::transaction`; admin overbooking = `enforceCapacity: false` | price math in a component, controller or Filament page; trusting form-state prices |
+| Create a staff / integration booking (admin wizard, `POST /api/admin/bookings`) | `StaffBookingService::create($data, $attendees, $payment, $enforceCapacity)`; several slots for one customer = `createForSlots()` (one booking per slot, all or none) | `Booking::create()` from a page or API handler; a resource Create page; editable event/slot/quantity/ticket/service/price fields on the edit form |
 | Confirm a paid online booking (all 3 gateways) | `ThawaniService::applyPaidSession($booking, $data, gateway: '…')` | `$booking->confirm()` from a controller |
 | Classify a logged gateway response (admin views, reports) | `Support\ClassifiesGatewayOutcome` (trait on both log models) | per-gateway status checks in resources |
 | Start an NBO payment | `NboService::initiate()` | copying the booking variant for orders |
 | Mark a shop order paid | `PosOrder::markPaid()` (locks the row) | writing `payment_status` directly |
 | Stock movement | `PosProduct::applyStockMovement()` | `decrement('stock')` |
 | Kiosk wallet balance | `KioskCard::applyTransaction()` | editing `balance` |
-| Promo codes | `PromoCodeService::validate()` / `recordUsage()` | |
+| Promo codes | `PromoCodeService::validate()` / `recordUsage()` | limit checks that ignore pending bookings (AUDIT #25) |
 | Commission | `CommissionService::resolveAndCalculate()` | |
+| Booking status change | `Booking::confirm()` / `cancel()` / `refund()` (Filament actions, API `PUT`); values `Booking::STATUS_*` |
+| Move a booking to another slot | `Booking::reschedule($slotId)` (locks slot, checks capacity, moves `current_bookings`, rebuilds ticket PDFs); UI `BookingResource::rescheduleAction()` | editing `time_slot_id` / `event_date` directly | writing `status` directly, status dropdowns, `fill($request->all())` |
 | Capacity counts | `TimeSlot::getActiveBookedQuantity`, `TicketType::getActiveSoldQuantity` (from `booking_attendees`), `ExtraService::getActiveUsedQuantity` | reading `current_bookings` / `quantity_sold` (denormalized counters only) |
+| Dates-only events (no time step) | `events.dates_only` + `daily_capacity`; `Event::syncAllDaySlots()` (on save) keeps one `is_all_day` slot per date; list slots to sell with `TimeSlot::sellable()`, sales end with `getSalesEndDateTime()` | `where('is_active', true)` or `start_time` checks when offering slots |
+| Admit a ticket (gate or staff) | `BookingAttendee::enter()` (row lock, `events.entries_per_ticket`, logs `ticket_entries`); undo `setCheckedIn(false)`; gates = `POST /api/gate/scan` (`GateController`, per-event `gate_token`, 200 = open) | bulk `update(['checked_in' => …])` (skips the entry log); counting people from `ticket_entries` |
 | Booking wizard steps (web + kiosk) | `Livewire/Concerns/HandlesEventBookingFlow` | logic in only one of `EventBooking` / `KioskBooking` |
 | Private-event access | `Livewire/Concerns/GuardsPrivateEvents` | |
 | Settings, gateway keys, secrets | `BookingSetting::get()` (cached 1 h) | `env()` outside `config/`, new settings tables |
 | Phone numbers | `Support\PhoneNumber` | ad-hoc regex |
 | Money display | `partials/currency-amount` / `currency-label` | `number_format` in views |
 | AR target index → item (MindAR) | `ArZone::target_order` via `storeCompiledTargets()` / `scannerCards()` | mapping indexes from current item order |
+| Lucky draw (TV prize draw among a day's checked-in attendees) | `LuckyDraw::entries()` / `start()` / `stop()` (picks the winner under a row lock) / `removeWinner()`; TV `/draw/{public_token}` polls `screenPayload()` (masked phones only); remote = `RunLuckyDraw` page | picking a winner in the browser; full phones in the public feed |
 | Every outbound gateway call | logged to `PaymentGatewayLog` (bookings) / `PosOrderGatewayLog` (shop) | silent HTTP calls |
 
 Adding a new concern: put it in a Service (`app/Services`) if it spans models or calls outside, a model method if it changes one model's own state. Register it in this table in the same change.
@@ -49,6 +55,8 @@ Adding a new concern: put it in a Service (`app/Services`) if it spans models or
 - **Validate at the edge, trust nothing from the browser.** Form Requests or `$this->validate()` with explicit rules; never `$request->all()` into `fill()`/`create()`. Livewire public properties are user input: anything that decides money, access or flow is `#[Locked]` or re-checked in the action that uses it.
 - **State changes are transactions.** Lock the row (`lockForUpdate`), re-read status, then write. Idempotent: running it twice gives the same result as once.
 - **No side effects under a lock.** Mail implements `ShouldQueue`; HTTP calls happen before or after the transaction, never inside.
+- **Stop a Filament action with `$action->cancel()`.** A `->before()` hook's `return false` is ignored and the action still runs.
+- **Money records are never hard-deleted.** Bookings, payments, attendees and gateway logs use `restrictOnDelete()` foreign keys; cancel or refund instead of delete.
 - **Schema changes are new migrations.** Never edit a shipped migration. Index every column used in a `where` on callbacks, webhooks and sweeps. Add/extend the factory in the same change.
 - **Authorization through policies** (`app/Policies`, Filament Shield). No `if ($user->email === …)`.
 - **Translations:** every user-facing string goes through `__()` and is added to both `lang/en*` and `lang/ar*` in the same change.
@@ -74,6 +82,7 @@ Adding a new concern: put it in a Service (`app/Services`) if it spans models or
 | skip the test "because it's a small change" to money/capacity/access | write the test; small money bugs are free tickets |
 | invent a rule (refund window, VAT, limits) | ask the user |
 | add a column or setting that already exists under another name | check the model's `$fillable` and `booking_settings` keys first |
+| add a new booking entry point (page, API, import) | route it through `lockAndPrice()` + the Booking state methods |
 | leave a TODO "for later" | finish it, or list it in AUDIT.md with file:line |
 
 ## Review checklist
@@ -110,6 +119,12 @@ Performance
 | Installer | `/install` → `Livewire/Installer/InstallWizard`, gated by `storage/installed` | `Middleware/EnsureAppIsInstalled` |
 | AR explore | `/explore*` → `ArExploreController`; admin compiles `.mind` in browser → `ArZoneTargetsController` | `ArZone`, `resources/js/ar/*` (MindAR from CDN, no three.js) |
 | Scheduler | `routes/console.php` | expire bookings (5 min), recover late Thawani payments, reports, CMS publish, games |
+
+Admin API for integrations (Sanctum token of a user with Shield permissions; handlers save `validated()` input only):
+- `POST /api/admin/bookings` `{event_id, time_slot_id, event_date: Y-m-d, attendees: [{ticket_type_id, first_name, last_name, email?, phone?, extra_service_ids?: []}], payment?: {method, amount, reference?, notes?}}` → 201, confirmed, priced from the DB; 422 when full or a type/service is not the event's.
+- `PUT /api/admin/bookings/{id}` `{status: confirmed|cancelled|refunded, refund_reason?, payment?}` → runs the Booking method; refund needs `Refund:Booking`. No other fields are writable.
+- `PUT /api/admin/bookings/{id}` `{time_slot_id, notify?: true}` → `Booking::reschedule()` (same event, capacity enforced, price unchanged; emails new tickets to a confirmed customer unless `notify: false`). 422 when full. Send either `status` or `time_slot_id`, not both.
+- `DELETE /api/admin/bookings/{id}` → 422 unless `canBeDeleted()` (pending/cancelled, no money).
 
 Booking lifecycle: `pending` (holds capacity) → `confirmed` → `checked_in`, or `cancelled` / `refunded`. Capacity = live SUM over confirmed + non-failed pending bookings.
 

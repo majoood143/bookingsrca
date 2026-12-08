@@ -2,55 +2,54 @@
 
 namespace App\Filament\Resources;
 
-use Filament\Schemas\Schema;
-use Filament\Schemas\Components\Section;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\DatePicker;
-use Filament\Schemas\Components\Grid;
-use Filament\Forms\Components\Textarea;
-use Filament\Forms\Components\Placeholder;
-use Filament\Schemas\Components\Utilities\Get;
-use Illuminate\Support\HtmlString;
-use Filament\Forms\Components\Toggle;
-use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Columns\IconColumn;
-use Filament\Tables\Filters\SelectFilter;
-use Filament\Tables\Filters\TernaryFilter;
-use Filament\Tables\Filters\Filter;
-use Filament\Actions\ActionGroup;
-use Filament\Actions\ViewAction;
-use Filament\Actions\EditAction;
-use Filament\Actions\Action;
-use Filament\Notifications\Notification;
-use Filament\Actions\DeleteAction;
-use Filament\Support\Enums\Size;
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
-use Filament\Actions\BulkAction;
-use Filament\Actions\CreateAction;
-use App\Filament\Resources\ExtraServiceResource\Pages\ListExtraServices;
 use App\Filament\Resources\ExtraServiceResource\Pages\CreateExtraService;
 use App\Filament\Resources\ExtraServiceResource\Pages\EditExtraService;
 use App\Filament\Resources\ExtraServiceResource\Pages\ListExtraServiceActivities;
-use App\Filament\Resources\ExtraServiceResource\Pages;
+use App\Filament\Resources\ExtraServiceResource\Pages\ListExtraServices;
+use App\Models\BookingSetting;
 use App\Models\ExtraService;
-use App\Models\Event;
-use Filament\Forms;
+use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
+use Filament\Actions\BulkAction;
+use Filament\Actions\BulkActionGroup;
+use Filament\Actions\CreateAction;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\DeleteBulkAction;
+use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
+use Filament\Forms\Components\DatePicker;
+use Filament\Forms\Components\Placeholder;
+use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
+use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
-use Filament\Tables;
+use Filament\Schemas\Components\Grid;
+use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Schema;
+use Filament\Support\Enums\Size;
+use Filament\Tables\Columns\IconColumn;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\Filter;
+use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\HtmlString;
 
 class ExtraServiceResource extends Resource
 {
     protected static ?string $model = ExtraService::class;
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-shopping-bag';
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-shopping-bag';
+
     protected static ?int $navigationSort = 4;
 
     public static function canAccess(): bool
     {
-        return parent::canAccess() && (bool) \App\Models\BookingSetting::get('module_extra_services_enabled', true);
+        return parent::canAccess() && (bool) BookingSetting::get('module_extra_services_enabled', true);
     }
 
     public static function getNavigationGroup(): ?string
@@ -83,7 +82,7 @@ class ExtraServiceResource extends Resource
                         Select::make('event_id')
                             ->label(__('extra_service.fields.event'))
                             ->relationship('event', 'title')
-                            ->getOptionLabelFromRecordUsing(fn($record) => $record->getTranslation('title', 'en'))
+                            ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('title', 'en'))
                             ->searchable(['title->en', 'title->ar'])
                             ->preload()
                             ->required()
@@ -103,7 +102,7 @@ class ExtraServiceResource extends Resource
                                     ->required(),
                                 Select::make('status')
                                     ->options([
-                                        'draft'     => __('extra_service.create_event_form.draft'),
+                                        'draft' => __('extra_service.create_event_form.draft'),
                                         'published' => __('extra_service.create_event_form.published'),
                                     ])
                                     ->default('published')
@@ -157,7 +156,7 @@ class ExtraServiceResource extends Resource
                                     ->prefix('OMR')
                                     ->minValue(0)
                                     ->maxValue(999999.99)
-                                    ->step(0.01)
+                                    ->step(0.001)
                                     ->default(0)
                                     ->helperText(__('extra_service.fields.price_helper')),
 
@@ -178,7 +177,7 @@ class ExtraServiceResource extends Resource
                                     ->dehydrated(false)
                                     ->suffix(__('extra_service.suffix.used'))
                                     ->helperText(__('extra_service.fields.quantity_used_helper'))
-                                    ->visible(fn($record) => $record !== null),
+                                    ->visible(fn ($record) => $record !== null),
                             ]),
 
                         Placeholder::make('quantity_info')
@@ -189,19 +188,20 @@ class ExtraServiceResource extends Resource
                                     return new HtmlString(
                                         "<div class='text-sm'>
                                             <span class='inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800'>
-                                                " . __('extra_service.quantity_info.unlimited_badge') . "
+                                                ".__('extra_service.quantity_info.unlimited_badge')."
                                             </span>
-                                            <p class='text-gray-600 mt-2'>" . __('extra_service.quantity_info.unlimited_description') . "</p>
-                                        </div>"
+                                            <p class='text-gray-600 mt-2'>".__('extra_service.quantity_info.unlimited_description').'</p>
+                                        </div>'
                                     );
                                 }
+
                                 return new HtmlString(
                                     "<div class='text-sm'>
                                         <span class='inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800'>
-                                            " . __('extra_service.quantity_info.limited_badge') . "
+                                            ".__('extra_service.quantity_info.limited_badge')."
                                         </span>
-                                        <p class='text-gray-600 mt-2'>" . __('extra_service.quantity_info.limited_description', ['count' => $available]) . "</p>
-                                    </div>"
+                                        <p class='text-gray-600 mt-2'>".__('extra_service.quantity_info.limited_description', ['count' => $available]).'</p>
+                                    </div>'
                                 );
                             }),
                     ])
@@ -224,7 +224,7 @@ class ExtraServiceResource extends Resource
                         Placeholder::make('usage_info')
                             ->label('')
                             ->content(function ($record) {
-                                if (!$record) {
+                                if (! $record) {
                                     return __('extra_service.usage_info.pending');
                                 }
 
@@ -237,18 +237,18 @@ class ExtraServiceResource extends Resource
                                         <div class='space-y-4'>
                                             <div class='grid grid-cols-2 gap-4 text-sm'>
                                                 <div class='bg-blue-50 p-4 rounded-lg'>
-                                                    <div class='text-xs text-gray-600 mb-1'>" . __('extra_service.usage_info.total_used') . "</div>
+                                                    <div class='text-xs text-gray-600 mb-1'>".__('extra_service.usage_info.total_used')."</div>
                                                     <div class='text-3xl font-bold text-blue-600'>{$record->quantity_used}</div>
-                                                    <div class='text-xs text-gray-500 mt-1'>" . __('extra_service.usage_info.no_limit') . "</div>
+                                                    <div class='text-xs text-gray-500 mt-1'>".__('extra_service.usage_info.no_limit')."</div>
                                                 </div>
                                                 <div class='bg-green-50 p-4 rounded-lg'>
-                                                    <div class='text-xs text-gray-600 mb-1'>" . __('extra_service.usage_info.revenue_generated') . "</div>
-                                                    <div class='text-3xl font-bold text-green-600'>OMR" . number_format($totalRevenue, 3) . "</div>
-                                                    <div class='text-xs text-gray-500 mt-1'>" . __('extra_service.usage_info.unlimited_service') . "</div>
+                                                    <div class='text-xs text-gray-600 mb-1'>".__('extra_service.usage_info.revenue_generated')."</div>
+                                                    <div class='text-3xl font-bold text-green-600'>OMR".number_format($totalRevenue, 3)."</div>
+                                                    <div class='text-xs text-gray-500 mt-1'>".__('extra_service.usage_info.unlimited_service').'</div>
                                                 </div>
                                             </div>
                                         </div>
-                                    ");
+                                    ');
                                 }
 
                                 $remaining = $record->getRemainingQuantity();
@@ -265,22 +265,22 @@ class ExtraServiceResource extends Resource
                                     <div class='space-y-4'>
                                         <div class='grid grid-cols-3 gap-4 text-sm'>
                                             <div class='bg-blue-50 p-3 rounded-lg'>
-                                                <div class='text-xs text-gray-600 mb-1'>" . __('extra_service.usage_info.used') . "</div>
+                                                <div class='text-xs text-gray-600 mb-1'>".__('extra_service.usage_info.used')."</div>
                                                 <div class='text-2xl font-bold text-blue-600'>{$record->quantity_used}</div>
                                             </div>
                                             <div class='bg-{$color}-50 p-3 rounded-lg'>
-                                                <div class='text-xs text-gray-600 mb-1'>" . __('extra_service.usage_info.available') . "</div>
+                                                <div class='text-xs text-gray-600 mb-1'>".__('extra_service.usage_info.available')."</div>
                                                 <div class='text-2xl font-bold text-{$color}-600'>{$remaining}</div>
                                             </div>
                                             <div class='bg-gray-50 p-3 rounded-lg'>
-                                                <div class='text-xs text-gray-600 mb-1'>" . __('extra_service.usage_info.total') . "</div>
+                                                <div class='text-xs text-gray-600 mb-1'>".__('extra_service.usage_info.total')."</div>
                                                 <div class='text-2xl font-bold text-gray-900'>{$record->quantity_available}</div>
                                             </div>
                                         </div>
 
                                         <div>
                                             <div class='flex justify-between text-xs text-gray-600 mb-1'>
-                                                <span>" . __('extra_service.usage_info.usage_progress') . "</span>
+                                                <span>".__('extra_service.usage_info.usage_progress')."</span>
                                                 <span>{$percentage}%</span>
                                             </div>
                                             <div class='w-full bg-gray-200 rounded-full h-3'>
@@ -290,20 +290,20 @@ class ExtraServiceResource extends Resource
 
                                         <div class='grid grid-cols-2 gap-4 text-sm pt-3 border-t'>
                                             <div>
-                                                <div class='text-xs text-gray-600'>" . __('extra_service.usage_info.revenue_generated') . "</div>
-                                                <div class='text-lg font-bold text-green-600'>OMR" . number_format($totalRevenue, 3) . "</div>
+                                                <div class='text-xs text-gray-600'>".__('extra_service.usage_info.revenue_generated')."</div>
+                                                <div class='text-lg font-bold text-green-600'>OMR".number_format($totalRevenue, 3)."</div>
                                             </div>
                                             <div>
-                                                <div class='text-xs text-gray-600'>" . __('extra_service.usage_info.potential_revenue') . "</div>
-                                                <div class='text-lg font-bold text-gray-900'>OMR" . number_format($potentialRevenue, 3) . "</div>
+                                                <div class='text-xs text-gray-600'>".__('extra_service.usage_info.potential_revenue')."</div>
+                                                <div class='text-lg font-bold text-gray-900'>OMR".number_format($potentialRevenue, 3).'</div>
                                             </div>
                                         </div>
                                     </div>
-                                ");
+                                ');
                             })
-                            ->visible(fn($record) => $record !== null),
+                            ->visible(fn ($record) => $record !== null),
                     ])
-                    ->visible(fn($record) => $record !== null)
+                    ->visible(fn ($record) => $record !== null)
                     ->collapsible()
                     ->columnSpan(2),
             ])
@@ -316,7 +316,7 @@ class ExtraServiceResource extends Resource
             ->columns([
                 TextColumn::make('event.title')
                     ->label(__('extra_service.columns.event'))
-                    ->getStateUsing(fn($record) => $record->event->getTranslation('title', app()->getLocale()))
+                    ->getStateUsing(fn ($record) => $record->event->getTranslation('title', app()->getLocale()))
                     ->searchable(['title->en', 'title->ar'])
                     ->sortable()
                     ->weight('medium')
@@ -325,7 +325,7 @@ class ExtraServiceResource extends Resource
 
                 TextColumn::make('name')
                     ->label(__('extra_service.columns.name'))
-                    ->getStateUsing(fn($record) => $record->getTranslation('name', app()->getLocale()))
+                    ->getStateUsing(fn ($record) => $record->getTranslation('name', app()->getLocale()))
                     ->searchable(['name->en', 'name->ar'])
                     ->sortable()
                     ->weight('bold')
@@ -340,9 +340,9 @@ class ExtraServiceResource extends Resource
 
                 TextColumn::make('quantity_available')
                     ->label(__('extra_service.columns.total'))
-                    ->getStateUsing(fn($record) => $record->quantity_available ?? '∞')
+                    ->getStateUsing(fn ($record) => $record->quantity_available ?? '∞')
                     ->badge()
-                    ->color(fn($record) => $record->quantity_available === null ? 'info' : 'gray')
+                    ->color(fn ($record) => $record->quantity_available === null ? 'info' : 'gray')
                     ->alignCenter()
                     ->toggleable(),
 
@@ -360,20 +360,21 @@ class ExtraServiceResource extends Resource
                         if ($record->quantity_available === null) {
                             return '∞';
                         }
+
                         return $record->getRemainingQuantity();
                     })
                     ->badge()
-                    ->color(fn($state, $record) => match (true) {
-                        $record->quantity_available === null       => 'info',
-                        is_numeric($state) && $state > 50         => 'success',
-                        is_numeric($state) && $state > 20         => 'warning',
-                        is_numeric($state) && $state > 0          => 'danger',
-                        default                                    => 'danger',
+                    ->color(fn ($state, $record) => match (true) {
+                        $record->quantity_available === null => 'info',
+                        is_numeric($state) && $state > 50 => 'success',
+                        is_numeric($state) && $state > 20 => 'warning',
+                        is_numeric($state) && $state > 0 => 'danger',
+                        default => 'danger',
                     })
-                    ->icon(fn($state, $record) => match (true) {
-                        $record->quantity_available === null  => 'heroicon-o-check-circle',
-                        is_numeric($state) && $state > 0     => 'heroicon-o-check-circle',
-                        default                              => 'heroicon-o-x-circle',
+                    ->icon(fn ($state, $record) => match (true) {
+                        $record->quantity_available === null => 'heroicon-o-check-circle',
+                        is_numeric($state) && $state > 0 => 'heroicon-o-check-circle',
+                        default => 'heroicon-o-x-circle',
                     })
                     ->sortable(query: function (Builder $query, string $direction): Builder {
                         return $query->orderByRaw("
@@ -387,24 +388,29 @@ class ExtraServiceResource extends Resource
                 TextColumn::make('usage_percentage')
                     ->label(__('extra_service.columns.used_pct'))
                     ->getStateUsing(function ($record) {
-                        if ($record->quantity_available === null) return 'N/A';
-                        if ($record->quantity_available == 0) return '0%';
-                        return round(($record->quantity_used / $record->quantity_available) * 100) . '%';
+                        if ($record->quantity_available === null) {
+                            return 'N/A';
+                        }
+                        if ($record->quantity_available == 0) {
+                            return '0%';
+                        }
+
+                        return round(($record->quantity_used / $record->quantity_available) * 100).'%';
                     })
                     ->badge()
-                    ->color(fn($state) => match (true) {
-                        $state === 'N/A'       => 'gray',
-                        intval($state) >= 90   => 'danger',
-                        intval($state) >= 70   => 'warning',
-                        intval($state) >= 50   => 'info',
-                        default                => 'success',
+                    ->color(fn ($state) => match (true) {
+                        $state === 'N/A' => 'gray',
+                        intval($state) >= 90 => 'danger',
+                        intval($state) >= 70 => 'warning',
+                        intval($state) >= 50 => 'info',
+                        default => 'success',
                     })
                     ->alignCenter()
                     ->toggleable(),
 
                 TextColumn::make('revenue')
                     ->label(__('extra_service.columns.revenue'))
-                    ->getStateUsing(fn($record) => $record->quantity_used * $record->price)
+                    ->getStateUsing(fn ($record) => $record->quantity_used * $record->price)
                     ->money('OMR')
                     ->sortable(query: function (Builder $query, string $direction): Builder {
                         return $query->orderByRaw("(quantity_used * price) {$direction}");
@@ -447,7 +453,7 @@ class ExtraServiceResource extends Resource
                 SelectFilter::make('event')
                     ->label(__('extra_service.filters.by_event'))
                     ->relationship('event', 'title')
-                    ->getOptionLabelFromRecordUsing(fn($record) => $record->getTranslation('title', 'en'))
+                    ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('title', 'en'))
                     ->searchable()
                     ->preload()
                     ->multiple(),
@@ -464,8 +470,8 @@ class ExtraServiceResource extends Resource
                     ->trueLabel(__('extra_service.filters.quantity_limited'))
                     ->falseLabel(__('extra_service.filters.quantity_unlimited'))
                     ->queries(
-                        true: fn(Builder $query) => $query->whereNotNull('quantity_available'),
-                        false: fn(Builder $query) => $query->whereNull('quantity_available'),
+                        true: fn (Builder $query) => $query->whereNotNull('quantity_available'),
+                        false: fn (Builder $query) => $query->whereNull('quantity_available'),
                     ),
 
                 Filter::make('availability')
@@ -474,45 +480,45 @@ class ExtraServiceResource extends Resource
                         Select::make('availability_status')
                             ->label(__('extra_service.filters.availability_show'))
                             ->options([
-                                'available'       => __('extra_service.filters.avail_available'),
-                                'depleted'        => __('extra_service.filters.avail_depleted'),
+                                'available' => __('extra_service.filters.avail_available'),
+                                'depleted' => __('extra_service.filters.avail_depleted'),
                                 'almost_depleted' => __('extra_service.filters.avail_almost'),
-                                'low_stock'       => __('extra_service.filters.avail_low'),
+                                'low_stock' => __('extra_service.filters.avail_low'),
                             ])
                             ->native(false),
                     ])
                     ->query(function (Builder $query, array $data): Builder {
                         return $query->when(
                             $data['availability_status'] === 'available',
-                            fn(Builder $query): Builder => $query->where(function ($q) {
+                            fn (Builder $query): Builder => $query->where(function ($q) {
                                 $q->whereNull('quantity_available')
                                     ->orWhereColumn('quantity_used', '<', 'quantity_available');
                             })
                         )
                             ->when(
                                 $data['availability_status'] === 'depleted',
-                                fn(Builder $query): Builder => $query->whereNotNull('quantity_available')
+                                fn (Builder $query): Builder => $query->whereNotNull('quantity_available')
                                     ->whereColumn('quantity_used', '>=', 'quantity_available')
                             )
                             ->when(
                                 $data['availability_status'] === 'almost_depleted',
-                                fn(Builder $query): Builder => $query->whereNotNull('quantity_available')
+                                fn (Builder $query): Builder => $query->whereNotNull('quantity_available')
                                     ->whereRaw('(quantity_used / quantity_available) >= 0.8')
                             )
                             ->when(
                                 $data['availability_status'] === 'low_stock',
-                                fn(Builder $query): Builder => $query->whereNotNull('quantity_available')
+                                fn (Builder $query): Builder => $query->whereNotNull('quantity_available')
                                     ->whereRaw('(quantity_available - quantity_used) < 20')
                                     ->whereColumn('quantity_used', '<', 'quantity_available')
                             );
                     })
                     ->indicateUsing(function (array $data): ?string {
                         return match ($data['availability_status'] ?? null) {
-                            'available'       => __('extra_service.filters.ind_available'),
-                            'depleted'        => __('extra_service.filters.ind_depleted'),
+                            'available' => __('extra_service.filters.ind_available'),
+                            'depleted' => __('extra_service.filters.ind_depleted'),
                             'almost_depleted' => __('extra_service.filters.ind_almost'),
-                            'low_stock'       => __('extra_service.filters.ind_low'),
-                            default           => null,
+                            'low_stock' => __('extra_service.filters.ind_low'),
+                            default => null,
                         };
                     }),
 
@@ -535,21 +541,22 @@ class ExtraServiceResource extends Resource
                         return $query
                             ->when(
                                 $data['price_from'],
-                                fn(Builder $query, $price): Builder => $query->where('price', '>=', $price),
+                                fn (Builder $query, $price): Builder => $query->where('price', '>=', $price),
                             )
                             ->when(
                                 $data['price_to'],
-                                fn(Builder $query, $price): Builder => $query->where('price', '<=', $price),
+                                fn (Builder $query, $price): Builder => $query->where('price', '<=', $price),
                             );
                     })
                     ->indicateUsing(function (array $data): array {
                         $indicators = [];
                         if ($data['price_from'] ?? null) {
-                            $indicators['price_from'] = __('extra_service.filters.ind_price_from', ['amount' => number_format($data['price_from'], 2)]);
+                            $indicators['price_from'] = __('extra_service.filters.ind_price_from', ['amount' => number_format($data['price_from'], 3)]);
                         }
                         if ($data['price_to'] ?? null) {
-                            $indicators['price_to'] = __('extra_service.filters.ind_price_to', ['amount' => number_format($data['price_to'], 2)]);
+                            $indicators['price_to'] = __('extra_service.filters.ind_price_to', ['amount' => number_format($data['price_to'], 3)]);
                         }
+
                         return $indicators;
                     }),
             ])
@@ -559,13 +566,13 @@ class ExtraServiceResource extends Resource
                     EditAction::make(),
 
                     Action::make('toggle_active')
-                        ->label(fn($record) => $record->is_active
+                        ->label(fn ($record) => $record->is_active
                             ? __('extra_service.actions.deactivate')
                             : __('extra_service.actions.activate'))
-                        ->icon(fn($record) => $record->is_active ? 'heroicon-o-x-circle' : 'heroicon-o-check-circle')
-                        ->color(fn($record) => $record->is_active ? 'danger' : 'success')
+                        ->icon(fn ($record) => $record->is_active ? 'heroicon-o-x-circle' : 'heroicon-o-check-circle')
+                        ->color(fn ($record) => $record->is_active ? 'danger' : 'success')
                         ->action(function (ExtraService $record) {
-                            $record->update(['is_active' => !$record->is_active]);
+                            $record->update(['is_active' => ! $record->is_active]);
 
                             Notification::make()
                                 ->success()
@@ -576,15 +583,15 @@ class ExtraServiceResource extends Resource
                                 ->send();
                         })
                         ->requiresConfirmation()
-                        ->modalHeading(fn($record) => $record->is_active
+                        ->modalHeading(fn ($record) => $record->is_active
                             ? __('extra_service.modals.deactivate_heading')
                             : __('extra_service.modals.activate_heading'))
-                        ->modalDescription(fn($record) => $record->is_active
+                        ->modalDescription(fn ($record) => $record->is_active
                             ? __('extra_service.modals.deactivate_description')
                             : __('extra_service.modals.activate_description')),
 
                     DeleteAction::make()
-                        ->before(function (ExtraService $record) {
+                        ->before(function (ExtraService $record, $action) {
                             if ($record->bookings()->count() > 0) {
                                 Notification::make()
                                     ->danger()
@@ -592,7 +599,7 @@ class ExtraServiceResource extends Resource
                                     ->body(__('extra_service.notifications.has_bookings'))
                                     ->send();
 
-                                return false;
+                                $action->cancel();
                             }
                         }),
                 ])
@@ -605,8 +612,8 @@ class ExtraServiceResource extends Resource
             ->toolbarActions([
                 BulkActionGroup::make([
                     DeleteBulkAction::make()
-                        ->before(function ($records) {
-                            $hasBookings = $records->filter(fn($record) => $record->bookings()->count() > 0);
+                        ->before(function ($records, $action) {
+                            $hasBookings = $records->filter(fn ($record) => $record->bookings()->count() > 0);
 
                             if ($hasBookings->count() > 0) {
                                 Notification::make()
@@ -615,7 +622,7 @@ class ExtraServiceResource extends Resource
                                     ->body(__('extra_service.notifications.bulk_has_bookings', ['count' => $hasBookings->count()]))
                                     ->send();
 
-                                return false;
+                                $action->cancel();
                             }
                         }),
 
@@ -667,9 +674,9 @@ class ExtraServiceResource extends Resource
     public static function getPages(): array
     {
         return [
-            'index'      => ListExtraServices::route('/'),
-            'create'     => CreateExtraService::route('/create'),
-            'edit'       => EditExtraService::route('/{record}/edit'),
+            'index' => ListExtraServices::route('/'),
+            'create' => CreateExtraService::route('/create'),
+            'edit' => EditExtraService::route('/{record}/edit'),
             'activities' => ListExtraServiceActivities::route('/{record}/activities'),
         ];
     }

@@ -21,8 +21,8 @@ class KioskCardTransaction extends Model
     ];
 
     protected $casts = [
-        'amount' => 'decimal:2',
-        'balance_after' => 'decimal:2',
+        'amount' => 'decimal:3',
+        'balance_after' => 'decimal:3',
     ];
 
     public function kioskCard()

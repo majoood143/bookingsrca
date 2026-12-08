@@ -34,6 +34,17 @@ class Booking extends Model
 {
     use HasFactory, LogsActivity;
 
+    // Values of the bookings.status enum. New and touched code uses these (AUDIT #22).
+    public const STATUS_PENDING = 'pending';
+
+    public const STATUS_CONFIRMED = 'confirmed';
+
+    public const STATUS_CANCELLED = 'cancelled';
+
+    public const STATUS_CHECKED_IN = 'checked_in';
+
+    public const STATUS_REFUNDED = 'refunded';
+
     protected $fillable = [
         'booking_reference',
         'event_id',
@@ -72,7 +83,7 @@ class Booking extends Model
         'ticket_price' => 'decimal:3',
         'services_price' => 'decimal:3',
         'total_price' => 'decimal:3',
-        'discount_amount' => 'decimal:2',
+        'discount_amount' => 'decimal:3',
         'confirmed_at' => 'datetime',
         'cancelled_at' => 'datetime',
         'refunded_at' => 'datetime',
@@ -116,6 +127,11 @@ class Booking extends Model
     public function ticketType()
     {
         return $this->belongsTo(TicketType::class);
+    }
+
+    public function entries()
+    {
+        return $this->hasManyThrough(TicketEntry::class, BookingAttendee::class);
     }
 
     public function attendees()
@@ -170,6 +186,22 @@ class Booking extends Model
         return $this->hasMany(PaymentGatewayLog::class)->latest();
     }
 
+    // Bookings that take up seats: confirmed, plus pending ones still awaiting payment.
+    public function scopeHoldingCapacity($query)
+    {
+        return $query->where(fn ($q) => $q->where('status', self::STATUS_CONFIRMED)
+            ->orWhere(fn ($q) => $q->where('status', self::STATUS_PENDING)->where('payment_status', '!=', 'failed')));
+    }
+
+    // Only unpaid leftovers (abandoned or test bookings) may be deleted; anything that took
+    // money is cancelled or refunded instead, so the financial trail survives.
+    public function canBeDeleted(): bool
+    {
+        return in_array($this->status, [self::STATUS_PENDING, self::STATUS_CANCELLED], true)
+            && ! $this->payments()->exists()
+            && ! $this->gatewayLogs()->exists();
+    }
+
     public function getTotalPaidAttribute(): float
     {
         return (float) $this->payments()->sum('amount');
@@ -177,7 +209,7 @@ class Booking extends Model
 
     public function getBalanceDueAttribute(): float
     {
-        return max(0, (float) $this->total_price - $this->total_paid);
+        return max(0, round((float) $this->total_price - $this->total_paid, 3));
     }
 
     public function refreshPaymentStatus(): void
@@ -324,6 +356,44 @@ class Booking extends Model
 
     // $source records why the booking was cancelled (customer | expired |
     // gateway | admin | error) — see isSystemCancelled().
+    /**
+     * Move the booking to another slot of the same event. Price, attendees and services stay;
+     * capacity is checked under a lock like a new sale.
+     *
+     * @throws Exception when the booking is closed or the slot is missing, inactive or full
+     */
+    public function reschedule(int $timeSlotId): void
+    {
+        DB::transaction(function () use ($timeSlotId) {
+            $booking = static::lockForUpdate()->findOrFail($this->id);
+
+            if (! in_array($booking->status, [self::STATUS_PENDING, self::STATUS_CONFIRMED], true)) {
+                throw new Exception(__('booking.reschedule.closed'));
+            }
+
+            $slot = TimeSlot::where('event_id', $booking->event_id)->lockForUpdate()->find($timeSlotId);
+
+            if (! $slot || $slot->id === $booking->time_slot_id || ! $slot->isAvailable($booking->quantity)) {
+                throw new Exception(__('booking.reschedule.unavailable'));
+            }
+
+            // Live capacity follows time_slot_id; only the denormalized counter needs moving.
+            if ($booking->status === self::STATUS_CONFIRMED) {
+                $booking->timeSlot->decrement('current_bookings', $booking->quantity);
+                $slot->increment('current_bookings', $booking->quantity);
+            }
+
+            $booking->update(['time_slot_id' => $slot->id, 'event_date' => $slot->date]);
+
+            // The ticket PDF prints the slot time: drop the old file and build a new one.
+            $booking->attendees()->update(['pdf_path' => null]);
+            $attendeeIds = $booking->attendees()->pluck('id');
+            DB::afterCommit(fn () => $attendeeIds->each(fn ($id) => GenerateAttendeeTicketAssets::dispatch($id)));
+            $this->setRawAttributes($booking->getAttributes(), true);
+            $this->unsetRelation('timeSlot');
+        });
+    }
+
     public function cancel(?string $source = null)
     {
         if ($this->status === 'confirmed') {

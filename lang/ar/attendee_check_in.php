@@ -9,6 +9,8 @@ return [
 
     'summary' => ':checked_in من :total تم تسجيل حضورهم',
 
+    'entries' => 'مرات الدخول: :count',
+
     'event_progress' => [
         'label' => 'تقدم تسجيل حضور الفعالية',
         'summary' => ':checked_in من :total تم تسجيل حضورهم',
@@ -25,6 +27,7 @@ return [
     ],
 
     'actions' => [
+        'add_entry' => 'إضافة دخول',
         'fullscreen_on' => 'ملء الشاشة',
         'fullscreen_off' => 'إنهاء ملء الشاشة',
         'check_in_all' => 'تسجيل حضور الجميع (:count)',
@@ -33,6 +36,8 @@ return [
     ],
 
     'notifications' => [
+        'entry_added_title' => 'تمت إضافة الدخول',
+        'entry_limit_title' => 'لا توجد مرات دخول متبقية لهذه التذكرة',
         'not_found_title' => 'لم يتم العثور على تطابق',
         'not_found_body' => 'لا يوجد حجز أو تذكرة أو مشارك مطابق لهذا الرمز.',
         'checked_in_title' => 'تم تسجيل الحضور',

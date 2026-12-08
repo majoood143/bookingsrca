@@ -6,6 +6,7 @@ use App\Filament\Blocks\Cms\CmsBlocks;
 use App\Filament\Resources\CmsPageResource\Pages\CreateCmsPage;
 use App\Filament\Resources\CmsPageResource\Pages\EditCmsPage;
 use App\Filament\Resources\CmsPageResource\Pages\ListCmsPages;
+use App\Models\BookingSetting;
 use App\Models\CmsPage;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
@@ -17,8 +18,8 @@ use Filament\Forms\Components\Builder;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
@@ -37,12 +38,14 @@ use Illuminate\Support\Str;
 class CmsPageResource extends Resource
 {
     protected static ?string $model = CmsPage::class;
+
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-document';
+
     protected static ?int $navigationSort = 70;
 
     public static function canAccess(): bool
     {
-        return parent::canAccess() && (bool) \App\Models\BookingSetting::get('module_cms_enabled', true);
+        return parent::canAccess() && (bool) BookingSetting::get('module_cms_enabled', true);
     }
 
     public static function getNavigationGroup(): ?string
@@ -314,15 +317,15 @@ class CmsPageResource extends Resource
                 ActionGroup::make([
                     EditAction::make(),
                     DeleteAction::make()
-                        ->before(function (CmsPage $record) {
-                            if (!$record->canBeDeleted()) {
+                        ->before(function (CmsPage $record, $action) {
+                            if (! $record->canBeDeleted()) {
                                 Notification::make()
                                     ->danger()
                                     ->title(__('cms_page.notifications.cannot_delete'))
                                     ->body(__('cms_page.notifications.is_homepage'))
                                     ->send();
 
-                                return false;
+                                $action->cancel();
                             }
                         }),
                 ]),

@@ -41,7 +41,7 @@ class EventSignageDashboard extends Component
         $signage = $this->signage();
 
         $slots = $this->event->timeSlots()
-            ->where('is_active', true)
+            ->sellable()
             ->orderBy('date')
             ->orderBy('start_time')
             ->get()
@@ -64,7 +64,7 @@ class EventSignageDashboard extends Component
 
     private function slotStartsAt(TimeSlot $slot): Carbon
     {
-        return Carbon::parse($slot->date->format('Y-m-d') . ' ' . $slot->start_time->format('H:i:s'));
+        return Carbon::parse($slot->date->format('Y-m-d').' '.$slot->start_time->format('H:i:s'));
     }
 
     private function presentTrip(TimeSlot $slot, int $ordinal, EventSignageSetting $signage, Carbon $now): array

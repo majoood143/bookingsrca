@@ -21,8 +21,8 @@
         <meta name="robots" content="noindex, nofollow">
     @endpush
     {{-- ── Maintenance / Unavailable View ── --}}
-    <div class="min-h-screen bg-gray-50 flex items-center justify-center px-4">
-        <div class="max-w-lg w-full text-center py-12">
+    <div class="flex items-center justify-center min-h-screen px-4 bg-gray-50">
+        <div class="w-full max-w-lg py-12 text-center">
             <div class="flex justify-end mb-6">
                 @if (app()->getLocale() === 'ar')
                     <a href="{{ route('lang.switch', 'en') }}"
@@ -38,13 +38,13 @@
             </div>
 
             <img src="{{ $siteLogoUrl }}" alt="{{ $siteName }}"
-                class="h-20 w-auto mx-auto mb-8">
+                class="w-auto h-20 mx-auto mb-8">
 
-            <div class="text-6xl mb-4">🛠️</div>
-            <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-3">
+            <div class="mb-4 text-6xl">🛠️</div>
+            <h1 class="mb-3 text-2xl font-bold text-gray-900 sm:text-3xl">
                 {{ __('event_booking.unavailable.heading') }}
             </h1>
-            <p class="text-gray-500 text-base leading-relaxed">
+            <p class="text-base leading-relaxed text-gray-500">
                 {{ $event->status === 'cancelled'
                     ? __('event_booking.unavailable.cancelled_message')
                     : __('event_booking.unavailable.draft_message') }}
@@ -61,8 +61,8 @@
         <meta name="robots" content="noindex, nofollow">
     @endpush
     {{-- ── Private Event / Password Prompt ── --}}
-    <div class="min-h-screen bg-gray-50 flex items-center justify-center px-4">
-        <div class="max-w-md w-full text-center py-12">
+    <div class="flex items-center justify-center min-h-screen px-4 bg-gray-50">
+        <div class="w-full max-w-md py-12 text-center">
             <div class="flex justify-end mb-6">
                 @if (app()->getLocale() === 'ar')
                     <a href="{{ route('lang.switch', 'en') }}"
@@ -78,13 +78,13 @@
             </div>
 
             <img src="{{ $siteLogoUrl }}" alt="{{ $siteName }}"
-                class="h-20 w-auto mx-auto mb-8">
+                class="w-auto h-20 mx-auto mb-8">
 
-            <div class="text-6xl mb-4">🔒</div>
-            <h1 class="text-2xl sm:text-3xl font-bold text-gray-900 mb-3">
+            <div class="mb-4 text-6xl">🔒</div>
+            <h1 class="mb-3 text-2xl font-bold text-gray-900 sm:text-3xl">
                 {{ __('event_booking.private.heading') }}
             </h1>
-            <p class="text-gray-500 text-base leading-relaxed mb-6">
+            <p class="mb-6 text-base leading-relaxed text-gray-500">
                 {{ __('event_booking.private.message') }}
             </p>
 
@@ -98,7 +98,7 @@
                     wire:model="eventPasswordInput"
                     placeholder="{{ __('event_booking.private.password_placeholder') }}"
                     autofocus
-                    class="w-full rounded-xl border-gray-300 focus:border-brand focus:ring-brand shadow-sm px-4 py-3"
+                    class="w-full px-4 py-3 border-gray-300 shadow-sm rounded-xl focus:border-brand focus:ring-brand"
                 >
                 @error('eventPasswordInput')
                     <p class="mt-2 text-sm text-red-600">{{ $message }}</p>
@@ -114,7 +114,7 @@
             </form>
 
             <a href="{{ url('/') }}"
-                class="mt-6 inline-block text-sm text-gray-400 hover:text-gray-600 transition-colors">
+                class="inline-block mt-6 text-sm text-gray-400 transition-colors hover:text-gray-600">
                 {{ __('event_booking.unavailable.back_home') }}
             </a>
         </div>
@@ -176,8 +176,8 @@
     <div class="min-h-screen bg-gray-50">
 
     {{-- ── Event Hero ── --}}
-    <div class="bg-gradient-to-r from-brand to-brand-hover text-white">
-        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10">
+    <div class="text-white bg-gradient-to-r from-brand to-brand-hover">
+        <div class="max-w-5xl px-4 py-8 mx-auto sm:px-6 sm:py-10">
             {{-- Language Switcher --}}
             <div class="flex justify-end mb-4">
                 @if (app()->getLocale() === 'ar')
@@ -194,16 +194,16 @@
             </div>
 
             <div class="flex items-center justify-between gap-4">
-                <h1 class="text-2xl sm:text-3xl font-bold leading-tight">
+                <h1 class="text-2xl font-bold leading-tight sm:text-3xl">
                     {{ $event->getTranslation('title', app()->getLocale()) }}
                 </h1>
                 <img src="{{ $siteLogoUrl }}" alt="{{ $siteName }}"
-                    class="h-40 sm:h-40 w-auto shrink-0">
+                    class="w-auto h-20 shrink-0">
             </div>
-            <p class="mt-2 text-blue-100 text-base sm:text-lg line-clamp-4">
+            <p class="mt-2 text-base text-blue-100 sm:text-lg line-clamp-4">
                 {{ $event->getTranslation('description', app()->getLocale()) }}
             </p>
-            <div class="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-blue-200">
+            <div class="flex flex-wrap mt-3 text-sm text-blue-200 gap-x-5 gap-y-1">
                 @if ($event->location_link)
                     <a href="{{ $event->location_link }}" target="_blank" rel="noopener noreferrer"
                         class="hover:text-white underline-offset-2 hover:underline">
@@ -219,7 +219,7 @@
                 @endif
                 @if ($event->organizer_phone)
                     <a href="tel:{{ $event->organizer_phone }}" class="hover:text-white">
-                        📞 {{ $event->organizer_phone }}
+                        📞 <span dir="ltr">{{ $event->organizer_phone }}</span>
                     </a>
                 @endif
             </div>
@@ -249,22 +249,22 @@
                         });
                     },
                 }"
-                class="mt-5 flex flex-wrap items-center gap-2">
-                <span class="text-sm text-blue-100 font-medium">{{ __('event_booking.share.label') }}</span>
+                class="flex flex-wrap items-center gap-2 mt-5">
+                <span class="text-sm font-medium text-blue-100">{{ __('event_booking.share.label') }}</span>
 
-                <button type="button" @click="share()" x-show="hasNativeShare"
+                {{-- <button type="button" @click="share()" x-show="hasNativeShare"
                     x-cloak
-                    class="touch-manipulation inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
+                    class="inline-flex items-center justify-center text-white transition-colors rounded-full touch-manipulation w-9 h-9 bg-white/15 hover:bg-white/25"
                     aria-label="{{ __('event_booking.share.share') }}">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                             d="M8.684 13.342a3 3 0 100-2.684m0 2.684a3 3 0 100 2.684m0-2.684l6.632 3.316m0-6l-6.632 3.316m6.632-3.316a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 6.632a3 3 0 105.367 2.684 3 3 0 00-5.367-2.684z" />
                     </svg>
-                </button>
+                </button> --}}
 
                 <a href="https://wa.me/?text={{ urlencode($eventTitle . ' - ' . $canonicalUrl) }}" target="_blank"
                     rel="noopener noreferrer"
-                    class="touch-manipulation inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
+                    class="inline-flex items-center justify-center text-white transition-colors rounded-full touch-manipulation w-9 h-9 bg-white/15 hover:bg-white/25"
                     aria-label="{{ __('event_booking.share.whatsapp') }}">
                     <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                         <path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.45 1.32 4.95L2.05 22l5.25-1.38a9.9 9.9 0 004.74 1.21h.005c5.46 0 9.9-4.45 9.9-9.91C21.93 6.45 17.5 2 12.04 2zm5.8 14.07c-.24.68-1.4 1.3-1.93 1.38-.5.08-1.12.11-1.8-.11-.42-.13-.95-.31-1.65-.6-2.9-1.25-4.79-4.17-4.94-4.36-.15-.2-1.18-1.57-1.18-3 0-1.42.75-2.12 1.02-2.41.26-.28.57-.35.76-.35.19 0 .38 0 .55.01.18.01.42-.07.65.5.24.58.82 2 .89 2.14.07.15.11.32.02.51-.09.2-.14.32-.27.49-.14.17-.29.38-.41.51-.14.14-.28.3-.12.58.15.28.68 1.13 1.47 1.83 1.01.9 1.87 1.18 2.15 1.31.28.14.44.12.6-.07.17-.19.71-.83.9-1.11.19-.29.38-.24.63-.14.26.09 1.63.77 1.91.91.28.14.47.21.53.33.07.13.07.7-.17 1.38z" />
@@ -273,7 +273,7 @@
 
                 <a href="https://www.facebook.com/sharer/sharer.php?u={{ urlencode($canonicalUrl) }}"
                     target="_blank" rel="noopener noreferrer"
-                    class="touch-manipulation inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
+                    class="inline-flex items-center justify-center text-white transition-colors rounded-full touch-manipulation w-9 h-9 bg-white/15 hover:bg-white/25"
                     aria-label="{{ __('event_booking.share.facebook') }}">
                     <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                         <path d="M22 12.06C22 6.5 17.52 2 12 2S2 6.5 2 12.06c0 5 3.66 9.15 8.44 9.94v-7.03H7.9v-2.91h2.54V9.85c0-2.5 1.49-3.89 3.77-3.89 1.09 0 2.23.2 2.23.2v2.45h-1.26c-1.24 0-1.63.77-1.63 1.56v1.87h2.78l-.44 2.91h-2.34V22c4.78-.79 8.44-4.94 8.44-9.94z" />
@@ -282,7 +282,7 @@
 
                 <a href="https://twitter.com/intent/tweet?text={{ urlencode($eventTitle) }}&url={{ urlencode($canonicalUrl) }}"
                     target="_blank" rel="noopener noreferrer"
-                    class="touch-manipulation inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors"
+                    class="inline-flex items-center justify-center text-white transition-colors rounded-full touch-manipulation w-9 h-9 bg-white/15 hover:bg-white/25"
                     aria-label="{{ __('event_booking.share.twitter') }}">
                     <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24">
                         <path d="M18.9 2H22l-7.6 8.68L23.3 22h-7.2l-5.63-6.94L3.9 22H.8l8.1-9.27L.9 2h7.37l5.09 6.35L18.9 2zm-1.26 18h1.98L7.5 3.9H5.38L17.64 20z" />
@@ -290,14 +290,14 @@
                 </a>
 
                 <button type="button" @click="copyLink()"
-                    class="touch-manipulation inline-flex items-center justify-center w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 text-white transition-colors relative"
+                    class="relative inline-flex items-center justify-center text-white transition-colors rounded-full touch-manipulation w-9 h-9 bg-white/15 hover:bg-white/25"
                     aria-label="{{ __('event_booking.share.copy_link') }}">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                             d="M13.828 10.172a4 4 0 010 5.656l-3 3a4 4 0 01-5.656-5.656l1.5-1.5m5.656-5.656l1.5-1.5a4 4 0 115.656 5.656l-3 3a4 4 0 01-5.656 0" />
                     </svg>
                     <span x-show="copied" x-cloak x-transition
-                        class="absolute -top-9 start-1/2 -translate-x-1/2 rtl:translate-x-1/2 whitespace-nowrap bg-gray-900 text-white text-xs px-2 py-1 rounded-md">
+                        class="absolute px-2 py-1 text-xs text-white -translate-x-1/2 bg-gray-900 rounded-md -top-9 start-1/2 rtl:translate-x-1/2 whitespace-nowrap">
                         {{ __('event_booking.share.copied') }}
                     </span>
                 </button>
@@ -306,8 +306,8 @@
     </div>
 
     {{-- ── Sticky Progress Stepper ── --}}
-    <div class="bg-white border-b border-gray-200 shadow-sm sticky top-0 z-20">
-        <div class="max-w-5xl mx-auto px-4 sm:px-6 py-4">
+    <div class="sticky top-0 z-20 bg-white border-b border-gray-200 shadow-sm">
+        <div class="max-w-5xl px-4 py-4 mx-auto sm:px-6">
             <div class="flex items-center">
                 @php
                     $steps = [
@@ -315,6 +315,9 @@
                         2 => __('event_booking.steps.time'),
                         3 => __('event_booking.steps.tickets'),
                     ];
+                    if ($event->dates_only) {
+                        unset($steps[2]);
+                    }
                     if ($extraServices->isNotEmpty()) {
                         $steps[4] = __('event_booking.steps.extras');
                     }
@@ -337,7 +340,7 @@
                                             d="M5 13l4 4L19 7" />
                                     </svg>
                                 @else
-                                    {{ $num }}
+                                    {{ $loop->iteration }}
                                 @endif
                             </div>
                             <span
@@ -359,7 +362,7 @@
     </div>
 
     {{-- ── Main Content ── --}}
-    <div class="max-w-5xl mx-auto px-4 sm:px-6 py-8">
+    <div class="max-w-5xl px-4 py-8 mx-auto sm:px-6">
 
         @if ($step === 1)
             @php
@@ -372,7 +375,7 @@
             @if ($videoEmbedId || $hasTimeline || !empty($eventFaq))
                 <div class="mb-8 space-y-6">
                     @if ($videoEmbedId)
-                        <div class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+                        <div class="overflow-hidden bg-white border border-gray-200 shadow-sm rounded-2xl">
                             <div class="aspect-video">
                                 <iframe class="w-full h-full"
                                     src="https://www.youtube.com/embed/{{ $videoEmbedId }}"
@@ -385,10 +388,10 @@
                     @endif
 
                     @if ($hasTimeline)
-                        <div class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
-                            <div class="flex items-start justify-between gap-3 flex-wrap p-5 sm:p-6 pb-4">
+                        <div class="overflow-hidden bg-white border border-gray-200 shadow-sm rounded-2xl">
+                            <div class="flex flex-wrap items-start justify-between gap-3 p-5 pb-4 sm:p-6">
                                 <div class="flex items-center gap-2.5">
-                                    <span class="flex items-center justify-center w-9 h-9 rounded-full bg-brand/10 text-brand shrink-0">
+                                    <span class="flex items-center justify-center rounded-full w-9 h-9 bg-brand/10 text-brand shrink-0">
                                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                                 d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -411,8 +414,8 @@
                                     </div>
                                 @endif
                             </div>
-                            <div class="px-5 sm:px-6 pb-5 sm:pb-6">
-                                <div class="event-timeline-content prose prose-sm max-w-none text-gray-600 leading-relaxed">
+                            <div class="px-5 pb-5 sm:px-6 sm:pb-6">
+                                <div class="leading-relaxed prose-sm prose text-gray-600 event-timeline-content max-w-none">
                                     {!! $eventTimeline !!}
                                 </div>
                             </div>
@@ -465,8 +468,8 @@
                     @endif
 
                     @if (!empty($eventFaq))
-                        <div class="bg-white rounded-2xl border border-gray-200 shadow-sm p-5 sm:p-6">
-                            <h2 class="text-lg font-bold text-gray-900 mb-3">{{ __('event_booking.details.faq') }}</h2>
+                        <div class="p-5 bg-white border border-gray-200 shadow-sm rounded-2xl sm:p-6">
+                            <h2 class="mb-3 text-lg font-bold text-gray-900">{{ __('event_booking.details.faq') }}</h2>
                             <div class="divide-y divide-gray-100">
                                 @foreach ($eventFaq as $item)
                                     @php
@@ -474,9 +477,9 @@
                                         $answer   = $item['answer'][app()->getLocale()] ?? $item['answer']['en'] ?? '';
                                     @endphp
                                     @if ($question)
-                                        <details class="group py-3">
+                                        <details class="py-3 group">
                                             <summary
-                                                class="flex items-center justify-between cursor-pointer list-none font-semibold text-gray-800 text-sm">
+                                                class="flex items-center justify-between text-sm font-semibold text-gray-800 list-none cursor-pointer">
                                                 {{ $question }}
                                                 <svg class="w-4 h-4 text-gray-400 transition-transform duration-200 group-open:rotate-180 shrink-0 ms-3"
                                                     xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"
@@ -486,7 +489,7 @@
                                                         clip-rule="evenodd" />
                                                 </svg>
                                             </summary>
-                                            <p class="mt-2 text-sm text-gray-500 leading-relaxed">{{ $answer }}</p>
+                                            <p class="mt-2 text-sm leading-relaxed text-gray-500">{{ $answer }}</p>
                                         </details>
                                     @endif
                                 @endforeach
@@ -503,12 +506,12 @@
              STEP 6 — Payment
         ════════════════════════════ --}}
         @if ($step === 6)
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            <div class="grid grid-cols-1 gap-8 lg:grid-cols-3">
 
                 {{-- Payment options (2/3 width) --}}
                 <div class="lg:col-span-2">
-                    <h2 class="text-2xl font-bold text-gray-900 mb-1">{{ __('event_booking.step6.heading') }}</h2>
-                    <p class="text-gray-500 mb-6">{{ __('event_booking.step6.subheading') }}</p>
+                    <h2 class="mb-1 text-2xl font-bold text-gray-900">{{ __('event_booking.step6.heading') }}</h2>
+                    <p class="mb-6 text-gray-500">{{ __('event_booking.step6.subheading') }}</p>
 
                     {{-- Gateway picker (only shown when more than one gateway is enabled) --}}
                     @if (count($enabledGateways) > 1)
@@ -522,7 +525,7 @@
                             ];
                         @endphp
                         <div class="mb-6">
-                            <p class="text-sm font-semibold text-gray-700 mb-2">
+                            <p class="mb-2 text-sm font-semibold text-gray-700">
                                 {{ __('event_booking.step6.choose_method') }}</p>
                             <div class="flex flex-wrap gap-2">
                                 @foreach ($enabledGateways as $gateway)
@@ -542,10 +545,10 @@
                     {{-- Gateway card --}}
                     @if ($selectedPaymentMethod === 'thawani')
                         <div
-                            class="p-6 border-2 border-brand-hover bg-brand-hover/10 rounded-2xl shadow-md shadow-brand-hover/20 mb-6">
+                            class="p-6 mb-6 border-2 shadow-md border-brand-hover bg-brand-hover/10 rounded-2xl shadow-brand-hover/20">
                             <div class="flex items-center gap-4">
                                 <div
-                                    class="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-sm border border-brand-hover/30 shrink-0">
+                                    class="flex items-center justify-center w-12 h-12 bg-white border shadow-sm rounded-xl border-brand-hover/30 shrink-0">
                                     {{-- Thawani icon placeholder --}}
                                     <svg class="w-7 h-7 text-brand-hover" fill="none" stroke="currentColor"
                                         viewBox="0 0 24 24">
@@ -554,7 +557,7 @@
                                     </svg>
                                 </div>
                                 <div>
-                                    <p class="font-bold text-gray-900 text-lg">
+                                    <p class="text-lg font-bold text-gray-900">
                                         {{ __('event_booking.step6.thawani_title') }}</p>
                                     <p class="text-sm text-gray-500">{{ __('event_booking.step6.thawani_subtitle') }}
                                     </p>
@@ -564,16 +567,16 @@
                                         class="inline-block w-3 h-3 rounded-full bg-brand-hover ring-4 ring-brand-hover/20"></span>
                                 </div>
                             </div>
-                            <p class="mt-4 text-sm text-brand-hover bg-brand-hover/10 rounded-lg px-3 py-2">
+                            <p class="px-3 py-2 mt-4 text-sm rounded-lg text-brand-hover bg-brand-hover/10">
                                 {{ __('event_booking.step6.thawani_redirect_note') }}
                             </p>
                         </div>
                     @elseif ($selectedPaymentMethod === 'nbo')
                         <div
-                            class="p-6 border-2 border-brand-hover bg-brand-hover/10 rounded-2xl shadow-md shadow-brand-hover/20 mb-6">
+                            class="p-6 mb-6 border-2 shadow-md border-brand-hover bg-brand-hover/10 rounded-2xl shadow-brand-hover/20">
                             <div class="flex items-center gap-4">
                                 <div
-                                    class="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-sm border border-brand-hover/30 shrink-0">
+                                    class="flex items-center justify-center w-12 h-12 bg-white border shadow-sm rounded-xl border-brand-hover/30 shrink-0">
                                     <svg class="w-7 h-7 text-brand-hover" fill="none" stroke="currentColor"
                                         viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -581,7 +584,7 @@
                                     </svg>
                                 </div>
                                 <div>
-                                    <p class="font-bold text-gray-900 text-lg">
+                                    <p class="text-lg font-bold text-gray-900">
                                         {{ __('event_booking.step6.nbo_title') }}</p>
                                     <p class="text-sm text-gray-500">{{ __('event_booking.step6.nbo_subtitle') }}</p>
                                 </div>
@@ -590,16 +593,16 @@
                                         class="inline-block w-3 h-3 rounded-full bg-brand-hover ring-4 ring-brand-hover/20"></span>
                                 </div>
                             </div>
-                            <p class="mt-4 text-sm text-brand-hover bg-brand-hover/10 rounded-lg px-3 py-2">
+                            <p class="px-3 py-2 mt-4 text-sm rounded-lg text-brand-hover bg-brand-hover/10">
                                 {{ __('event_booking.step6.nbo_redirect_note') }}
                             </p>
                         </div>
                     @elseif ($selectedPaymentMethod === 'ccavenue')
                         <div
-                            class="p-6 border-2 border-brand-hover bg-brand-hover/10 rounded-2xl shadow-md shadow-brand-hover/20 mb-6">
+                            class="p-6 mb-6 border-2 shadow-md border-brand-hover bg-brand-hover/10 rounded-2xl shadow-brand-hover/20">
                             <div class="flex items-center gap-4">
                                 <div
-                                    class="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-sm border border-brand-hover/30 shrink-0">
+                                    class="flex items-center justify-center w-12 h-12 bg-white border shadow-sm rounded-xl border-brand-hover/30 shrink-0">
                                     <svg class="w-7 h-7 text-brand-hover" fill="none" stroke="currentColor"
                                         viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -607,7 +610,7 @@
                                     </svg>
                                 </div>
                                 <div>
-                                    <p class="font-bold text-gray-900 text-lg">
+                                    <p class="text-lg font-bold text-gray-900">
                                         {{ __('event_booking.step6.ccavenue_title') }}</p>
                                     <p class="text-sm text-gray-500">{{ __('event_booking.step6.ccavenue_subtitle') }}
                                     </p>
@@ -617,15 +620,15 @@
                                         class="inline-block w-3 h-3 rounded-full bg-brand-hover ring-4 ring-brand-hover/20"></span>
                                 </div>
                             </div>
-                            <p class="mt-4 text-sm text-brand-hover bg-brand-hover/10 rounded-lg px-3 py-2">
+                            <p class="px-3 py-2 mt-4 text-sm rounded-lg text-brand-hover bg-brand-hover/10">
                                 {{ __('event_booking.step6.ccavenue_redirect_note') }}
                             </p>
                         </div>
                     @elseif ($selectedPaymentMethod === 'cash')
-                        <div class="p-6 border-2 border-brand-hover bg-brand-hover/10 rounded-2xl shadow-md shadow-brand-hover/20 mb-6">
+                        <div class="p-6 mb-6 border-2 shadow-md border-brand-hover bg-brand-hover/10 rounded-2xl shadow-brand-hover/20">
                             <div class="flex items-center gap-4">
                                 <div
-                                    class="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-sm border border-brand-hover/30 shrink-0">
+                                    class="flex items-center justify-center w-12 h-12 bg-white border shadow-sm rounded-xl border-brand-hover/30 shrink-0">
                                     <svg class="w-7 h-7 text-brand-hover" fill="none" stroke="currentColor"
                                         viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -633,7 +636,7 @@
                                     </svg>
                                 </div>
                                 <div>
-                                    <p class="font-bold text-gray-900 text-lg">
+                                    <p class="text-lg font-bold text-gray-900">
                                         {{ __('event_booking.step6.pay_at_door_title') }}</p>
                                     <p class="text-sm text-gray-500">
                                         {{ __('event_booking.step6.pay_at_door_subtitle') }}</p>
@@ -642,10 +645,10 @@
                         </div>
                     @else
                         {{-- Free / no payment required --}}
-                        <div class="p-6 border-2 border-brand-hover bg-brand-hover/10 rounded-2xl shadow-md shadow-brand-hover/20 mb-6">
+                        <div class="p-6 mb-6 border-2 shadow-md border-brand-hover bg-brand-hover/10 rounded-2xl shadow-brand-hover/20">
                             <div class="flex items-center gap-4">
                                 <div
-                                    class="w-12 h-12 bg-white rounded-xl flex items-center justify-center shadow-sm border border-brand-hover/30 shrink-0">
+                                    class="flex items-center justify-center w-12 h-12 bg-white border shadow-sm rounded-xl border-brand-hover/30 shrink-0">
                                     <svg class="w-7 h-7 text-brand-hover" fill="none" stroke="currentColor"
                                         viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
@@ -653,7 +656,7 @@
                                     </svg>
                                 </div>
                                 <div>
-                                    <p class="font-bold text-gray-900 text-lg">
+                                    <p class="text-lg font-bold text-gray-900">
                                         {{ __('event_booking.step6.free_title') }}</p>
                                     <p class="text-sm text-gray-500">{{ __('event_booking.step6.free_subtitle') }}
                                     </p>
@@ -665,7 +668,7 @@
                         <input type="checkbox" wire:model="agreedToTerms" id="agreedToTerms1"
                             class="mt-0.5 h-4 w-4 rounded border-gray-300 text-brand-hover focus:ring-brand-hover cursor-pointer shrink-0
                                         {{ $errors->has('agreedToTerms') ? 'border-red-400 ring-1 ring-red-300' : '' }}">
-                        <label for="agreedToTerms" class="text-sm text-gray-700 cursor-pointer leading-snug">
+                        <label for="agreedToTerms" class="text-sm leading-snug text-gray-700 cursor-pointer">
                             {{ __('event_booking.step5.terms_agree') }}
                             <span
                                 class="font-semibold text-gray-900">{{ __('event_booking.step5.terms_heading') }}</span>
@@ -673,10 +676,10 @@
                         </label>
                     </div>
                     @error('agreedToTerms1')
-                        <p class="text-red-500 text-sm -mt-3">{{ __('event_booking.step5.terms_required') }}</p>
+                        <p class="-mt-3 text-sm text-red-500">{{ __('event_booking.step5.terms_required') }}</p>
                     @enderror
                     {{-- Nav + Confirm --}}
-                    <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <div class="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
                         <button type="button" wire:click="previousStep"
                             class="touch-manipulation inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-gray-600 hover:text-gray-900 font-medium text-sm transition-colors border border-gray-200 rounded-xl hover:bg-gray-50 sm:w-auto">
                             ← {{ __('event_booking.back') }}
@@ -684,13 +687,13 @@
 
                         @if ($selectedPaymentMethod === 'thawani')
                             <button type="button" wire:click="submitBooking"
-                                class="touch-manipulation flex-1 sm:flex-none px-8 py-3 bg-brand text-white font-bold text-base rounded-xl hover:bg-brand-hover transition-colors shadow-md shadow-brand/30 disabled:opacity-60 disabled:cursor-not-allowed"
+                                class="flex-1 px-8 py-3 text-base font-bold text-white transition-colors shadow-md touch-manipulation sm:flex-none bg-brand rounded-xl hover:bg-brand-hover shadow-brand/30 disabled:opacity-60 disabled:cursor-not-allowed"
                                 wire:loading.attr="disabled" wire:target="submitBooking">
                                 <span wire:loading.remove wire:target="submitBooking">
                                     🔒 {{ __('event_booking.step6.pay_thawani_btn') }}
                                 </span>
                                 <span wire:loading wire:target="submitBooking" class="inline-flex items-center gap-2">
-                                    <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                    <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                                         <circle class="opacity-25" cx="12" cy="12" r="10"
                                             stroke="currentColor" stroke-width="4" />
                                         <path class="opacity-75" fill="currentColor"
@@ -701,13 +704,13 @@
                             </button>
                         @elseif ($selectedPaymentMethod === 'nbo')
                             <button type="button" wire:click="submitBooking"
-                                class="touch-manipulation flex-1 sm:flex-none px-8 py-3 bg-brand text-white font-bold text-base rounded-xl hover:bg-brand-hover transition-colors shadow-md shadow-brand/30 disabled:opacity-60 disabled:cursor-not-allowed"
+                                class="flex-1 px-8 py-3 text-base font-bold text-white transition-colors shadow-md touch-manipulation sm:flex-none bg-brand rounded-xl hover:bg-brand-hover shadow-brand/30 disabled:opacity-60 disabled:cursor-not-allowed"
                                 wire:loading.attr="disabled" wire:target="submitBooking">
                                 <span wire:loading.remove wire:target="submitBooking">
                                     🔒 {{ __('event_booking.step6.pay_nbo_btn') }}
                                 </span>
                                 <span wire:loading wire:target="submitBooking" class="inline-flex items-center gap-2">
-                                    <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                    <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                                         <circle class="opacity-25" cx="12" cy="12" r="10"
                                             stroke="currentColor" stroke-width="4" />
                                         <path class="opacity-75" fill="currentColor"
@@ -718,13 +721,13 @@
                             </button>
                         @elseif ($selectedPaymentMethod === 'ccavenue')
                             <button type="button" wire:click="submitBooking"
-                                class="touch-manipulation flex-1 sm:flex-none px-8 py-3 bg-brand text-white font-bold text-base rounded-xl hover:bg-brand-hover transition-colors shadow-md shadow-brand/30 disabled:opacity-60 disabled:cursor-not-allowed"
+                                class="flex-1 px-8 py-3 text-base font-bold text-white transition-colors shadow-md touch-manipulation sm:flex-none bg-brand rounded-xl hover:bg-brand-hover shadow-brand/30 disabled:opacity-60 disabled:cursor-not-allowed"
                                 wire:loading.attr="disabled" wire:target="submitBooking">
                                 <span wire:loading.remove wire:target="submitBooking">
                                     🔒 {{ __('event_booking.step6.pay_ccavenue_btn') }}
                                 </span>
                                 <span wire:loading wire:target="submitBooking" class="inline-flex items-center gap-2">
-                                    <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                    <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                                         <circle class="opacity-25" cx="12" cy="12" r="10"
                                             stroke="currentColor" stroke-width="4" />
                                         <path class="opacity-75" fill="currentColor"
@@ -735,13 +738,13 @@
                             </button>
                         @else
                             <button type="button" wire:click="submitBooking"
-                                class="touch-manipulation flex-1 sm:flex-none px-8 py-3 bg-brand text-white font-bold text-base rounded-xl hover:bg-brand-hover transition-colors shadow-md shadow-brand/30 disabled:opacity-60 disabled:cursor-not-allowed"
+                                class="flex-1 px-8 py-3 text-base font-bold text-white transition-colors shadow-md touch-manipulation sm:flex-none bg-brand rounded-xl hover:bg-brand-hover shadow-brand/30 disabled:opacity-60 disabled:cursor-not-allowed"
                                 wire:loading.attr="disabled" wire:target="submitBooking">
                                 <span wire:loading.remove wire:target="submitBooking">
                                     ✓ {{ __('event_booking.step6.confirm_booking') }}
                                 </span>
                                 <span wire:loading wire:target="submitBooking" class="inline-flex items-center gap-2">
-                                    <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                                    <svg class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
                                         <circle class="opacity-25" cx="12" cy="12" r="10"
                                             stroke="currentColor" stroke-width="4" />
                                         <path class="opacity-75" fill="currentColor"
@@ -757,20 +760,20 @@
                 {{-- Sticky Summary Sidebar (1/3 width) --}}
                 <div class="lg:col-span-1">
                     <div
-                        class="bg-white border border-gray-200 rounded-2xl shadow-sm overflow-hidden lg:sticky lg:top-24">
-                        <div class="bg-gradient-to-r from-brand to-brand-hover text-white px-5 py-4">
-                            <h3 class="font-bold text-base">{{ __('event_booking.step6.order_summary') }}</h3>
+                        class="overflow-hidden bg-white border border-gray-200 shadow-sm rounded-2xl lg:sticky lg:top-24">
+                        <div class="px-5 py-4 text-white bg-gradient-to-r from-brand to-brand-hover">
+                            <h3 class="text-base font-bold">{{ __('event_booking.step6.order_summary') }}</h3>
                         </div>
                         <div class="p-5 space-y-4 text-sm">
 
                             <div>
                                 <p class="text-xs text-gray-400 uppercase tracking-wider font-bold mb-0.5">
                                     {{ __('event_booking.summary.event') }}</p>
-                                <p class="font-semibold text-gray-900 leading-tight">
+                                <p class="font-semibold leading-tight text-gray-900">
                                     {{ $event->getTranslation('title', app()->getLocale()) }}</p>
                             </div>
 
-                            <div class="pt-3 border-t border-gray-100 grid grid-cols-2 gap-3">
+                            <div class="grid grid-cols-2 gap-3 pt-3 border-t border-gray-100">
                                 <div>
                                     <p class="text-xs text-gray-400 uppercase tracking-wider font-bold mb-0.5">
                                         {{ __('event_booking.summary.date') }}</p>
@@ -782,23 +785,23 @@
                                     <p class="text-xs text-gray-400 uppercase tracking-wider font-bold mb-0.5">
                                         {{ __('event_booking.summary.time') }}</p>
                                     <p class="font-medium text-gray-800">
-                                        {{ $showSlotEndTime ? $timeSlots->find($selectedSlot)?->getTimeRange() : \App\Models\BookingSetting::formatTime($timeSlots->find($selectedSlot)?->start_time) }}</p>
+                                        <span dir="ltr">{{ $showSlotEndTime ? $timeSlots->find($selectedSlot)?->getTimeRange() : $timeSlots->find($selectedSlot)?->getStartTimeLabel() }}</span></p>
                                 </div>
                             </div>
 
                             {{-- Tickets breakdown --}}
                             <div class="pt-3 border-t border-gray-100">
-                                <p class="text-xs text-gray-400 uppercase tracking-wider font-bold mb-2">
+                                <p class="mb-2 text-xs font-bold tracking-wider text-gray-400 uppercase">
                                     {{ __('event_booking.summary.tickets') }}</p>
                                 @foreach ($ticketTypes as $ticketType)
                                     @php $qty = $ticketQuantities[$ticketType->id] ?? 0; @endphp
                                     @if ($qty > 0)
-                                        <div class="flex justify-between text-gray-600 text-xs mb-1">
+                                        <div class="flex justify-between mb-1 text-xs text-gray-600">
                                             <span
                                                 class="truncate pe-2">{{ $ticketType->getTranslation('name', app()->getLocale()) }}
                                                 × {{ $qty }}</span>
                                             <span
-                                                class="shrink-0">@if ($ticketType->price > 0)@include('partials.currency-amount', ['amount' => $ticketType->price * $qty])@else{{ __('event_booking.step3.free') }}@endif</span>
+                                                class="shrink-0">@include('partials.currency-amount', ['amount' => $ticketType->price * $qty, 'free' => true])</span>
                                         </div>
                                     @endif
                                 @endforeach
@@ -807,11 +810,11 @@
                             {{-- Attendees breakdown --}}
                             @if (count($attendees))
                                 <div class="pt-3 border-t border-gray-100">
-                                    <p class="text-xs text-gray-400 uppercase tracking-wider font-bold mb-2">
+                                    <p class="mb-2 text-xs font-bold tracking-wider text-gray-400 uppercase">
                                         {{ __('event_booking.summary.attendees') }}</p>
                                     @foreach ($attendees as $attendee)
                                         @php $attendeeTicketType = $ticketTypes->find($attendee['ticket_type_id'] ?? null); @endphp
-                                        <div class="flex justify-between items-center text-gray-700 mb-1">
+                                        <div class="flex items-center justify-between mb-1 text-gray-700">
                                             <span
                                                 class="truncate pe-2">{{ trim(($attendee['first_name'] ?? '') . ' ' . ($attendee['last_name'] ?? '')) ?: '—' }}</span>
                                             <span
@@ -826,7 +829,7 @@
                             @endphp
                             @if ($hasServices)
                                 <div class="pt-3 border-t border-gray-100">
-                                    <p class="text-xs text-gray-400 uppercase tracking-wider font-bold mb-2">
+                                    <p class="mb-2 text-xs font-bold tracking-wider text-gray-400 uppercase">
                                         {{ __('event_booking.summary.extra_services') }}</p>
                                     @foreach ($ticketTypes as $ticketType)
                                         @php
@@ -834,12 +837,12 @@
                                             $serviceCounts = $ticketTypeServices[$ticketType->id] ?? [];
                                         @endphp
                                         @if ($qty > 0 && !empty($serviceCounts))
-                                            <p class="text-xs text-gray-400 mb-1">
+                                            <p class="mb-1 text-xs text-gray-400">
                                                 {{ $ticketType->getTranslation('name', app()->getLocale()) }}</p>
                                             @foreach ($serviceCounts as $serviceId => $count)
                                                 @php $svc = $count > 0 ? $extraServices->find($serviceId) : null; @endphp
                                                 @if ($svc)
-                                                    <div class="flex justify-between text-gray-600 text-xs mb-1">
+                                                    <div class="flex justify-between mb-1 text-xs text-gray-600">
                                                         <span
                                                             class="truncate pe-2">{{ $svc->getTranslation('name', app()->getLocale()) }}
                                                             × {{ $count }}</span>
@@ -856,12 +859,12 @@
                             {{-- Promo code --}}
                             <div class="pt-3 border-t border-gray-100">
                                 @if ($promoApplied)
-                                    <div class="flex items-center justify-between bg-green-50 border border-green-200 rounded-lg px-3 py-2">
+                                    <div class="flex items-center justify-between px-3 py-2 border border-green-200 rounded-lg bg-green-50">
                                         <div class="text-xs">
                                             <p class="font-semibold text-green-700">{{ __('promo.applied') }} — {{ strtoupper($promoCode) }}</p>
                                         </div>
                                         <button type="button" wire:click="removePromoCode"
-                                            class="text-xs text-gray-400 hover:text-red-500 font-medium">
+                                            class="text-xs font-medium text-gray-400 hover:text-red-500">
                                             {{ __('promo.remove') }}
                                         </button>
                                     </div>
@@ -870,7 +873,7 @@
                                         <input type="text" wire:model="promoCode"
                                             wire:keydown.enter.prevent="applyPromoCode"
                                             placeholder="{{ __('promo.placeholder') }}"
-                                            class="flex-1 min-w-0 rounded-lg border-gray-300 text-sm uppercase focus:border-brand focus:ring-brand">
+                                            class="flex-1 min-w-0 text-sm uppercase border-gray-300 rounded-lg focus:border-brand focus:ring-brand">
                                         <button type="button" wire:click="applyPromoCode" wire:loading.attr="disabled"
                                             wire:target="applyPromoCode"
                                             class="shrink-0 px-3 py-1.5 rounded-lg bg-gray-900 text-white text-xs font-semibold hover:bg-gray-700 disabled:opacity-50">
@@ -886,28 +889,28 @@
                             </div>
 
                             @if ($promoApplied && $discountAmount > 0)
-                                <div class="pt-3 border-t border-gray-100 space-y-1">
+                                <div class="pt-3 space-y-1 border-t border-gray-100">
                                     <div class="flex justify-between text-sm text-gray-600">
                                         <span>{{ __('promo.subtotal_label') }}</span>
                                         <span>@include('partials.currency-amount', ['amount' => $totalPrice])</span>
                                     </div>
-                                    <div class="flex justify-between text-sm text-green-600 font-medium">
+                                    <div class="flex justify-between text-sm font-medium text-green-600">
                                         <span>{{ __('promo.discount_label') }}</span>
                                         <span>-@include('partials.currency-amount', ['amount' => $discountAmount])</span>
                                     </div>
                                 </div>
                             @endif
 
-                            <div class="pt-3 border-t-2 border-gray-200 flex justify-between items-baseline">
+                            <div class="flex items-baseline justify-between pt-3 border-t-2 border-gray-200">
                                 <span
-                                    class="font-bold text-gray-900 text-base">{{ __('event_booking.summary.total') }}</span>
+                                    class="text-base font-bold text-gray-900">{{ __('event_booking.summary.total') }}</span>
                                 <span
-                                    class="font-black text-2xl text-brand-hover">@include('partials.currency-amount', ['amount' => $this->finalTotal()])</span>
+                                    class="text-2xl font-black text-brand-hover">@include('partials.currency-amount', ['amount' => $this->finalTotal(), 'free' => true])</span>
                             </div>
 
                             @if ($selectedPaymentMethod === 'thawani')
-                                <div class="pt-2 text-center text-xs text-gray-400">
-                                    <svg class="inline w-4 h-4 me-1 text-green-500" fill="currentColor"
+                                <div class="pt-2 text-xs text-center text-gray-400">
+                                    <svg class="inline w-4 h-4 text-green-500 me-1" fill="currentColor"
                                         viewBox="0 0 20 20">
                                         <path fill-rule="evenodd"
                                             d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z"
@@ -916,8 +919,8 @@
                                     {{ __('event_booking.step6.secured_by_thawani') }}
                                 </div>
                             @elseif ($selectedPaymentMethod === 'nbo')
-                                <div class="pt-2 text-center text-xs text-gray-400">
-                                    <svg class="inline w-4 h-4 me-1 text-green-500" fill="currentColor"
+                                <div class="pt-2 text-xs text-center text-gray-400">
+                                    <svg class="inline w-4 h-4 text-green-500 me-1" fill="currentColor"
                                         viewBox="0 0 20 20">
                                         <path fill-rule="evenodd"
                                             d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z"
@@ -926,8 +929,8 @@
                                     {{ __('event_booking.step6.secured_by_nbo') }}
                                 </div>
                             @elseif ($selectedPaymentMethod === 'ccavenue')
-                                <div class="pt-2 text-center text-xs text-gray-400">
-                                    <svg class="inline w-4 h-4 me-1 text-green-500" fill="currentColor"
+                                <div class="pt-2 text-xs text-center text-gray-400">
+                                    <svg class="inline w-4 h-4 text-green-500 me-1" fill="currentColor"
                                         viewBox="0 0 20 20">
                                         <path fill-rule="evenodd"
                                             d="M5 9V7a5 5 0 0110 0v2a2 2 0 012 2v5a2 2 0 01-2 2H5a2 2 0 01-2-2v-5a2 2 0 012-2zm8-2v2H7V7a3 3 0 016 0z"

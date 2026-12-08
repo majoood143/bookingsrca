@@ -2,22 +2,19 @@
 
 namespace App\Filament\Resources\BookingResource\Pages;
 
-use Filament\Actions\EditAction;
+use App\Filament\Resources\BookingResource;
+use App\Mail\BookingConfirmation;
+use App\Models\BookingSetting;
+use App\Services\Printing\ThermalPrintService;
 use Filament\Actions\Action;
-use Filament\Forms\Components\Textarea;
+use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
-use Filament\Notifications\Notification;
-use App\Mail\BookingConfirmation;
-use App\Services\Printing\ThermalPrintService;
-use App\Filament\Resources\BookingResource;
-use App\Filament\Resources\BookingResource\Pages\EditBooking;
-use App\Filament\Resources\BookingResource\Pages\ListBookingActivities;
-use App\Models\BookingSetting;
-use Filament\Actions;
-use Filament\Resources\Pages\ViewRecord;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\HtmlString;
 
@@ -68,13 +65,13 @@ class ViewBooking extends ViewRecord
                             ->prefix(fn () => new HtmlString(view('partials.currency-label')->render()))
                             ->minValue(0)
                             ->required()
-                            ->default(fn() => round($this->record->balance_due, 2))
-                            ->helperText(fn() => __('booking.payments.summary.balance_due') . ': ' . BookingSetting::currencySymbol() . ' ' . number_format($this->record->balance_due, 2)),
+                            ->default(fn () => round($this->record->balance_due, 3))
+                            ->helperText(fn () => __('booking.payments.summary.balance_due').': '.BookingSetting::currencySymbol().' '.number_format($this->record->balance_due, 3)),
                     ]),
 
                     TextInput::make('reference')
                         ->label(__('booking.payments.fields.reference'))
-                        ->required(fn(Get $get) => $get('payment_method') === 'credit_debit')
+                        ->required(fn (Get $get) => $get('payment_method') === 'credit_debit')
                         ->maxLength(255),
 
                     Textarea::make('notes')
@@ -91,9 +88,11 @@ class ViewBooking extends ViewRecord
                 })
                 ->requiresConfirmation()
                 ->modalHeading(__('booking.modals.confirm_payment_heading'))
-                ->modalDescription(fn() => __('booking.modals.confirm_payment_description', ['amount' => number_format($this->record->balance_due, 2)]))
+                ->modalDescription(fn () => __('booking.modals.confirm_payment_description', ['amount' => number_format($this->record->balance_due, 3)]))
                 ->modalSubmitActionLabel(__('booking.modals.confirm_payment_submit'))
-                ->visible(fn() => $this->record->status === 'pending'),
+                ->visible(fn () => $this->record->status === 'pending'),
+
+            BookingResource::rescheduleAction(),
 
             Action::make('cancel')
                 ->label(__('booking.actions.cancel_booking'))
@@ -107,7 +106,7 @@ class ViewBooking extends ViewRecord
                         ->send();
                 })
                 ->requiresConfirmation()
-                ->visible(fn() => in_array($this->record->status, ['pending', 'confirmed'])),
+                ->visible(fn () => in_array($this->record->status, ['pending', 'confirmed'])),
 
             Action::make('refund')
                 ->label(__('booking.actions.refund_booking'))
@@ -128,7 +127,7 @@ class ViewBooking extends ViewRecord
                 ->requiresConfirmation()
                 ->modalHeading(__('booking.modals.refund_heading'))
                 ->modalDescription(__('booking.modals.refund_description'))
-                ->visible(fn() => $this->record->status === 'confirmed' && (auth()->user()?->can('refund', $this->record) ?? false)),
+                ->visible(fn () => $this->record->status === 'confirmed' && (auth()->user()?->can('refund', $this->record) ?? false)),
 
             Action::make('check_in')
                 ->label(__('booking.actions.check_in'))
@@ -142,15 +141,15 @@ class ViewBooking extends ViewRecord
                         ->send();
                 })
                 ->requiresConfirmation()
-                ->visible(fn() => $this->record->status === 'confirmed'),
+                ->visible(fn () => $this->record->status === 'confirmed'),
 
             Action::make('download_qr')
                 ->label(__('booking.actions.download_qr'))
                 ->icon('heroicon-o-arrow-down-tray')
                 ->color('info')
-                //->url(fn() => $this->record->getQrCodeUrl())
+                // ->url(fn() => $this->record->getQrCodeUrl())
                 ->openUrlInNewTab()
-                ->visible(fn() => $this->record->qr_code),
+                ->visible(fn () => $this->record->qr_code),
 
             Action::make('print_tickets')
                 ->label(__('booking.actions.print_tickets'))
@@ -199,7 +198,7 @@ class ViewBooking extends ViewRecord
                         ->send();
                 })
                 ->requiresConfirmation()
-                ->visible(fn() => in_array($this->record->status, ['confirmed', 'checked_in'])),
+                ->visible(fn () => in_array($this->record->status, ['confirmed', 'checked_in'])),
         ];
     }
 }

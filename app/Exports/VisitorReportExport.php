@@ -8,7 +8,7 @@ use Maatwebsite\Excel\Concerns\WithStyles;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class VisitorReportExport implements FromArray, WithStyles, WithTitle, ShouldAutoSize
+class VisitorReportExport implements FromArray, ShouldAutoSize, WithStyles, WithTitle
 {
     protected array $boldRows = [];
 
@@ -40,12 +40,13 @@ class VisitorReportExport implements FromArray, WithStyles, WithTitle, ShouldAut
             'from' => $this->report['from']->format('Y-m-d'),
             'to' => $this->report['to']->format('Y-m-d'),
         ], $this->locale)]);
-        $add([__('visitor_report.document.generated_on', [], $this->locale) . ': ' . now()->format('Y-m-d H:i')]);
+        $add([__('visitor_report.document.generated_on', [], $this->locale).': '.now()->format('Y-m-d H:i')]);
         $add([]);
 
         $add([__('visitor_report.stats.total_visitors', [], $this->locale), $this->report['totalVisitors']]);
         $add([__('visitor_report.stats.total_bookings', [], $this->locale), $this->report['totalBookings']]);
         $add([__('visitor_report.stats.checked_in', [], $this->locale), $this->report['checkedInCount']]);
+        $add([__('visitor_report.stats.total_entries', [], $this->locale), $this->report['totalEntries']]);
         $add([__('visitor_report.stats.events_covered', [], $this->locale), $this->report['eventsCovered']]);
         $add([]);
 
@@ -56,7 +57,7 @@ class VisitorReportExport implements FromArray, WithStyles, WithTitle, ShouldAut
             __('visitor_report.columns.percentage', [], $this->locale),
         ]);
         foreach ($this->report['byDay'] as $row) {
-            $add([$row['label'], $row['count'], $row['percentage'] . '%']);
+            $add([$row['label'], $row['count'], $row['percentage'].'%']);
         }
         $add([]);
 
@@ -67,7 +68,7 @@ class VisitorReportExport implements FromArray, WithStyles, WithTitle, ShouldAut
             __('visitor_report.columns.percentage', [], $this->locale),
         ]);
         foreach ($this->report['byGender'] as $row) {
-            $add([$row['label'], $row['count'], $row['percentage'] . '%']);
+            $add([$row['label'], $row['count'], $row['percentage'].'%']);
         }
         $add([]);
 
@@ -78,7 +79,7 @@ class VisitorReportExport implements FromArray, WithStyles, WithTitle, ShouldAut
             __('visitor_report.columns.percentage', [], $this->locale),
         ]);
         foreach ($this->report['byTicket'] as $row) {
-            $add([$row['label'], $row['count'], $row['percentage'] . '%']);
+            $add([$row['label'], $row['count'], $row['percentage'].'%']);
         }
         $add([]);
 
@@ -89,7 +90,7 @@ class VisitorReportExport implements FromArray, WithStyles, WithTitle, ShouldAut
             __('visitor_report.columns.percentage', [], $this->locale),
         ]);
         foreach ($this->report['byTimeSlot'] as $row) {
-            $add([$row['label'], $row['count'], $row['percentage'] . '%']);
+            $add([$row['label'], $row['count'], $row['percentage'].'%']);
         }
         $add([]);
 
@@ -100,7 +101,7 @@ class VisitorReportExport implements FromArray, WithStyles, WithTitle, ShouldAut
             __('visitor_report.columns.percentage', [], $this->locale),
         ]);
         foreach ($this->report['byCountry'] as $row) {
-            $add([$row['label'], $row['count'], $row['percentage'] . '%']);
+            $add([$row['label'], $row['count'], $row['percentage'].'%']);
         }
 
         return $rows;

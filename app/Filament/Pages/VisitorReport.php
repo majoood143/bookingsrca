@@ -6,6 +6,7 @@ use App\Exports\VisitorReportExport;
 use App\Filament\Pages\Concerns\HasReportPeriodFilter;
 use App\Models\Booking;
 use App\Models\Event;
+use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Actions\Action;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Select;
@@ -18,13 +19,12 @@ use Illuminate\Support\Facades\Response;
 use Maatwebsite\Excel\Facades\Excel;
 use Spatie\LaravelPdf\Enums\Format;
 use Spatie\LaravelPdf\Facades\Pdf;
-use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 
 class VisitorReport extends Page implements HasForms
 {
-    use InteractsWithForms;
-    use HasReportPeriodFilter;
     use HasPageShield;
+    use HasReportPeriodFilter;
+    use InteractsWithForms;
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-users';
 
@@ -49,13 +49,13 @@ class VisitorReport extends Page implements HasForms
     public function mount(): void
     {
         $this->form->fill([
-            'period'       => 'this_month',
-            'event_id'     => null,
-            'event_date'   => null,
+            'period' => 'this_month',
+            'event_id' => null,
+            'event_date' => null,
             'time_slot_id' => null,
-            'date_from'    => null,
-            'date_to'      => null,
-            'language'     => app()->getLocale(),
+            'date_from' => null,
+            'date_to' => null,
+            'language' => app()->getLocale(),
         ]);
     }
 
@@ -68,12 +68,12 @@ class VisitorReport extends Page implements HasForms
                         Select::make('period')
                             ->label(__('visitor_report.filters.period'))
                             ->options([
-                                'today'      => __('visitor_report.periods.today'),
-                                'this_week'  => __('visitor_report.periods.this_week'),
+                                'today' => __('visitor_report.periods.today'),
+                                'this_week' => __('visitor_report.periods.this_week'),
                                 'this_month' => __('visitor_report.periods.this_month'),
                                 'last_month' => __('visitor_report.periods.last_month'),
-                                'this_year'  => __('visitor_report.periods.this_year'),
-                                'custom'     => __('visitor_report.periods.custom'),
+                                'this_year' => __('visitor_report.periods.this_year'),
+                                'custom' => __('visitor_report.periods.custom'),
                             ])
                             ->default('this_month')
                             ->selectablePlaceholder(false)
@@ -83,10 +83,11 @@ class VisitorReport extends Page implements HasForms
                             ->label(__('visitor_report.filters.event'))
                             ->options(function () {
                                 $locale = app()->getLocale();
+
                                 return Event::query()
                                     ->orderByDesc('start_date')
                                     ->get()
-                                    ->mapWithKeys(fn($e) => [
+                                    ->mapWithKeys(fn ($e) => [
                                         $e->id => $e->getTranslation('title', $locale),
                                     ]);
                             })
@@ -102,28 +103,28 @@ class VisitorReport extends Page implements HasForms
                             ->label(__('visitor_report.filters.event_date'))
                             ->native(false)
                             ->placeholder(__('visitor_report.filters.all_dates'))
-                            ->disabled(fn(callable $get) => !$get('event_id'))
-                            ->minDate(fn(callable $get) => $this->getEventDateBounds($get('event_id'))[0])
-                            ->maxDate(fn(callable $get) => $this->getEventDateBounds($get('event_id'))[1])
-                            ->disabledDates(fn(callable $get) => $this->getDisabledEventDates($get('event_id')))
+                            ->disabled(fn (callable $get) => ! $get('event_id'))
+                            ->minDate(fn (callable $get) => $this->getEventDateBounds($get('event_id'))[0])
+                            ->maxDate(fn (callable $get) => $this->getEventDateBounds($get('event_id'))[1])
+                            ->disabledDates(fn (callable $get) => $this->getDisabledEventDates($get('event_id')))
                             ->live()
-                            ->afterStateUpdated(fn(callable $set) => $set('time_slot_id', null)),
+                            ->afterStateUpdated(fn (callable $set) => $set('time_slot_id', null)),
 
                         Select::make('time_slot_id')
                             ->label(__('visitor_report.filters.time_slot'))
-                            ->options(fn(callable $get) => $this->getTimeSlotOptions($get('event_id'), $get('event_date')))
+                            ->options(fn (callable $get) => $this->getTimeSlotOptions($get('event_id'), $get('event_date')))
                             ->placeholder(__('visitor_report.filters.all_slots'))
-                            ->disabled(fn(callable $get) => !$get('event_id') || !$get('event_date'))
+                            ->disabled(fn (callable $get) => ! $get('event_id') || ! $get('event_date'))
                             ->live(),
 
                         DatePicker::make('date_from')
                             ->label(__('visitor_report.filters.date_from'))
-                            ->visible(fn(callable $get) => $get('period') === 'custom')
+                            ->visible(fn (callable $get) => $get('period') === 'custom')
                             ->live(),
 
                         DatePicker::make('date_to')
                             ->label(__('visitor_report.filters.date_to'))
-                            ->visible(fn(callable $get) => $get('period') === 'custom')
+                            ->visible(fn (callable $get) => $get('period') === 'custom')
                             ->live(),
 
                         Select::make('language')
@@ -144,18 +145,19 @@ class VisitorReport extends Page implements HasForms
     {
         [$from, $to] = $this->getDateRange();
 
-        $eventId    = $this->data['event_id'] ?? null;
-        $eventDate  = $this->data['event_date'] ?? null;
+        $eventId = $this->data['event_id'] ?? null;
+        $eventDate = $this->data['event_date'] ?? null;
         $timeSlotId = $this->data['time_slot_id'] ?? null;
         $locale = $this->getReportLanguage();
 
         $bookings = Booking::query()
             ->with(['event', 'timeSlot', 'attendees.ticketType', 'ticketType'])
+            ->withCount('entries')
             ->whereIn('status', ['confirmed', 'checked_in'])
             ->whereBetween('event_date', [$from->toDateString(), $to->toDateString()])
-            ->when($eventId, fn($q) => $q->where('event_id', $eventId))
-            ->when($eventDate, fn($q) => $q->where('event_date', $eventDate))
-            ->when($timeSlotId, fn($q) => $q->where('time_slot_id', $timeSlotId))
+            ->when($eventId, fn ($q) => $q->where('event_id', $eventId))
+            ->when($eventDate, fn ($q) => $q->where('event_date', $eventDate))
+            ->when($timeSlotId, fn ($q) => $q->where('time_slot_id', $timeSlotId))
             ->get();
 
         $nationalityOptions = trans('booking.options.nationality', [], $locale);
@@ -179,7 +181,7 @@ class VisitorReport extends Page implements HasForms
 
                 $ticketType = $attendee->ticketType ?? $booking->ticketType;
                 $ttKey = $ticketType?->id ?? 0;
-                if (!isset($ticketTypeCounts[$ttKey])) {
+                if (! isset($ticketTypeCounts[$ttKey])) {
                     $ticketTypeCounts[$ttKey] = [
                         'label' => $ticketType?->getTranslation('name', $locale) ?? __('visitor_report.columns.other', [], $locale),
                         'count' => 0,
@@ -188,10 +190,10 @@ class VisitorReport extends Page implements HasForms
                 $ticketTypeCounts[$ttKey]['count']++;
 
                 $tsKey = $booking->time_slot_id ?? 0;
-                if (!isset($timeSlotCounts[$tsKey])) {
+                if (! isset($timeSlotCounts[$tsKey])) {
                     $timeSlotCounts[$tsKey] = [
                         'label' => $booking->timeSlot
-                            ? $this->forceLtr($booking->timeSlot->getTimeRange())
+                            ? $this->forceLtr($booking->timeSlot->getTimeRange($locale))
                             : __('visitor_report.columns.other', [], $locale),
                         'count' => 0,
                     ];
@@ -199,7 +201,7 @@ class VisitorReport extends Page implements HasForms
                 $timeSlotCounts[$tsKey]['count']++;
 
                 $countryCode = $attendee->nationality ?: '__unspecified__';
-                if (!isset($countryCounts[$countryCode])) {
+                if (! isset($countryCounts[$countryCode])) {
                     $countryCounts[$countryCode] = [
                         'label' => $countryCode === '__unspecified__'
                             ? __('visitor_report.gender.unspecified', [], $locale)
@@ -219,7 +221,7 @@ class VisitorReport extends Page implements HasForms
         $byTicket = collect($ticketTypeCounts)
             ->sortByDesc('count')
             ->values()
-            ->map(fn($row) => [
+            ->map(fn ($row) => [
                 'label' => $row['label'],
                 'count' => $row['count'],
                 'percentage' => $totalVisitors > 0 ? round($row['count'] / $totalVisitors * 100, 1) : 0,
@@ -228,7 +230,7 @@ class VisitorReport extends Page implements HasForms
         $byTimeSlot = collect($timeSlotCounts)
             ->sortByDesc('count')
             ->values()
-            ->map(fn($row) => [
+            ->map(fn ($row) => [
                 'label' => $row['label'],
                 'count' => $row['count'],
                 'percentage' => $totalVisitors > 0 ? round($row['count'] / $totalVisitors * 100, 1) : 0,
@@ -237,7 +239,7 @@ class VisitorReport extends Page implements HasForms
         $sortedCountries = collect($countryCounts)->sortByDesc('count')->values();
         $topCountries = $sortedCountries->take(10);
         $otherCountriesCount = $sortedCountries->skip(10)->sum('count');
-        $byCountry = $topCountries->map(fn($row) => [
+        $byCountry = $topCountries->map(fn ($row) => [
             'label' => $row['label'],
             'count' => $row['count'],
             'percentage' => $totalVisitors > 0 ? round($row['count'] / $totalVisitors * 100, 1) : 0,
@@ -252,7 +254,7 @@ class VisitorReport extends Page implements HasForms
 
         $byDay = collect($dayCounts)
             ->sortKeys()
-            ->map(fn($count, $date) => [
+            ->map(fn ($count, $date) => [
                 'label' => $this->forceLtr($date),
                 'count' => $count,
                 'percentage' => $totalVisitors > 0 ? round($count / $totalVisitors * 100, 1) : 0,
@@ -263,10 +265,10 @@ class VisitorReport extends Page implements HasForms
             ['key' => 'male', 'label' => __('visitor_report.gender.male', [], $locale), 'count' => $genderCounts['male']],
             ['key' => 'female', 'label' => __('visitor_report.gender.female', [], $locale), 'count' => $genderCounts['female']],
             ['key' => 'unspecified', 'label' => __('visitor_report.gender.unspecified', [], $locale), 'count' => $genderCounts['unspecified']],
-        ])->map(fn($row) => [
+        ])->map(fn ($row) => [
             ...$row,
             'percentage' => $totalVisitors > 0 ? round($row['count'] / $totalVisitors * 100, 1) : 0,
-        ])->filter(fn($row) => $row['count'] > 0)->values();
+        ])->filter(fn ($row) => $row['count'] > 0)->values();
 
         return [
             'from' => $from,
@@ -274,6 +276,7 @@ class VisitorReport extends Page implements HasForms
             'totalVisitors' => $totalVisitors,
             'totalBookings' => $bookings->count(),
             'checkedInCount' => $checkedInCount,
+            'totalEntries' => $bookings->sum('entries_count'),
             'eventsCovered' => count($eventIds),
             'byDay' => $byDay,
             'byGender' => $byGender,
@@ -294,7 +297,7 @@ class VisitorReport extends Page implements HasForms
                     $report = $this->getReportData();
                     $locale = $this->getReportLanguage();
                     $period = $this->data['period'] ?? 'this_month';
-                    $filename = __('visitor_report.export.filename', [], $locale) . '-' . $period . '-' . now()->format('Y-m-d') . '.pdf';
+                    $filename = __('visitor_report.export.filename', [], $locale).'-'.$period.'-'.now()->format('Y-m-d').'.pdf';
 
                     $pdf = Pdf::view('reports.visitor-report-pdf', [
                         ...$report,
@@ -314,16 +317,14 @@ class VisitorReport extends Page implements HasForms
                         ])
                         ->format(Format::A4)
                         ->margins(38, 12, 18, 12, 'mm')
-                        ->withBrowsershot(fn($browsershot) => $browsershot->waitForFunction('window.pdfReady === true', null, 15000));
+                        ->withBrowsershot(fn ($browsershot) => $browsershot->waitForFunction('window.pdfReady === true', null, 15000));
 
                     return Response::streamDownload(
-                        fn() => print($pdf->generatePdfContent()),
+                        fn () => print ($pdf->generatePdfContent()),
                         $filename,
                         ['Content-Type' => 'application/pdf'],
                     );
                 }),
-
-                
 
             Action::make('downloadCsv')
                 ->label(__('visitor_report.actions.download_csv'))
@@ -333,7 +334,7 @@ class VisitorReport extends Page implements HasForms
                     $report = $this->getReportData();
                     $locale = $this->getReportLanguage();
                     $period = $this->data['period'] ?? 'this_month';
-                    $filename = __('visitor_report.export.filename', [], $locale) . '-' . $period . '-' . now()->format('Y-m-d') . '.csv';
+                    $filename = __('visitor_report.export.filename', [], $locale).'-'.$period.'-'.now()->format('Y-m-d').'.csv';
 
                     return Response::streamDownload(function () use ($report, $locale) {
                         $out = fopen('php://output', 'w');
@@ -344,47 +345,48 @@ class VisitorReport extends Page implements HasForms
                             'from' => $report['from']->format('Y-m-d'),
                             'to' => $report['to']->format('Y-m-d'),
                         ], $locale)]);
-                        fputcsv($out, [__('visitor_report.document.generated_on', [], $locale) . ': ' . now()->format('Y-m-d H:i')]);
+                        fputcsv($out, [__('visitor_report.document.generated_on', [], $locale).': '.now()->format('Y-m-d H:i')]);
                         fputcsv($out, []);
 
                         fputcsv($out, [__('visitor_report.stats.total_visitors', [], $locale), $report['totalVisitors']]);
                         fputcsv($out, [__('visitor_report.stats.total_bookings', [], $locale), $report['totalBookings']]);
                         fputcsv($out, [__('visitor_report.stats.checked_in', [], $locale), $report['checkedInCount']]);
+                        fputcsv($out, [__('visitor_report.stats.total_entries', [], $locale), $report['totalEntries']]);
                         fputcsv($out, [__('visitor_report.stats.events_covered', [], $locale), $report['eventsCovered']]);
                         fputcsv($out, []);
 
                         fputcsv($out, [__('visitor_report.sections.by_day', [], $locale)]);
                         fputcsv($out, [__('visitor_report.columns.date', [], $locale), __('visitor_report.columns.count', [], $locale), __('visitor_report.columns.percentage', [], $locale)]);
                         foreach ($report['byDay'] as $row) {
-                            fputcsv($out, [$row['label'], $row['count'], $row['percentage'] . '%']);
+                            fputcsv($out, [$row['label'], $row['count'], $row['percentage'].'%']);
                         }
                         fputcsv($out, []);
 
                         fputcsv($out, [__('visitor_report.sections.by_gender', [], $locale)]);
                         fputcsv($out, [__('visitor_report.columns.gender', [], $locale), __('visitor_report.columns.count', [], $locale), __('visitor_report.columns.percentage', [], $locale)]);
                         foreach ($report['byGender'] as $row) {
-                            fputcsv($out, [$row['label'], $row['count'], $row['percentage'] . '%']);
+                            fputcsv($out, [$row['label'], $row['count'], $row['percentage'].'%']);
                         }
                         fputcsv($out, []);
 
                         fputcsv($out, [__('visitor_report.sections.by_ticket', [], $locale)]);
                         fputcsv($out, [__('visitor_report.columns.ticket_type', [], $locale), __('visitor_report.columns.count', [], $locale), __('visitor_report.columns.percentage', [], $locale)]);
                         foreach ($report['byTicket'] as $row) {
-                            fputcsv($out, [$row['label'], $row['count'], $row['percentage'] . '%']);
+                            fputcsv($out, [$row['label'], $row['count'], $row['percentage'].'%']);
                         }
                         fputcsv($out, []);
 
                         fputcsv($out, [__('visitor_report.sections.by_time_slot', [], $locale)]);
                         fputcsv($out, [__('visitor_report.columns.time_slot', [], $locale), __('visitor_report.columns.count', [], $locale), __('visitor_report.columns.percentage', [], $locale)]);
                         foreach ($report['byTimeSlot'] as $row) {
-                            fputcsv($out, [$row['label'], $row['count'], $row['percentage'] . '%']);
+                            fputcsv($out, [$row['label'], $row['count'], $row['percentage'].'%']);
                         }
                         fputcsv($out, []);
 
                         fputcsv($out, [__('visitor_report.sections.by_country', [], $locale)]);
                         fputcsv($out, [__('visitor_report.columns.country', [], $locale), __('visitor_report.columns.count', [], $locale), __('visitor_report.columns.percentage', [], $locale)]);
                         foreach ($report['byCountry'] as $row) {
-                            fputcsv($out, [$row['label'], $row['count'], $row['percentage'] . '%']);
+                            fputcsv($out, [$row['label'], $row['count'], $row['percentage'].'%']);
                         }
 
                         fclose($out);
@@ -399,7 +401,7 @@ class VisitorReport extends Page implements HasForms
                     $report = $this->getReportData();
                     $locale = $this->getReportLanguage();
                     $period = $this->data['period'] ?? 'this_month';
-                    $filename = __('visitor_report.export.filename', [], $locale) . '-' . $period . '-' . now()->format('Y-m-d') . '.xlsx';
+                    $filename = __('visitor_report.export.filename', [], $locale).'-'.$period.'-'.now()->format('Y-m-d').'.xlsx';
 
                     return Excel::download(new VisitorReportExport($report, $locale), $filename);
                 }),

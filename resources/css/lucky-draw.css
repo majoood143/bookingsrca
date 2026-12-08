@@ -1,0 +1,174 @@
+/*
+ * Lucky draw TV screen. Every entry is a ticket: names roll on a drum through a paper ticket
+ * window, the winner's ticket is stamped. Sized in vw/vh only so it fills any TV, with a safe
+ * margin for overscan.
+ */
+@import './fonts.css';
+
+:root {
+    --ink: #0f2436;
+    --ink-hi: #173a52;
+    --paper: #f3e6c8;
+    --paper-ink: #2a2118;
+    --stamp: #d7263d;
+    --brass: #e8b44a;
+    --mist: #9fb4c3;
+    --prize-on-paper: #9a6a12;
+    --row: 10.5vh;
+    --notch: 2.4vh;
+    --font: 'Almarai', 'Segoe UI', system-ui, sans-serif;
+}
+
+/* Site brand (General Settings, set inline by the page): the stage is a deep shade of the primary,
+   prizes and highlights a light tint of the secondary. Paper and stamp stay: they are the tickets.
+   Browsers without color-mix (old TV browsers) keep the fixed palette above. */
+@supports (color: color-mix(in oklab, red, blue)) {
+    :root {
+        --ink: color-mix(in oklab, var(--brand) 32%, #04080a);
+        --ink-hi: color-mix(in oklab, var(--brand) 62%, #04080a);
+        --brass: color-mix(in oklab, var(--brand-hi) 55%, #ffffff);
+        --mist: color-mix(in oklab, var(--brand-hi) 22%, #c9d4d0);
+        --prize-on-paper: color-mix(in oklab, var(--brand) 80%, #000000);
+    }
+}
+
+* { box-sizing: border-box; margin: 0; }
+
+html, body { height: 100%; overflow: hidden; background: var(--ink); }
+
+.ld {
+    position: relative;
+    height: 100vh;
+    display: grid;
+    grid-template-rows: auto auto 1fr auto auto;
+    padding: 4vh 4.5vw;
+    color: var(--paper);
+    font-family: var(--font);
+    background:
+        radial-gradient(ellipse 70% 55% at 50% 52%, var(--ink-hi) 0%, transparent 70%),
+        var(--ink);
+}
+
+/* ── Top bar ─────────────────────────────────────────── */
+.ld-top { display: flex; align-items: center; gap: 2vw; }
+.ld-logo { height: 7vh; width: auto; }
+.ld-heading { flex: 1; min-width: 0; }
+.ld-heading h1 { font-size: 3.6vh; font-weight: 800; line-height: 1.15; }
+.ld-heading p { margin-top: .5vh; font-size: 2.2vh; font-weight: 300; color: var(--mist); }
+.ld-entries { font-size: 2.4vh; color: var(--mist); font-variant-numeric: tabular-nums; }
+.ld-entries b { color: var(--paper); font-size: 4.4vh; font-weight: 800; margin-inline-end: .6vw; }
+
+/* ── Prize plate ─────────────────────────────────────── */
+.ld-prize { text-align: center; margin-top: 2.5vh; }
+.ld-prize span { display: block; font-size: 2.3vh; font-weight: 300; color: var(--mist); }
+.ld-prize strong { display: block; margin-top: .6vh; font-size: 6.4vh; font-weight: 800; color: var(--brass); line-height: 1.1; }
+
+/* ── Drum ────────────────────────────────────────────── */
+.ld-drum { position: relative; perspective: 120vh; overflow: hidden; min-height: calc(var(--row) * 5); }
+
+/* A ticket: paper with a half-circle notch bitten out of each end. */
+.ld-window, .ld-card, .ld-board li {
+    background: var(--paper);
+    color: var(--paper-ink);
+    -webkit-mask:
+        radial-gradient(circle at 0 50%, transparent var(--notch), #000 calc(var(--notch) + 1px)) left / 51% 100% no-repeat,
+        radial-gradient(circle at 100% 50%, transparent var(--notch), #000 calc(var(--notch) + 1px)) right / 51% 100% no-repeat;
+    mask:
+        radial-gradient(circle at 0 50%, transparent var(--notch), #000 calc(var(--notch) + 1px)) left / 51% 100% no-repeat,
+        radial-gradient(circle at 100% 50%, transparent var(--notch), #000 calc(var(--notch) + 1px)) right / 51% 100% no-repeat;
+}
+
+.ld-window {
+    position: absolute; left: 50%; top: 50%;
+    width: min(80vw, 150vh); height: calc(var(--row) * 1.55);
+    transform: translate(-50%, -50%);
+    border-radius: 1.2vh;
+}
+
+/* The torn-off stub: a perforated line and the prize number. */
+.ld-window-stub, .ld-card-stub {
+    position: absolute; inset-block: 0; inset-inline-start: 0; width: 12%;
+    display: grid; place-items: center;
+    border-inline-end: .45vh dashed rgb(42 33 24 / .3);
+    font-size: 2.6vh; font-weight: 700; color: rgb(42 33 24 / .55);
+    font-variant-numeric: tabular-nums;
+}
+
+.ld-row {
+    position: absolute; left: 50%; top: 50%;
+    width: min(64vw, 120vh); height: var(--row);
+    transform: translate(-50%, -50%);
+    will-change: transform, opacity;
+}
+.ld-row-in { height: 100%; display: flex; align-items: center; justify-content: center; gap: 2.5vw; }
+.ld-row b {
+    font-size: 5vh; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 70%;
+}
+.ld-row span { font-size: 2.8vh; font-weight: 400; color: var(--mist); font-variant-numeric: tabular-nums; letter-spacing: .08em; }
+.ld-row.is-center b { color: var(--paper-ink); }
+.ld-row.is-center span { color: rgb(42 33 24 / .7); }
+.ld.is-fast .ld-row:not(.is-center) { filter: blur(.25vh); }
+
+.ld-status { min-height: 4vh; text-align: center; font-size: 2.8vh; color: var(--mist); }
+
+/* ── Winners strip ───────────────────────────────────── */
+.ld-strip { display: flex; justify-content: center; gap: 1.2vw; flex-wrap: nowrap; overflow: hidden; min-height: 8vh; }
+.ld-strip div {
+    padding: 1.2vh 1.6vw; border: .25vh solid rgb(243 230 200 / .25); border-radius: 1vh;
+    display: grid; gap: .3vh; max-width: 22vw;
+}
+.ld-strip small { font-size: 1.7vh; color: var(--brass); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ld-strip b { font-size: 2.3vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ── Winner ticket ───────────────────────────────────── */
+.ld-veil { position: absolute; inset: 0; background: rgb(8 20 31 / .78); background: color-mix(in oklab, var(--ink) 82%, transparent); }
+
+.ld-card {
+    --notch: 4vh;
+    position: absolute; left: 50%; top: 50%;
+    width: min(84vw, 160vh); padding: 6vh 6vw 6vh calc(6vw + 12%);
+    /* centred by GSAP (xPercent/yPercent), so its scale/drop tweens don't fight a CSS translate */
+    border-radius: 2vh;
+    display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 1.6vh; text-align: center;
+}
+[dir="rtl"] .ld-card { padding: 6vh calc(6vw + 12%) 6vh 6vw; }
+.ld-card-stub { font-size: 4vh; }
+.ld-card-prize { font-size: 3.6vh; font-weight: 700; color: var(--prize-on-paper); }
+.ld-card-name { width: 100%; font-size: 13vh; font-weight: 800; line-height: 1.05; white-space: nowrap; overflow: hidden; }
+.ld-card-phone { font-size: 5vh; font-weight: 700; letter-spacing: .14em; font-variant-numeric: tabular-nums; }
+.ld-card-cheer { font-size: 3vh; font-weight: 300; }
+
+.ld-stamp {
+    position: absolute; inset-inline-start: 2%; top: 5%;
+    padding: 1vh 2vw; border: .9vh solid var(--stamp); border-radius: 1.4vh;
+    color: var(--stamp); font-size: 5.4vh; font-weight: 800; letter-spacing: .04em;
+    transform: rotate(-10deg); mix-blend-mode: multiply; opacity: 0;
+}
+.ld-stamp.is-absent { border-color: #4b5560; color: #4b5560; }
+
+/* ── All winners ─────────────────────────────────────── */
+.ld-board { position: absolute; inset: 0; padding: 6vh 5vw; background: var(--ink); display: flex; flex-direction: column; gap: 4vh; }
+.ld-board h2 { text-align: center; font-size: 6vh; font-weight: 800; color: var(--brass); }
+.ld-board ol { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(38vw, 1fr)); gap: 2.4vh 2vw; align-content: start; overflow: hidden; }
+.ld-board li { --notch: 1.6vh; display: grid; grid-template-columns: 9vh 1fr; align-items: center; border-radius: 1vh; min-height: 11vh; }
+.ld-board li > span { text-align: center; font-size: 2.6vh; font-weight: 700; color: rgb(42 33 24 / .5); border-inline-end: .35vh dashed rgb(42 33 24 / .3); align-self: stretch; display: grid; place-items: center; }
+.ld-board li div { padding: 1.4vh 1.8vw; display: grid; gap: .4vh; min-width: 0; }
+.ld-board li small { font-size: 2vh; color: var(--prize-on-paper); font-weight: 700; }
+.ld-board li b { font-size: 3.4vh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ld-board li em { font-style: normal; font-size: 2.2vh; letter-spacing: .1em; font-variant-numeric: tabular-nums; }
+
+/* ── Confetti: little tickets ────────────────────────── */
+.ld-confetti { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.ld-confetti i { position: absolute; top: 0; width: 1.4vh; height: 2.4vh; border-radius: .2vh; }
+
+/* ── Start button (unlocks sound + fullscreen) ───────── */
+.ld-start {
+    position: absolute; inset-inline-end: 2vw; bottom: 2vh;
+    padding: 1.4vh 1.8vw; border: .25vh solid var(--brass); border-radius: 1vh;
+    background: var(--ink); color: var(--paper); font: 700 2.2vh var(--font); cursor: pointer;
+    display: grid; gap: .4vh; text-align: start;
+}
+.ld-start small { font-weight: 300; font-size: 1.6vh; color: var(--mist); }
+.ld-start:focus-visible { outline: .4vh solid var(--brass); outline-offset: .4vh; }
+
+[hidden] { display: none !important; }

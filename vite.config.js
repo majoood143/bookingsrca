@@ -14,6 +14,8 @@ export default defineConfig({
                 'resources/js/games/leaderboard.js',
                 'resources/js/ar/scanner.js',
                 'resources/js/ar/compiler.js',
+                'resources/css/lucky-draw.css',
+                'resources/js/lucky-draw/screen.js',
             ],
             refresh: true,
         }),

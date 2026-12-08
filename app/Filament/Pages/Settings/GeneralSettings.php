@@ -83,6 +83,7 @@ class GeneralSettings extends Page implements HasForms
             'show_nationality' => (bool) BookingSetting::get('show_nationality', true),
             'show_identity_number' => (bool) BookingSetting::get('show_identity_number', true),
             'show_slot_end_time' => (bool) BookingSetting::get('show_slot_end_time', true),
+            'show_free_label' => (bool) BookingSetting::get('show_free_label', true),
 
             'checkin_date_restriction_enabled' => (bool) BookingSetting::get('checkin_date_restriction_enabled', false),
             'checkin_date_restriction_mode' => BookingSetting::get('checkin_date_restriction_mode', 'block'),
@@ -308,6 +309,10 @@ class GeneralSettings extends Page implements HasForms
                                         Toggle::make('show_slot_end_time')
                                             ->label(__('general_settings.fields.show_slot_end_time'))
                                             ->helperText(__('general_settings.fields.show_slot_end_time_helper')),
+
+                                        Toggle::make('show_free_label')
+                                            ->label(__('general_settings.fields.show_free_label'))
+                                            ->helperText(__('general_settings.fields.show_free_label_helper')),
                                     ]),
                             ]),
 
@@ -770,6 +775,7 @@ class GeneralSettings extends Page implements HasForms
             'show_nationality',
             'show_identity_number',
             'show_slot_end_time',
+            'show_free_label',
             'checkin_date_restriction_enabled',
             'module_kiosk_enabled',
             'module_extra_services_enabled',

@@ -40,9 +40,14 @@ class EventStatsOverview extends BaseWidget
                 ->descriptionIcon('heroicon-m-qr-code')
                 ->color('info'),
 
+            Stat::make(__('widgets.event_insights.total_entries'), number_format($report['totalEntries']))
+                ->description(__('widgets.event_insights.total_entries_desc'))
+                ->descriptionIcon('heroicon-m-arrow-right-end-on-rectangle')
+                ->color('info'),
+
             Stat::make(
                 __('widgets.event_insights.capacity'),
-                $report['capacityPct'] !== null ? number_format($report['capacityPct'], 1) . '%' : __('widgets.event_insights.unlimited')
+                $report['capacityPct'] !== null ? number_format($report['capacityPct'], 1).'%' : __('widgets.event_insights.unlimited')
             )
                 ->description($report['maxAttendees'] ? __('widgets.event_insights.remaining', ['count' => $report['remainingCapacity']]) : '')
                 ->descriptionIcon('heroicon-m-chart-pie')

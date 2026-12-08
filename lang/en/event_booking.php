@@ -110,7 +110,7 @@ return [
     'step5' => [
         'heading'              => 'Attendee Details',
         'subheading'           => 'Fill in the details for each ticket holder',
-        'copy_contact'         => "Apply first attendee's contact details to all others",
+        'copy_contact'         => "Apply first attendee's details to all others",
         'copy_contact_hint'    => 'will be copied from Attendee 1',
         'attendee_n'           => 'Attendee :n',
         'primary'              => 'primary',
@@ -144,8 +144,6 @@ return [
         'continue_to_payment'  => 'Continue to Payment',
         'validating'           => 'Validating...',
         'booking_summary'      => 'Booking Summary',
-        'email_label'          => 'Email',
-        'phone_label'          => 'phone',
 
         // Kiosk progressive attendee flow
         'reuse_prompt_heading' => "Use :name's details for everyone?",

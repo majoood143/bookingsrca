@@ -5,6 +5,7 @@ namespace App\Filament\Resources;
 use App\Filament\Resources\CmsCategoryResource\Pages\CreateCmsCategory;
 use App\Filament\Resources\CmsCategoryResource\Pages\EditCmsCategory;
 use App\Filament\Resources\CmsCategoryResource\Pages\ListCmsCategories;
+use App\Models\BookingSetting;
 use App\Models\CmsCategory;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkActionGroup;
@@ -13,8 +14,8 @@ use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
@@ -27,12 +28,14 @@ use Illuminate\Support\Str;
 class CmsCategoryResource extends Resource
 {
     protected static ?string $model = CmsCategory::class;
+
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-folder';
+
     protected static ?int $navigationSort = 72;
 
     public static function canAccess(): bool
     {
-        return parent::canAccess() && (bool) \App\Models\BookingSetting::get('module_cms_enabled', true);
+        return parent::canAccess() && (bool) BookingSetting::get('module_cms_enabled', true);
     }
 
     public static function getNavigationGroup(): ?string
@@ -146,15 +149,15 @@ class CmsCategoryResource extends Resource
                 ActionGroup::make([
                     EditAction::make(),
                     DeleteAction::make()
-                        ->before(function (CmsCategory $record) {
-                            if (!$record->canBeDeleted()) {
+                        ->before(function (CmsCategory $record, $action) {
+                            if (! $record->canBeDeleted()) {
                                 Notification::make()
                                     ->danger()
                                     ->title(__('cms_category.notifications.cannot_delete'))
                                     ->body(__('cms_category.notifications.has_posts'))
                                     ->send();
 
-                                return false;
+                                $action->cancel();
                             }
                         }),
                 ]),

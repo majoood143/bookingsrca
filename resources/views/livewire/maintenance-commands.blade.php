@@ -365,21 +365,6 @@
                     <span wire:loading wire:target="runMigrations">Migrating...</span>
                     <x-filament::icon icon="heroicon-s-chevron-right" class="w-4 h-4 shrink-0" slot="after" />
                 </x-filament::button>
-
-                <x-filament::button
-                    x-on:click="
-                        if (confirm('⚠️ WARNING: This will DROP ALL TABLES and reseed. This cannot be undone!\n\nContinue?')) {
-                            $wire.call('migrateFreshSeed');
-                        }
-                    "
-                    color="danger"
-                    class="justify-between w-full"
-                    :icon="'heroicon-s-exclamation-triangle'"
-                >
-                    Fresh Migration + Seed
-                    <span class="text-xs opacity-70">(drops all tables)</span>
-                    <x-filament::icon icon="heroicon-s-chevron-right" class="w-4 h-4 shrink-0" slot="after" />
-                </x-filament::button>
             </div>
         </x-filament::section>
 

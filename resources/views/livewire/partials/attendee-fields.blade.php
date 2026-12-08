@@ -3,6 +3,13 @@
      progressive flow render identical inputs from one source.
      Expects: $i (attendee index), $attendee (attendees.$i array). --}}
 
+@php
+    // Copied fields are locked on the other attendees, and sync on change for the first one.
+    $locked = fn (string $field) => $copyContactToAll && $i > 0 && in_array($field, $copyFields, true);
+    $sync = fn (string $field) => $i === 0 && in_array($field, $copyFields, true) ? '.change' : '';
+    $lockedClass = 'bg-gray-50 text-gray-500 cursor-not-allowed';
+@endphp
+
 {{-- Name --}}
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
     <div>
@@ -11,9 +18,11 @@
                 class="text-red-500">*</span>
         </label>
         <input type="text"
-            wire:model="attendees.{{ $i }}.first_name"
+            wire:model{{ $sync('first_name') }}="attendees.{{ $i }}.first_name"
+            {{ $locked('first_name') ? 'readonly' : '' }}
             placeholder="{{ __('event_booking.step5.first_name_placeholder') }}"
             class="w-full px-4 py-2.5 border rounded-xl text-gray-900 placeholder-gray-300 focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
+                {{ $locked('first_name') ? $lockedClass : '' }}
                 {{ $errors->has("attendees.$i.first_name") ? 'border-red-400 bg-red-50 ring-1 ring-red-300' : 'border-gray-300' }}">
         @error("attendees.$i.first_name")
             <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
@@ -25,9 +34,11 @@
                 class="text-red-500">*</span>
         </label>
         <input type="text"
-            wire:model="attendees.{{ $i }}.last_name"
+            wire:model{{ $sync('last_name') }}="attendees.{{ $i }}.last_name"
+            {{ $locked('last_name') ? 'readonly' : '' }}
             placeholder="{{ __('event_booking.step5.last_name_placeholder') }}"
             class="w-full px-4 py-2.5 border rounded-xl text-gray-900 placeholder-gray-300 focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
+                {{ $locked('last_name') ? $lockedClass : '' }}
                 {{ $errors->has("attendees.$i.last_name") ? 'border-red-400 bg-red-50 ring-1 ring-red-300' : 'border-gray-300' }}">
         @error("attendees.$i.last_name")
             <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
@@ -47,9 +58,9 @@
         <input type="email"
             wire:model.live="attendees.{{ $i }}.email"
             placeholder="john@example.com"
-            {{ $copyContactToAll && $i > 0 ? 'readonly' : '' }}
+            {{ $locked('email') ? 'readonly' : '' }}
             class="w-full px-4 py-2.5 border rounded-xl text-gray-900 placeholder-gray-300 focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
-                {{ $copyContactToAll && $i > 0 ? 'bg-gray-50 text-gray-500 cursor-not-allowed' : '' }}
+                {{ $locked('email') ? $lockedClass : '' }}
                 {{ $errors->has("attendees.$i.email") ? 'border-red-400 bg-red-50 ring-1 ring-red-300' : 'border-gray-300' }}">
         @if ($i === 0)
             <p class="text-xs text-gray-400 mt-1.5">
@@ -74,9 +85,9 @@
             autocomplete="tel"
             wire:model.live="attendees.{{ $i }}.phone"
             placeholder="+968 00000000"
-            {{ $copyContactToAll && $i > 0 ? 'readonly' : '' }}
+            {{ $locked('phone') ? 'readonly' : '' }}
             class="w-full px-4 py-2.5 border rounded-xl text-gray-900 placeholder-gray-300 focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
-                {{ $copyContactToAll && $i > 0 ? 'bg-gray-50 text-gray-500 cursor-not-allowed' : '' }}
+                {{ $locked('phone') ? $lockedClass : '' }}
                 {{ $errors->has("attendees.$i.phone") ? 'border-red-400 bg-red-50 ring-1 ring-red-300' : 'border-gray-300' }}">
         @error("attendees.$i.phone")
             <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
@@ -107,9 +118,11 @@
                     @endif
                 </label>
                 <input type="date" dir="ltr"
-                    wire:model="attendees.{{ $i }}.date_of_birth"
+                    wire:model{{ $sync('date_of_birth') }}="attendees.{{ $i }}.date_of_birth"
+                    {{ $locked('date_of_birth') ? 'readonly' : '' }}
                     min="{{ $minBirthDate }}" max="{{ $maxBirthDate }}"
                     class="w-full px-4 py-2.5 border rounded-xl text-gray-900 text-left focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
+                        {{ $locked('date_of_birth') ? $lockedClass : '' }}
                         {{ $errors->has("attendees.$i.date_of_birth") ? 'border-red-400 bg-red-50' : 'border-gray-300' }}">
                 @error("attendees.$i.date_of_birth")
                     <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
@@ -124,8 +137,10 @@
                         <span class="text-red-500">*</span>
                     @endif
                 </label>
-                <select wire:model="attendees.{{ $i }}.gender"
+                <select wire:model{{ $sync('gender') }}="attendees.{{ $i }}.gender"
+                    {{ $locked('gender') ? 'disabled' : '' }}
                     class="w-full px-4 py-2.5 border rounded-xl text-gray-900 focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
+                        {{ $locked('gender') ? $lockedClass : '' }}
                         {{ $errors->has("attendees.$i.gender") ? 'border-red-400 bg-red-50' : 'border-gray-300' }}">
                     <option value="">
                         {{ __('event_booking.step5.select_gender') }}</option>
@@ -155,7 +170,8 @@
                     $wire.set('attendees.{{ $i }}.nationality', code);
                 },
             }"
-                x-init="search = options[$wire.attendees[{{ $i }}].nationality] ?? ''">
+                x-init="search = options[$wire.attendees[{{ $i }}].nationality] ?? '';
+                    $wire.$watch('attendees.{{ $i }}.nationality', code => search = options[code] ?? '')">
                 <label class="block text-sm font-semibold text-gray-700 mb-1.5">
                     {{ __('event_booking.step5.nationality') }}
                     @if ($requireNationality)
@@ -165,8 +181,10 @@
                 <input type="text" x-model="search" @focus="open = true"
                     @input="open = true" @keydown.escape="open = false"
                     @click.outside="open = false" autocomplete="off"
+                    {{ $locked('nationality') ? 'disabled' : '' }}
                     placeholder="{{ __('booking.placeholders.nationality') }}"
                     class="w-full px-4 py-2.5 border rounded-xl text-gray-900 placeholder-gray-300 focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
+                        {{ $locked('nationality') ? $lockedClass : '' }}
                         {{ $errors->has("attendees.$i.nationality") ? 'border-red-400 bg-red-50' : 'border-gray-300' }}">
                 <div x-show="open" x-transition style="display: none;"
                     class="absolute z-30 mt-1 w-full max-h-56 overflow-y-auto bg-white border border-gray-200 rounded-xl shadow-lg">
@@ -195,9 +213,11 @@
                     @endif
                 </label>
                 <input type="text"
-                    wire:model="attendees.{{ $i }}.identity_number"
+                    wire:model{{ $sync('identity_number') }}="attendees.{{ $i }}.identity_number"
+                    {{ $locked('identity_number') ? 'readonly' : '' }}
                     placeholder="{{ __('booking.placeholders.identity_number') }}"
                     class="w-full px-4 py-2.5 border rounded-xl text-gray-900 placeholder-gray-300 focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
+                        {{ $locked('identity_number') ? $lockedClass : '' }}
                         {{ $errors->has("attendees.$i.identity_number") ? 'border-red-400 bg-red-50' : 'border-gray-300' }}">
                 @error("attendees.$i.identity_number")
                     <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
@@ -213,9 +233,11 @@
                     @endif
                 </label>
                 <input type="text"
-                    wire:model="attendees.{{ $i }}.passport_number"
+                    wire:model{{ $sync('passport_number') }}="attendees.{{ $i }}.passport_number"
+                    {{ $locked('passport_number') ? 'readonly' : '' }}
                     placeholder="{{ __('booking.placeholders.passport_number') }}"
                     class="w-full px-4 py-2.5 border rounded-xl text-gray-900 placeholder-gray-300 focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
+                        {{ $locked('passport_number') ? $lockedClass : '' }}
                         {{ $errors->has("attendees.$i.passport_number") ? 'border-red-400 bg-red-50' : 'border-gray-300' }}">
                 @error("attendees.$i.passport_number")
                     <p class="text-red-500 text-sm mt-1">{{ $message }}</p>

@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\BookingAttendee;
 use App\Models\BookingSetting;
 use App\Models\Event;
+use App\Models\EventFieldVisibilitySetting;
 use App\Models\PromoCode;
 use App\Models\TimeSlot;
 use App\Services\PromoCodeService;
@@ -14,6 +15,7 @@ use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Locked;
 use Livewire\WithFileUploads;
 
@@ -53,6 +55,10 @@ trait HandlesEventBookingFlow
     public $attendees = [];
 
     public bool $copyContactToAll = false;
+
+    /** @var array attendee fields $copyContactToAll copies, from the event's settings */
+    #[Locked]
+    public array $copyFields = [];
 
     #[Locked]
     public $maxTickets;
@@ -371,6 +377,12 @@ trait HandlesEventBookingFlow
             $this->requirePassportUpload = $overrides['require_passport_upload'];
         }
 
+        // Only fields on the form can be copied; names are always on it.
+        $this->copyFields = array_values(array_filter(
+            $this->event?->fieldVisibilitySetting?->event_booking_copy_fields ?? EventFieldVisibilitySetting::DEFAULT_COPY_FIELDS,
+            fn (string $field) => in_array($field, ['first_name', 'last_name'], true) || $this->{'show'.Str::studly($field)},
+        ));
+
         // An event with its own terms & conditions (in either language)
         // fully replaces the global terms for that event's booking flow.
         $eventTermsEn = (string) ($this->event?->getTranslation('terms_and_conditions', 'en', false) ?? '');
@@ -416,6 +428,14 @@ trait HandlesEventBookingFlow
 
         $this->selectedDate = $date;
         $this->selectedSlot = null;
+
+        // Sold per day: there is no time to choose, so take the day's slot and go to tickets.
+        if ($this->event->dates_only) {
+            $this->selectSlot($this->event->timeSlots()->sellable()->where('date', $date)->value('id'));
+
+            return;
+        }
+
         $this->step = 2;
     }
 
@@ -465,7 +485,7 @@ trait HandlesEventBookingFlow
     // booking cutoff window (if configured) hasn't closed it yet.
     protected function isSlotBookable(TimeSlot $slot): bool
     {
-        if (! $slot->is_active) {
+        if (! $slot->is_active || (bool) $slot->is_all_day !== (bool) $this->event->dates_only) {
             return false;
         }
 
@@ -473,11 +493,7 @@ trait HandlesEventBookingFlow
             return false;
         }
 
-        $slotStart = Carbon::parse(
-            $slot->date->format('Y-m-d').' '.$slot->start_time->format('H:i:s')
-        );
-
-        if (! $slotStart->isFuture()) {
+        if (! $slot->getSalesEndDateTime()->isFuture()) {
             return false;
         }
 
@@ -746,45 +762,36 @@ trait HandlesEventBookingFlow
         }
 
         $this->attendees = $newAttendees;
+
+        // Attendees added after going back must get the copied (read-only) values too.
+        $this->updatedCopyContactToAll($this->copyContactToAll);
     }
 
-    // When the checkbox is toggled, copy email + phone from attendee 0 to the rest
+    // When the checkbox is toggled, copy the event's chosen fields from attendee 0 to the rest
     public function updatedCopyContactToAll(bool $value): void
     {
-        if ($value && ! empty($this->attendees)) {
-            $email = $this->attendees[0]['email'] ?? '';
-            $phone = $this->attendees[0]['phone'] ?? '';
-
-            foreach ($this->attendees as $i => &$attendee) {
-                if ($i > 0) {
-                    $attendee['email'] = $email;
-                    $attendee['phone'] = $phone;
-                }
-            }
+        if ($value) {
+            $this->copyFromFirstAttendee($this->copyFields);
         }
     }
 
-    // Propagate first-attendee email/phone changes when the copy option is on
+    // Propagate first-attendee changes to the copied fields when the copy option is on
     public function updatedAttendees($value, $key): void
     {
-        if (! $this->copyContactToAll) {
-            return;
-        }
-
         $parts = explode('.', $key);
-        if (($parts[0] ?? '') !== '0') {
-            return;
-        }
-        if (! in_array($parts[1] ?? '', ['email', 'phone'])) {
-            return;
-        }
 
-        $field = $parts[1];
-        $newValue = $this->attendees[0][$field] ?? '';
+        if ($this->copyContactToAll && $parts[0] === '0') {
+            $this->copyFromFirstAttendee(array_intersect($this->copyFields, [$parts[1] ?? '']));
+        }
+    }
 
-        foreach ($this->attendees as $i => &$attendee) {
+    protected function copyFromFirstAttendee(array $fields): void
+    {
+        $source = array_intersect_key($this->attendees[0] ?? [], array_flip($fields));
+
+        foreach ($this->attendees as $i => $attendee) {
             if ($i > 0) {
-                $attendee[$field] = $newValue;
+                $this->attendees[$i] = array_merge($attendee, $source);
             }
         }
     }
@@ -850,6 +857,12 @@ trait HandlesEventBookingFlow
     {
         if ($this->step === 5 && ! $this->hasExtraServices()) {
             $this->step = 3;
+
+            return;
+        }
+
+        if ($this->step === 3 && $this->event->dates_only) {
+            $this->step = 1;
 
             return;
         }

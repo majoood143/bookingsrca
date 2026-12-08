@@ -2,23 +2,24 @@
 
 namespace App\Models;
 
-use Exception;
 use App\Jobs\GenerateAttendeeTicketAssets;
 use App\Mail\IndividualTicket;
 use App\Support\MpdfAlmarai;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Str;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Endroid\QrCode\Builder\Builder;
-use Mpdf\Mpdf;
-use Mpdf\Output\Destination;
 use Endroid\QrCode\Encoding\Encoding;
 use Endroid\QrCode\ErrorCorrectionLevel;
 use Endroid\QrCode\RoundBlockSizeMode;
 use Endroid\QrCode\Writer\PngWriter;
+use Exception;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Mpdf\Mpdf;
+use Mpdf\Output\Destination;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -52,7 +53,7 @@ class BookingAttendee extends Model
 
     protected $casts = [
         'date_of_birth' => 'date',
-        'ticket_price' => 'decimal:2',  // Add this
+        'ticket_price' => 'decimal:3',  // Add this
         'email_sent' => 'boolean',
         'email_sent_at' => 'datetime',
         'checked_in' => 'boolean',
@@ -73,7 +74,7 @@ class BookingAttendee extends Model
 
         static::creating(function ($attendee) {
             if (empty($attendee->ticket_number)) {
-                $attendee->ticket_number = 'TKT-' . strtoupper(Str::random(10));
+                $attendee->ticket_number = 'TKT-'.strtoupper(Str::random(10));
             }
         });
 
@@ -83,12 +84,28 @@ class BookingAttendee extends Model
             // holds — until it finished. Push it to the queue instead.
             GenerateAttendeeTicketAssets::dispatch($attendee->id)->afterCommit();
         });
+
+        // Keeps the entry log true however checked_in is written: checked in means at least one entry.
+        static::saved(function ($attendee) {
+            if ($attendee->checked_in && ($attendee->wasRecentlyCreated || $attendee->wasChanged('checked_in'))) {
+                if (! $attendee->entries()->exists()) {
+                    $attendee->entries()->create(['entered_at' => $attendee->checked_in_at ?? now()]);
+                }
+            } elseif ($attendee->wasChanged('checked_in')) {
+                $attendee->entries()->delete();
+            }
+        });
     }
 
     // Relationships
     public function booking()
     {
         return $this->belongsTo(Booking::class);
+    }
+
+    public function entries()
+    {
+        return $this->hasMany(TicketEntry::class);
     }
 
     // Add this relationship
@@ -100,7 +117,7 @@ class BookingAttendee extends Model
     // Helper methods
     public function getFullName()
     {
-        return $this->first_name . ' ' . $this->last_name;
+        return $this->first_name.' '.$this->last_name;
     }
 
     // Generate individual QR code
@@ -116,7 +133,8 @@ class BookingAttendee extends Model
             //     'time' => $this->booking->timeSlot->getTimeRange(),
             // ]);
 
-            $qrData = $this->booking->booking_reference;
+            // Per ticket, not per booking: a gate must tell a family's tickets apart.
+            $qrData = $this->ticket_number;
 
             // $result = Builder::create()
             //     ->writer(new PngWriter())
@@ -129,7 +147,7 @@ class BookingAttendee extends Model
             //     ->build();
 
             $result = (new Builder(
-                writer: new PngWriter(),
+                writer: new PngWriter,
                 data: $qrData,
                 encoding: new Encoding('UTF-8'),
                 errorCorrectionLevel: ErrorCorrectionLevel::Low,
@@ -138,7 +156,7 @@ class BookingAttendee extends Model
                 roundBlockSizeMode: RoundBlockSizeMode::Margin
             ))->build();
 
-            $qrCodePath = 'qr-codes/' . $this->ticket_number . '.png';
+            $qrCodePath = 'qr-codes/'.$this->ticket_number.'.png';
             Storage::disk('public')->put($qrCodePath, $result->getString());
 
             $this->update(['qr_code' => $qrCodePath]);
@@ -147,15 +165,16 @@ class BookingAttendee extends Model
         } catch (Exception $e) {
             Log::error('QR Code Generation Failed', [
                 'attendee_id' => $this->id,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
+
             return false;
         }
     }
 
     public function getQrCodeUrl(): ?string
     {
-        return $this->qr_code ? asset('storage/' . $this->qr_code) : null;
+        return $this->qr_code ? asset('storage/'.$this->qr_code) : null;
     }
 
     // Base64-encoded QR code image, used so mPDF can embed it without filesystem path lookups.
@@ -165,7 +184,7 @@ class BookingAttendee extends Model
             return null;
         }
 
-        return 'data:image/png;base64,' . base64_encode(Storage::disk('public')->get($this->qr_code));
+        return 'data:image/png;base64,'.base64_encode(Storage::disk('public')->get($this->qr_code));
     }
 
     // Generate individual PDF ticket
@@ -176,10 +195,10 @@ class BookingAttendee extends Model
 
             $html = view('tickets.individual', [
                 'attendee' => $this,
-                'booking'  => $this->booking,
-                'qrCode'   => $this->getQrCodeBase64(),
+                'booking' => $this->booking,
+                'qrCode' => $this->getQrCodeBase64(),
                 'headerBg' => $this->booking->getHeaderBackgroundBase64(),
-                'locale'   => $locale,
+                'locale' => $locale,
             ])->render();
 
             $mpdf = new Mpdf(array_merge([
@@ -198,7 +217,7 @@ class BookingAttendee extends Model
 
             $mpdf->WriteHTML($html);
 
-            $pdfPath = 'tickets/' . $this->ticket_number . '.pdf';
+            $pdfPath = 'tickets/'.$this->ticket_number.'.pdf';
             Storage::disk('public')->put($pdfPath, $mpdf->Output($pdfPath, Destination::STRING_RETURN));
 
             $this->update(['pdf_path' => $pdfPath]);
@@ -207,15 +226,16 @@ class BookingAttendee extends Model
         } catch (Exception $e) {
             Log::error('PDF Generation Failed', [
                 'attendee_id' => $this->id,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
+
             return false;
         }
     }
 
     public function getPdfUrl()
     {
-        return $this->pdf_path ? asset('storage/' . $this->pdf_path) : null;
+        return $this->pdf_path ? asset('storage/'.$this->pdf_path) : null;
     }
 
     // Identity card / passport scans live on the private "local" disk (unlike
@@ -271,8 +291,9 @@ class BookingAttendee extends Model
             Log::error('Email Send Failed', [
                 'attendee_id' => $this->id,
                 'email' => $this->email,
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ]);
+
             return false;
         }
     }
@@ -280,6 +301,32 @@ class BookingAttendee extends Model
     public function resendTicketEmail(): bool
     {
         return $this->sendTicketEmail();
+    }
+
+    // Admits this ticket once more and logs it, or returns why not ('limit_reached'
+    // or 'too_soon'). The row lock stops two gates admitting the same ticket at once.
+    public function enter(int $waitMinutes = 0): ?string
+    {
+        return DB::transaction(function () use ($waitMinutes) {
+            $attendee = static::lockForUpdate()->findOrFail($this->id);
+            $limit = $attendee->booking->event->entries_per_ticket;
+
+            if ($limit > 0 && $attendee->entries()->count() >= $limit) {
+                return 'limit_reached';
+            }
+
+            if ($waitMinutes > 0 && $attendee->entries()->where('entered_at', '>', now()->subMinutes($waitMinutes))->exists()) {
+                return 'too_soon';
+            }
+
+            $attendee->entries()->create(['entered_at' => now()]);
+
+            if (! $attendee->checked_in) {
+                $attendee->checkIn();
+            }
+
+            return null;
+        });
     }
 
     // Check in attendee
@@ -293,8 +340,15 @@ class BookingAttendee extends Model
 
     // Bidirectional check-in state, used by the scan-based check-in page's toggle
     // switches. checkIn() above stays one-way for the existing attendee-list modal.
+    // Undoing removes the latest entry; a ticket with earlier ones stays checked in.
     public function setCheckedIn(bool $state): void
     {
+        if (! $state && $this->entries()->count() > 1) {
+            $this->entries()->latest('id')->first()->delete();
+
+            return;
+        }
+
         $this->update([
             'checked_in' => $state,
             'checked_in_at' => $state ? now() : null,

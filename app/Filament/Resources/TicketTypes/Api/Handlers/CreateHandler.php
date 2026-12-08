@@ -1,14 +1,18 @@
 <?php
+
 namespace App\Filament\Resources\TicketTypes\Api\Handlers;
 
-use Illuminate\Http\Request;
-use Rupadana\ApiService\Http\Handlers;
 use App\Filament\Resources\TicketTypeResource;
 use App\Filament\Resources\TicketTypes\Api\Requests\CreateTicketTypeRequest;
+use Illuminate\Http\JsonResponse;
+use Rupadana\ApiService\Http\Handlers;
 
-class CreateHandler extends Handlers {
-    public static string | null $uri = '/';
-    public static string | null $resource = TicketTypeResource::class;
+class CreateHandler extends Handlers
+{
+    public static ?string $uri = '/';
+
+    public static ?string $resource = TicketTypeResource::class;
+
     protected static string $permission = 'Create:TicketType';
 
     public static function getMethod()
@@ -16,24 +20,24 @@ class CreateHandler extends Handlers {
         return Handlers::POST;
     }
 
-    public static function getModel() {
+    public static function getModel()
+    {
         return static::$resource::getModel();
     }
 
     /**
      * Create TicketType
      *
-     * @param CreateTicketTypeRequest $request
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function handler(CreateTicketTypeRequest $request)
     {
         $model = new (static::getModel());
 
-        $model->fill($request->all());
+        $model->fill($request->validated());
 
         $model->save();
 
-        return static::sendSuccessResponse($model, "Successfully Create Resource");
+        return static::sendSuccessResponse($model, 'Successfully Create Resource');
     }
 }

@@ -2,13 +2,12 @@
 
 namespace App\Filament\Resources\TimeSlotResource\Pages;
 
-use Filament\Actions\CreateAction;
-use Filament\Actions\Action;
 use App\Filament\Resources\TimeSlotResource;
 use App\Models\BookingSetting;
 use App\Models\Event;
 use App\Models\TimeSlot;
-use Filament\Actions;
+use Filament\Actions\Action;
+use Filament\Actions\CreateAction;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\TimePicker;
@@ -33,7 +32,7 @@ class ListTimeSlots extends ListRecords
                 ->exports([
                     ExcelExport::make()
                         ->fromTable()
-                        ->withFilename(fn () => 'time-slots-' . now()->format('Y-m-d-His')),
+                        ->withFilename(fn () => 'time-slots-'.now()->format('Y-m-d-His')),
                 ]),
 
             Action::make('generate_slots')
@@ -43,9 +42,9 @@ class ListTimeSlots extends ListRecords
                 ->schema([
                     Select::make('event_id')
                         ->label(__('time_slot.fields.event'))
-                        ->options(fn() => Event::query()
+                        ->options(fn () => Event::where('dates_only', false)
                             ->get()
-                            ->mapWithKeys(fn($event) => [$event->id => $event->getTranslation('title', 'en')]))
+                            ->mapWithKeys(fn ($event) => [$event->id => $event->getTranslation('title', 'en')]))
                         ->searchable()
                         ->required()
                         ->native(false),
@@ -90,9 +89,9 @@ class ListTimeSlots extends ListRecords
                     Select::make('booking_channel')
                         ->label(__('time_slot.fields.booking_channel'))
                         ->options([
-                            'both'   => __('time_slot.fields.booking_channel_both'),
+                            'both' => __('time_slot.fields.booking_channel_both'),
                             'online' => __('time_slot.fields.booking_channel_online'),
-                            'kiosk'  => __('time_slot.fields.booking_channel_kiosk'),
+                            'kiosk' => __('time_slot.fields.booking_channel_kiosk'),
                         ])
                         ->default('both')
                         ->required()
@@ -141,7 +140,7 @@ class ListTimeSlots extends ListRecords
             CreateAction::make()
                 ->label(__('time_slot.actions.new'))
                 ->icon('heroicon-o-plus'),
-            
+
         ];
     }
 }

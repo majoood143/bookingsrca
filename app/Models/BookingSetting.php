@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Activitylog\Contracts\Activity;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -22,6 +24,27 @@ class BookingSetting extends Model
             ->dontSubmitEmptyLogs();
     }
 
+    // Gateway credentials and tokens: never shown back (API) or written to the activity log.
+    public static function isSecretKey(string $key): bool
+    {
+        return (bool) preg_match('/(secret|password|_token$|working_key|resource_key|access_code)/', $key);
+    }
+
+    public function tapActivity(Activity $activity, string $eventName): void
+    {
+        if (! self::isSecretKey((string) $this->key)) {
+            return;
+        }
+
+        $properties = $activity->properties->toArray();
+        foreach (['attributes', 'old'] as $side) {
+            if (filled($properties[$side]['value'] ?? null)) {
+                $properties[$side]['value'] = '********';
+            }
+        }
+        $activity->properties = collect($properties);
+    }
+
     /**
      * Get a setting value by key with caching
      */
@@ -29,12 +52,12 @@ class BookingSetting extends Model
     {
         return Cache::remember("booking_setting_{$key}", 3600, function () use ($key, $default) {
             $setting = self::where('key', $key)->first();
-            
-            if (!$setting) {
+
+            if (! $setting) {
                 return $default;
             }
 
-            return match($setting->type) {
+            return match ($setting->type) {
                 'number' => (int) $setting->value,
                 'boolean' => filter_var($setting->value, FILTER_VALIDATE_BOOLEAN),
                 default => $setting->value,
@@ -87,11 +110,11 @@ class BookingSetting extends Model
      */
     public static function formatTime($time): string
     {
-        if (!$time) {
+        if (! $time) {
             return '';
         }
 
-        return \Illuminate\Support\Carbon::parse($time)->format(self::timeFormat());
+        return Carbon::parse($time)->format(self::timeFormat());
     }
 
     /**
@@ -105,11 +128,11 @@ class BookingSetting extends Model
     {
         $path = self::get('currency_icon');
 
-        if (!$path || !Storage::disk('public')->exists($path)) {
+        if (! $path || ! Storage::disk('public')->exists($path)) {
             return null;
         }
 
-        return 'data:image/svg+xml;base64,' . base64_encode(Storage::disk('public')->get($path));
+        return 'data:image/svg+xml;base64,'.base64_encode(Storage::disk('public')->get($path));
     }
 
     /**
@@ -124,7 +147,7 @@ class BookingSetting extends Model
         $stored = self::get('enabled_gateways');
         $decoded = $stored ? json_decode($stored, true) : null;
 
-        if (is_array($decoded) && !empty($decoded)) {
+        if (is_array($decoded) && ! empty($decoded)) {
             return array_values($decoded);
         }
 
@@ -150,6 +173,7 @@ class BookingSetting extends Model
             'show_nationality',
             'show_identity_number',
             'show_slot_end_time',
+            'show_free_label',
             'checkin_date_restriction_enabled',
             'checkin_date_restriction_mode',
             'checkin_date_grace_days',

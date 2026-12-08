@@ -17,15 +17,11 @@ class BookingSettingTransformer extends JsonResource
      * @param  Request  $request
      * @return array
      */
-    // Gateway credentials and tokens are never sent back over the API: one leaked
-    // API token with view access must not hand out the payment keys.
-    private const SECRET_PATTERN = '/(secret|password|_token$|working_key|resource_key|access_code)/';
-
     public function toArray($request)
     {
         $data = $this->resource->toArray();
 
-        if (preg_match(self::SECRET_PATTERN, (string) $this->resource->key) && filled($data['value'] ?? null)) {
+        if (BookingSetting::isSecretKey((string) $this->resource->key) && filled($data['value'] ?? null)) {
             $data['value'] = '********';
         }
 

@@ -18,7 +18,7 @@
     </p>
 
     {{-- Summary Stats --}}
-    <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-5">
+    <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
 
         @php
             $stats = [
@@ -26,6 +26,7 @@
                 ['label' => __('reports.stats.confirmed'),       'value' => $report['confirmedCount'], 'color' => 'bg-green-100 dark:bg-green-900/40',    'text' => 'text-green-700 dark:text-green-300'],
                 ['label' => __('reports.stats.checked_in'),      'value' => $report['checkedInCount'], 'color' => 'bg-blue-100 dark:bg-blue-900/40',      'text' => 'text-blue-700 dark:text-blue-300'],
                 ['label' => __('reports.stats.total_attendees'), 'value' => $report['totalAttendees'], 'color' => 'bg-purple-100 dark:bg-purple-900/40',  'text' => 'text-purple-700 dark:text-purple-300'],
+                ['label' => __('reports.stats.total_entries'),   'value' => $report['totalEntries'],   'color' => 'bg-blue-100 dark:bg-blue-900/40',      'text' => 'text-blue-700 dark:text-blue-300'],
                 ['label' => __('reports.stats.total_revenue'),   'value' => view('partials.currency-amount', ['amount' => (float)$report['totalRevenue']])->render(), 'color' => 'bg-emerald-100 dark:bg-emerald-900/40', 'text' => 'text-emerald-700 dark:text-emerald-300', 'html' => true],
             ];
         @endphp
@@ -57,6 +58,7 @@
                             <th class="py-3 px-4 font-semibold text-gray-600 dark:text-gray-300 text-center">{{ __('reports.columns.total') }}</th>
                             <th class="py-3 px-4 font-semibold text-green-600 dark:text-green-400 text-center">{{ __('reports.columns.confirmed') }}</th>
                             <th class="py-3 px-4 font-semibold text-blue-600 dark:text-blue-400 text-center">{{ __('reports.columns.checked_in') }}</th>
+                            <th class="py-3 px-4 font-semibold text-gray-600 dark:text-gray-300 text-center">{{ __('reports.stats.total_entries') }}</th>
                             <th class="py-3 px-4 font-semibold text-gray-600 dark:text-gray-300 text-center">{{ __('reports.columns.attendees') }}</th>
                             <th class="py-3 px-4 font-semibold text-emerald-600 dark:text-emerald-400 text-right">{{ __('reports.columns.revenue') }}</th>
                         </tr>
@@ -76,6 +78,7 @@
                                         {{ $row['checked_in'] }}
                                     </span>
                                 </td>
+                                <td class="py-3 px-4 text-center text-gray-700 dark:text-gray-300">{{ $row['entries'] }}</td>
                                 <td class="py-3 px-4 text-center text-gray-700 dark:text-gray-300">{{ $row['attendees'] }}</td>
                                 <td class="py-3 px-4 text-right font-semibold text-emerald-600 dark:text-emerald-400">
                                     @include('partials.currency-amount', ['amount' => (float)$row['revenue']])

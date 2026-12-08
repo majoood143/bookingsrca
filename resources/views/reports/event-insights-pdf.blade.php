@@ -101,6 +101,10 @@
                 <div class="stat-label">{{ __('event_insights.stats.total_attendees', [], $locale) }}</div>
             </div>
             <div class="stat-card">
+                <div class="stat-value">{{ $totalEntries }}</div>
+                <div class="stat-label">{{ __('event_insights.stats.total_entries', [], $locale) }}</div>
+            </div>
+            <div class="stat-card">
                 <div class="stat-value">{!! $fmt($totalRevenue) !!}</div>
                 <div class="stat-label">{{ __('event_insights.stats.total_revenue', [], $locale) }}</div>
             </div>

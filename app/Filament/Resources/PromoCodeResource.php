@@ -107,9 +107,9 @@ class PromoCodeResource extends Resource
                             : __('promo.field_discount_value_fixed'))
                         ->required()
                         ->numeric()
-                        ->minValue(0.01)
+                        ->minValue(0.001)
                         ->maxValue(fn(Get $get): ?float => $get('discount_type') === 'percentage' ? 100 : null)
-                        ->step(0.01)
+                        ->step(0.001)
                         ->suffix(fn(Get $get): string => $get('discount_type') === 'percentage' ? '%' : 'OMR'),
 
                     TextInput::make('max_discount_amount')

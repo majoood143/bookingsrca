@@ -1,3 +1,43 @@
+# Audit — 2026-12-03 (second pass)
+
+Re-checked the 2026-10-28 list: fixes for 1, 3–14, 17–20 still hold (Livewire `#[Locked]` props, event-scoped `lockAndPrice()`, shared settle path, indexes). Still open: **2** (NBO forgery), **16** (admin API), **21** (stub controllers), **22** (bare status strings), **23** (settle method name).
+
+**Phase 0 done (2026-12-03):** #24, #25, #26, #27 and #33 fixed, tests in `tests/Feature/DataSafetyTest.php`; FK migration verified on MySQL (up, rollback, up). Still open: #2 (NBO — switch NBO off until the inquiry API is wired), #28–#32.
+
+**Phase 1 done (2026-12-03):** #28, #29, #16 fixed, #32 partly (admin wizard, edit form and API covered; NBO callbacks still untested). Tests in `tests/Feature/StaffBookingTest.php`.
+- One engine: the admin wizard and `POST /api/admin/bookings` both call `StaffBookingService::create()` → `lockAndPrice()`. Prices come from the database; ticket types and services must belong to the event; the API enforces capacity, the wizard may overbook.
+- The resource "Create" page (a fourth engine) is gone; "New booking" opens the wizard.
+- Status changes only through `confirm()` / `cancel()` / `refund()`: dropdown removed from the edit form; API `PUT` takes only `{status: confirmed|cancelled|refunded}` with allowed moves pending→confirmed, pending|confirmed→cancelled, confirmed→refunded.
+- API `DELETE` refuses bookings that took money (`canBeDeleted()`); every other API handler now saves `validated()` input only, not the raw request.
+- Found while testing: the Refund button was hidden from every user (`BookingPolicy` had no `refund()`), now `Refund:Booking`. The wizard never showed per-attendee extra services and "copy contact to all" did nothing: fields inside the `attendees.{type}` repeater used `../../` but need `../../../`.
+
+**Phase 2 done (2026-12-03):** #21, #22 (constants), #30, #31 fixed, and the edit-form gap closed.
+- Booking edit form: event, date, slot, quantity, ticket types, services and prices are read-only (not saved); attendee contact details still edit. Test: `StaffBookingTest::test_edit_form_changes_contact_details_but_not_what_was_sold`. To move a booking to another time slot use **Reschedule** (table row menu and booking page; needs `Update:Booking`, same event, capacity enforced, price unchanged, optional email of new tickets). To change tickets or services: cancel or refund, then book again in the wizard.
+- #30: no client domain in code. Wizard has no default email (confirmation mail skips attendees without one); NBO/CCAvenue fall back to `MAIL_FROM_ADDRESS`.
+- #31: a report is due once `send_time` has passed on its day, and `last_sent_at` is set at dispatch, so a slow queue can't double-send. Test: `ScheduledEventReportsTest`.
+- #21: the eight stub controllers are deleted. #22: `Booking::STATUS_*` constants exist; use them in new or touched code.
+- Also: API attendees now accept date_of_birth, gender, nationality, identity_number, passport_number (they were silently dropped). `StaffBookingTest`'s edit-page test used to pass without loading the page (Sanctum switched the guard → 403); fixed.
+- Still open: #2 (NBO inquiry API), #32 NBO callback tests, #20 and #23 (gateway near-copies / naming).
+
+New findings (this pass covered admin pages, deletes, settings, promo, scheduler):
+
+| # | Severity | Finding | Where | Smallest fix |
+|---|---|---|---|---|
+| 24 | Must | Deleting an event hard-deletes its bookings, payments, attendees and gateway logs (FK `cascadeOnDelete`, no guard on event delete, `DeleteBulkAction` on bookings). Deleting a ticket type used only as a 2nd type in mixed bookings passes the guard and deletes those attendee rows | `EventResource.php:813,848`, `BookingResource.php:959`, `create_bookings_table.php:17-19`, `create_booking_payments_table.php:13`, `add_ticket_type_to_booking_attendees_tabl.php:16` | New migration: `restrictOnDelete()` on bookings.event_id/time_slot_id/ticket_type_id, booking_payments.booking_id, booking_attendees.ticket_type_id; remove booking bulk delete (cancel/refund instead) |
+| 25 | Must | Promo `max_uses` counts only confirmed uses; pending bookings don't reserve, so a 50-use code is used by everyone who starts checkout before 50 pay | `PromoCodeService.php:38`, `HandlesEventBookingFlow.php:~943` | Count pending (non-failed) + confirmed bookings with that `promo_code_id` under `lockForUpdate` on the promo row, like capacity |
+| 26 | Must | Gateway secret keys are written in plain text to the activity log on every settings save | `BookingSetting.php:17-23` | `tapActivity()` that masks `value` when the key matches key/secret/password/token |
+| 27 | Must | One button runs `migrate:fresh --seed` on production (browser `confirm()` only) | `Livewire/MaintenanceCommands.php:260` | Delete `migrateFreshSeed()` and its button |
+| 28 | Should | Admin `BookingWizard` is a third booking engine: prices from form state, ticket types/services not scoped to event, no promo/commission | `Filament/Pages/BookingWizard.php:767-889` | Call `lockAndPrice(..., enforceCapacity: false)` |
+| 29 | Should | Status dropdown on booking edit duplicates confirm/cancel/refund and does not release counters or record refunds; `confirm()` is not idempotent | `BookingResource.php:400`, `EditBooking.php:82-110` | Remove the dropdown + afterSave block; actions only |
+| 30 | Should | Another client's domain hard-coded as fallback email (`razatfarm.gov.om`) | `BookingWizard.php:478,835`, `NboService.php:262`, `CCAvenueService.php:134` | One setting, read in all four |
+| 31 | Should | Weekly event report sends only if the scheduler runs in the exact minute; a missed minute skips the week | `SendScheduledEventReports.php:24` | Match `now >= send_time` (still once per day via `last_sent_at`) |
+| 33 | Must | Every admin delete guard (`->before()` + `return false`, 11 of them: time slots, ticket types, services, POS orders, POS transactions, CMS, expense categories) warned and then deleted anyway: Filament ignores the hook's return value | `*Resource.php` delete actions | `$action->cancel()` (done). New guards must use `cancel()`, never `return false` |
+| 32 | Should | No tests for admin booking paths (wizard, edit status, deletes) or NBO callbacks | `tests/Feature` | One test per path |
+
+Lean: admin REST API = 7,105 lines in 22 `*/Api` folders (#16) — delete if nothing calls `/api/admin/*`; 8 stub controllers = 80 lines (#21).
+
+---
+
 # Security & performance audit — 2026-10-28
 
 ## Status (updated 2026-10-28)
@@ -11,7 +51,7 @@
 | 12 | **Fixed** for the web flow: 5 bookings / 10 min per session, 60 per IP (`EventBooking::submitBooking`). Kiosks rely on #13 instead |
 | 13 | **Fixed, opt-in**: set a Device Token on the kiosk in the admin panel, then provision the device with `/kiosk/{code}?token=…` once. Kiosks without a token stay open as before |
 | 14 | **Fixed**: random order numbers; guest checkout no longer updates an existing customer |
-| 16 | **Partly fixed**: the API no longer returns secret settings (keys, passwords, tokens). Booking create/update through the API still bypasses booking rules — turn the API off if nothing uses it |
+| 16 | **Fixed** (Phase 1): no secret settings in API output; booking create/update/delete go through `StaffBookingService` and Booking methods |
 | 18, 19, 20 | **Fixed** (SQL sum in the widget; compiled views untracked + backup files removed; one shared `NboService::initiate()`, covered by a test) |
 | 2 | **Open, on hold** until NBO's inquiry-API docs arrive. NBO goes through the locked settle path (#6), but a forged POST is still accepted |
 

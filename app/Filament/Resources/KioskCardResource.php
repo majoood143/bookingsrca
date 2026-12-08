@@ -183,7 +183,7 @@ class KioskCardResource extends Resource
                             TextInput::make('amount')
                                 ->label(__('kiosk_card.top_up_modal.amount'))
                                 ->numeric()
-                                ->minValue(0.01)
+                                ->minValue(0.001)
                                 ->prefix('OMR')
                                 ->required(),
 

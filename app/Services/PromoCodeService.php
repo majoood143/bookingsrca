@@ -17,13 +17,14 @@ class PromoCodeService
      */
     public function validate(string $code, int $eventId, float $subtotal, ?string $phone = null): array
     {
-        $promoCode = PromoCode::where('code', strtoupper(trim($code)))->first();
+        // Locked so two checkouts inside the booking transaction can't both take the last use.
+        $promoCode = PromoCode::where('code', strtoupper(trim($code)))->lockForUpdate()->first();
 
-        if (!$promoCode) {
+        if (! $promoCode) {
             return ['valid' => false, 'message' => __('promo.invalid_code')];
         }
 
-        if (!$promoCode->is_active) {
+        if (! $promoCode->is_active) {
             return ['valid' => false, 'message' => __('promo.code_inactive')];
         }
 
@@ -35,7 +36,13 @@ class PromoCodeService
             return ['valid' => false, 'message' => __('promo.code_expired')];
         }
 
-        if ($promoCode->max_uses !== null && $promoCode->used_count >= $promoCode->max_uses) {
+        // used_count grows only on confirmation; customers still paying hold a use too, like seats.
+        $pendingUses = Booking::where('promo_code_id', $promoCode->id)
+            ->where('status', 'pending')
+            ->where('payment_status', '!=', 'failed')
+            ->count();
+
+        if ($promoCode->max_uses !== null && $promoCode->used_count + $pendingUses >= $promoCode->max_uses) {
             return ['valid' => false, 'message' => __('promo.code_used_up')];
         }
 
@@ -44,7 +51,7 @@ class PromoCodeService
             return ['valid' => false, 'message' => __('promo.invalid_code')];
         }
 
-        if (!$promoCode->allowsMobile($phone)) {
+        if (! $promoCode->allowsMobile($phone)) {
             return ['valid' => false, 'reason' => 'restricted_mobile', 'message' => __('promo.code_restricted_mobile')];
         }
 
@@ -55,12 +62,12 @@ class PromoCodeService
         $discountAmount = $promoCode->calculateDiscount($subtotal);
 
         return [
-            'valid'           => true,
-            'promo_code_id'   => $promoCode->id,
+            'valid' => true,
+            'promo_code_id' => $promoCode->id,
             'discount_amount' => $discountAmount,
-            'discount_type'   => $promoCode->discount_type,
-            'discount_value'  => (float) $promoCode->discount_value,
-            'message'         => __('promo.code_applied', [
+            'discount_type' => $promoCode->discount_type,
+            'discount_value' => (float) $promoCode->discount_value,
+            'message' => __('promo.code_applied', [
                 'amount' => number_format($discountAmount, 3),
             ]),
         ];
@@ -74,7 +81,7 @@ class PromoCodeService
      */
     public function recordUsage(Booking $booking): void
     {
-        if (!$booking->promo_code_id) {
+        if (! $booking->promo_code_id) {
             return;
         }
 
@@ -88,10 +95,10 @@ class PromoCodeService
             }
 
             PromoCodeUsage::create([
-                'promo_code_id'   => $booking->promo_code_id,
-                'booking_id'      => $booking->id,
+                'promo_code_id' => $booking->promo_code_id,
+                'booking_id' => $booking->id,
                 'discount_amount' => (float) ($booking->discount_amount ?? 0),
-                'used_at'         => now(),
+                'used_at' => now(),
             ]);
 
             PromoCode::where('id', $booking->promo_code_id)->increment('used_count');

@@ -10,6 +10,7 @@ use App\Models\ExtraService;
 use App\Models\TicketType;
 use App\Models\TimeSlot;
 use App\Services\Printing\ThermalPrintService;
+use App\Services\StaffBookingService;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Carbon\Carbon;
 use Exception;
@@ -35,10 +36,11 @@ use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
 use Filament\Schemas\Schema;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Blade;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\HtmlString;
+use Livewire\Attributes\Locked;
 
 class BookingWizard extends Page implements HasForms
 {
@@ -53,7 +55,9 @@ class BookingWizard extends Page implements HasForms
 
     public ?array $data = [];
 
-    public ?Booking $createdBooking = null;
+    /** @var Collection<int, Booking>|null one booking per selected slot */
+    #[Locked]
+    public ?Collection $createdBookings = null;
 
     public static function getNavigationGroup(): ?string
     {
@@ -77,10 +81,11 @@ class BookingWizard extends Page implements HasForms
 
     protected function resetWizardForm(): void
     {
-        $this->createdBooking = null;
+        $this->createdBookings = null;
 
         $this->form->fill([
             'event_date' => now()->toDateString(),
+            'extra_time_slot_ids' => [],
             'ticket_quantities' => [],
             'attendees' => [],
             'payment_method' => 'cash',
@@ -113,9 +118,11 @@ class BookingWizard extends Page implements HasForms
                                         ->extraInputAttributes(['class' => 'text-lg'])
                                         ->afterStateUpdated(function (Set $set, Get $get) {
                                             $set('time_slot_id', null);
+                                            $set('extra_time_slot_ids', []);
                                             $set('ticket_quantities', []);
                                             $set('attendees', []);
                                             self::autoSelectTimeSlot($set, $get);
+                                            self::calculateTotal($set, $get);
                                         }),
 
                                     DatePicker::make('event_date')
@@ -129,6 +136,7 @@ class BookingWizard extends Page implements HasForms
                                         ->afterStateUpdated(function (Set $set, Get $get) {
                                             $set('time_slot_id', null);
                                             self::autoSelectTimeSlot($set, $get);
+                                            self::calculateTotal($set, $get);
                                         }),
 
                                     Select::make('time_slot_id')
@@ -139,7 +147,7 @@ class BookingWizard extends Page implements HasForms
                                             }
 
                                             return TimeSlot::where('event_id', $get('event_id'))
-                                                ->where('is_active', true)
+                                                ->sellable()
                                                 ->where('date', $get('event_date'))
                                                 ->get()
                                                 ->mapWithKeys(function ($slot) use ($get) {
@@ -155,7 +163,20 @@ class BookingWizard extends Page implements HasForms
                                         ->required()
                                         ->native(false)
                                         ->live()
+                                        ->afterStateUpdated(fn (Set $set, Get $get) => self::calculateTotal($set, $get))
                                         ->extraInputAttributes(['class' => 'text-lg']),
+
+                                    Select::make('extra_time_slot_ids')
+                                        ->label(__('booking.wizard.extra_slots'))
+                                        ->helperText(__('booking.wizard.extra_slots_helper'))
+                                        ->multiple()
+                                        ->searchable()
+                                        ->optionsLimit(1000)
+                                        ->visible(fn (Get $get) => filled($get('event_id')))
+                                        ->options(fn (Get $get) => self::extraSlotOptions($get('event_id')))
+                                        ->live()
+                                        ->afterStateUpdated(fn (Set $set, Get $get) => self::calculateTotal($set, $get))
+                                        ->columnSpanFull(),
                                 ])
                                 ->columns(2),
 
@@ -261,7 +282,7 @@ class BookingWizard extends Page implements HasForms
                                 ->schema([
                                     TextInput::make('ticket_price')
                                         ->label(__('booking.fields.ticket_price'))
-                                        //->numeric()
+                                        // ->numeric()
                                         ->step(0.001)
                                         ->prefix('OMR')
                                         ->disabled()
@@ -272,7 +293,7 @@ class BookingWizard extends Page implements HasForms
 
                                     TextInput::make('services_price')
                                         ->label(__('booking.fields.services_price'))
-                                        //->numeric()
+                                        // ->numeric()
                                         ->step(0.001)
                                         ->prefix('OMR')
                                         ->disabled()
@@ -283,7 +304,7 @@ class BookingWizard extends Page implements HasForms
 
                                     TextInput::make('total_price')
                                         ->label(__('booking.fields.total_price'))
-                                        //->numeric()
+                                        // ->numeric()
                                         ->step(0.001)
                                         ->prefix('OMR')
                                         ->disabled()
@@ -311,7 +332,7 @@ class BookingWizard extends Page implements HasForms
 
                                     TextInput::make('payment_amount')
                                         ->label(__('booking.wizard.amount_received'))
-                                        //->numeric()
+                                        ->rule('numeric')
                                         ->prefix('OMR')
                                         ->default(0)
                                         ->live(onBlur: true)
@@ -341,14 +362,43 @@ class BookingWizard extends Page implements HasForms
     }
 
     // A slot is bookable if active, and—when the chosen date is today—its
-    // start time hasn't already passed.
+    // sales haven't ended (start time, or midnight for an all-day slot).
     protected static function isSlotBookable(TimeSlot $slot, ?string $date): bool
     {
         if ($date && Carbon::parse($date)->isToday()) {
-            return $slot->getStartDateTime()->isFuture();
+            return $slot->getSalesEndDateTime()->isFuture();
         }
 
         return true;
+    }
+
+    // Upcoming slots of the event on any date; seats are summed in one query, not per slot.
+    protected static function extraSlotOptions(int|string|null $eventId): array
+    {
+        return TimeSlot::where('event_id', $eventId)
+            ->sellable()
+            ->where('date', '>=', now()->toDateString())
+            ->withSum(['bookings as held_quantity' => fn ($query) => $query->holdingCapacity()], 'quantity')
+            ->orderBy('date')
+            ->orderBy('start_time')
+            ->get()
+            ->filter(fn (TimeSlot $slot) => self::isSlotBookable($slot, $slot->date->toDateString()))
+            ->mapWithKeys(fn (TimeSlot $slot) => [
+                $slot->id => self::slotDateTime($slot)
+                    .' ('.max(0, $slot->max_attendees - (int) $slot->held_quantity).' '.__('booking.wizard.available').')',
+            ])
+            ->all();
+    }
+
+    protected static function slotDateTime(TimeSlot $slot): string
+    {
+        return $slot->date->format('Y-m-d').' · '.$slot->getTimeRange();
+    }
+
+    // The main slot plus the extra ones; a slot picked in both fields counts once.
+    protected static function selectedSlotIds(mixed $mainId, ?array $extraIds): array
+    {
+        return collect([$mainId, ...($extraIds ?? [])])->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
     }
 
     // Auto-selects the time slot when only one is available for the chosen
@@ -363,7 +413,7 @@ class BookingWizard extends Page implements HasForms
         }
 
         $slots = TimeSlot::where('event_id', $eventId)
-            ->where('is_active', true)
+            ->sellable()
             ->where('date', $eventDate)
             ->get();
 
@@ -391,7 +441,7 @@ class BookingWizard extends Page implements HasForms
                         '<div class="flex items-center justify-between gap-4">'
                         .'<div>'
                         .'<div class="font-bold text-base">'.e($ticketType->getTranslation('name', $locale)).'</div>'
-                        .'<div class="text-sm text-gray-500 dark:text-gray-400">OMR '.number_format($ticketType->price, 3)
+                        .'<div class="text-sm text-gray-500 dark:text-gray-400">'.trim(view('partials.currency-amount', ['amount' => $ticketType->price, 'free' => true])->render())
                         .' &middot; '.$ticketType->getRemainingQuantity().' '.e(__('booking.wizard.available')).'</div>'
                         .'</div>'
                         .'</div>'
@@ -430,6 +480,7 @@ class BookingWizard extends Page implements HasForms
 
     protected static function attendeeRepeater(int $ticketTypeId, int $qty): Repeater
     {
+        // Named attendees.{type}: fields inside an item reach the form root with ../../../ (one level deeper than a plain repeater).
         return Repeater::make("attendees.{$ticketTypeId}")
             ->label('')
             ->schema([
@@ -448,10 +499,10 @@ class BookingWizard extends Page implements HasForms
                             ->extraInputAttributes(['class' => 'text-lg'])
                             ->placeholder(__('booking.placeholders.first_name'))
                             ->autofocus(fn (Get $get) => (bool) $get('_is_main'))
-                            ->disabled(fn (Get $get) => $get('../../copy_contact_to_all') && ! $get('_is_main'))
+                            ->disabled(fn (Get $get) => $get('../../../copy_contact_to_all') && ! $get('_is_main'))
                             ->afterStateUpdated(function (Set $set, Get $get) {
-                                if ($get('_is_main') && $get('../../copy_contact_to_all')) {
-                                    self::applyMainAttendeeNameToAll($set, $get, '../../');
+                                if ($get('_is_main') && $get('../../../copy_contact_to_all')) {
+                                    self::applyMainAttendeeNameToAll($set, $get, '../../../');
                                 }
                             }),
 
@@ -462,10 +513,10 @@ class BookingWizard extends Page implements HasForms
                             ->live(onBlur: true)
                             ->extraInputAttributes(['class' => 'text-lg'])
                             ->placeholder(__('booking.placeholders.last_name'))
-                            ->disabled(fn (Get $get) => $get('../../copy_contact_to_all') && ! $get('_is_main'))
+                            ->disabled(fn (Get $get) => $get('../../../copy_contact_to_all') && ! $get('_is_main'))
                             ->afterStateUpdated(function (Set $set, Get $get) {
-                                if ($get('_is_main') && $get('../../copy_contact_to_all')) {
-                                    self::applyMainAttendeeNameToAll($set, $get, '../../');
+                                if ($get('_is_main') && $get('../../../copy_contact_to_all')) {
+                                    self::applyMainAttendeeNameToAll($set, $get, '../../../');
                                 }
                             }),
                     ]),
@@ -475,7 +526,6 @@ class BookingWizard extends Page implements HasForms
                         TextInput::make('email')
                             ->label(__('booking.fields.email'))
                             ->email()
-                            ->default('booking@razatfarm.gov.om')
                             ->maxLength(255)
                             ->extraInputAttributes(['class' => 'text-lg'])
                             ->placeholder(__('booking.placeholders.email'))
@@ -525,7 +575,7 @@ class BookingWizard extends Page implements HasForms
                 CheckboxList::make('extra_service_ids')
                     ->label(__('booking.fields.extra_services'))
                     ->options(function (Get $get) {
-                        $eventId = $get('../../event_id');
+                        $eventId = $get('../../../event_id');
                         if (! $eventId) {
                             return [];
                         }
@@ -541,8 +591,8 @@ class BookingWizard extends Page implements HasForms
                     ->columns(2)
                     ->gridDirection('row')
                     ->live()
-                    ->afterStateUpdated(fn (Set $set, Get $get) => self::calculateTotal($set, $get, '../../'))
-                    ->visible(fn (Get $get) => filled($get('../../event_id')) && ExtraService::where('event_id', $get('../../event_id'))->where('is_active', true)->exists())
+                    ->afterStateUpdated(fn (Set $set, Get $get) => self::calculateTotal($set, $get, '../../../'))
+                    ->visible(fn (Get $get) => filled($get('../../../event_id')) && ExtraService::where('event_id', $get('../../../event_id'))->where('is_active', true)->exists())
                     ->columnSpanFull(),
             ])
             ->itemLabel(fn (array $state): ?string => trim(
@@ -671,6 +721,11 @@ class BookingWizard extends Page implements HasForms
             }
         }
 
+        // Every slot is a full-price booking of its own.
+        $slotCount = max(1, count(self::selectedSlotIds($get($prefix.'time_slot_id'), $get($prefix.'extra_time_slot_ids'))));
+        $ticketPrice *= $slotCount;
+        $servicesPrice *= $slotCount;
+
         $set($prefix.'ticket_price', number_format($ticketPrice, 3, '.', ''));
         $set($prefix.'services_price', number_format($servicesPrice, 3, '.', ''));
         $set($prefix.'total_price', number_format($ticketPrice + $servicesPrice, 3, '.', ''));
@@ -721,7 +776,8 @@ class BookingWizard extends Page implements HasForms
     protected static function renderSummary(Get $get): HtmlString
     {
         $event = $get('event_id') ? Event::find($get('event_id')) : null;
-        $timeSlot = $get('time_slot_id') ? TimeSlot::find($get('time_slot_id')) : null;
+        $slots = TimeSlot::whereIn('id', self::selectedSlotIds($get('time_slot_id'), $get('extra_time_slot_ids')))
+            ->orderBy('date')->orderBy('start_time')->get();
         $attendees = collect($get('attendees') ?? [])->flatMap(fn ($group) => $group);
         $serviceIds = $attendees->flatMap(fn ($a) => $a['extra_service_ids'] ?? [])->unique();
         $services = ExtraService::whereIn('id', $serviceIds)->get();
@@ -731,8 +787,10 @@ class BookingWizard extends Page implements HasForms
 
         $rows = [];
         $rows[] = ['label' => __('booking.fields.event'), 'value' => $event?->getTranslation('title', app()->getLocale()) ?? '—'];
-        $rows[] = ['label' => __('booking.fields.event_date'), 'value' => $get('event_date') ?: '—'];
-        $rows[] = ['label' => __('booking.fields.time_slot'), 'value' => $timeSlot?->getTimeRange() ?? '—'];
+        $rows[] = ['label' => __('booking.fields.time_slot'), 'value' => $slots->map(fn ($slot) => self::slotDateTime($slot))->implode(', ') ?: '—'];
+        if ($slots->count() > 1) {
+            $rows[] = ['label' => __('booking.wizard.slot_count'), 'value' => $slots->count()];
+        }
         $rows[] = ['label' => __('booking.fields.quantity'), 'value' => $attendees->count() ?: '—'];
 
         $ticketBreakdown = $quantities->map(function ($qty, $typeId) use ($ticketTypes) {
@@ -795,81 +853,31 @@ class BookingWizard extends Page implements HasForms
             return;
         }
 
+        // The main slot keeps the chosen date, so a slot that doesn't match it is still refused.
+        $slots = TimeSlot::whereIn('id', self::selectedSlotIds($data['time_slot_id'], $data['extra_time_slot_ids'] ?? []))
+            ->orderBy('date')
+            ->orderBy('start_time')
+            ->get()
+            ->map(fn (TimeSlot $slot) => [
+                'event_id' => $data['event_id'],
+                'time_slot_id' => $slot->id,
+                'event_date' => $slot->id === (int) $data['time_slot_id'] ? $data['event_date'] : $slot->date->toDateString(),
+            ])
+            ->all();
+
         try {
-            $booking = DB::transaction(function () use ($data, $attendeesData, $quantity) {
-                // Admin bookings can exceed remaining capacity/stock (overbooking is
-                // allowed from the admin side) — only existence is checked here, not
-                // isAvailable(), which is reserved for the customer-facing flow.
-                $timeSlot = TimeSlot::where('id', $data['time_slot_id'] ?? null)->lockForUpdate()->first();
-
-                if (! $timeSlot) {
-                    throw new Exception(__('booking.wizard.notifications.no_capacity'));
-                }
-
-                $ticketTypeIds = collect($attendeesData)->pluck('ticket_type_id')->filter()->unique();
-                foreach ($ticketTypeIds as $ticketTypeId) {
-                    $ticketType = TicketType::where('id', $ticketTypeId)->lockForUpdate()->first();
-                    if (! $ticketType) {
-                        throw new Exception(__('booking.wizard.notifications.ticket_unavailable'));
-                    }
-                }
-
-                $booking = Booking::create([
-                    'event_id' => $data['event_id'],
-                    'time_slot_id' => $data['time_slot_id'],
-                    'ticket_type_id' => collect($attendeesData)->pluck('ticket_type_id')->filter()->first(),
-                    'event_date' => $data['event_date'],
-                    'quantity' => $quantity,
-                    'ticket_price' => $data['ticket_price'] ?? 0,
-                    'services_price' => $data['services_price'] ?? 0,
-                    'total_price' => $data['total_price'] ?? 0,
-                    'source' => 'admin',
-                    'created_by' => auth()->id(),
-                    'status' => 'pending',
-                    'ip_address' => request()->ip(),
-                    'user_agent' => request()->userAgent(),
-                ]);
-
-                foreach ($attendeesData as $attendee) {
-                    if (empty($attendee['email'])) {
-                        $attendee['email'] = 'booking@razatfarm.gov.om';
-                    }
-                    $booking->attendees()->create($attendee);
-                }
-
-                $serviceCounts = collect($attendeesData)->flatMap(fn ($a) => $a['extra_service_ids'] ?? [])->countBy();
-
-                if ($serviceCounts->isNotEmpty()) {
-                    $services = ExtraService::whereIn('id', $serviceCounts->keys())->lockForUpdate()->get()->keyBy('id');
-
-                    $syncData = [];
-                    foreach ($serviceCounts as $serviceId => $count) {
-                        $service = $services[$serviceId] ?? null;
-                        if (! $service) {
-                            throw new Exception(__('booking.wizard.notifications.service_unavailable'));
-                        }
-                        $syncData[$serviceId] = [
-                            'quantity' => $count,
-                            'price' => $service->price,
-                        ];
-                    }
-                    $booking->extraServices()->sync($syncData);
-                }
-
-                $booking->confirm();
-
-                if ((float) ($data['payment_amount'] ?? 0) > 0) {
-                    $booking->payments()->create([
-                        'payment_method' => $data['payment_method'] ?? 'cash',
-                        'amount' => $data['payment_amount'],
-                        'reference' => $data['payment_reference'] ?? null,
-                        'notes' => $data['payment_notes'] ?? null,
-                        'recorded_by' => auth()->id(),
-                    ]);
-                }
-
-                return $booking;
-            });
+            // Admin bookings may overbook (enforceCapacity: false); prices always come from the database.
+            $bookings = app(StaffBookingService::class)->createForSlots(
+                slots: $slots,
+                attendees: $attendeesData,
+                payment: [
+                    'payment_method' => $data['payment_method'] ?? 'cash',
+                    'amount' => $data['payment_amount'] ?? 0,
+                    'reference' => $data['payment_reference'] ?? null,
+                    'notes' => $data['payment_notes'] ?? null,
+                ],
+                enforceCapacity: false,
+            );
         } catch (Exception $e) {
             Notification::make()
                 ->danger()
@@ -879,12 +887,12 @@ class BookingWizard extends Page implements HasForms
             return;
         }
 
-        $this->createdBooking = $booking->fresh(['event', 'timeSlot', 'ticketType', 'attendees', 'extraServices', 'payments']);
+        $this->createdBookings = new Collection($bookings);
 
         Notification::make()
             ->success()
             ->title(__('booking.wizard.notifications.created'))
-            ->body(__('booking.wizard.notifications.created_body', ['reference' => $this->createdBooking->booking_reference]))
+            ->body(__('booking.wizard.notifications.created_body', ['reference' => $this->createdBookings->pluck('booking_reference')->implode(', ')]))
             ->send();
     }
 
@@ -895,12 +903,12 @@ class BookingWizard extends Page implements HasForms
 
     public function printAttendeeTickets(): void
     {
-        if (! $this->createdBooking) {
+        if (! $this->createdBookings) {
             return;
         }
 
         try {
-            app(ThermalPrintService::class)->enqueueAttendeeTickets($this->createdBooking);
+            $this->createdBookings->each(fn (Booking $booking) => app(ThermalPrintService::class)->enqueueAttendeeTickets($booking));
 
             Notification::make()
                 ->success()
@@ -917,12 +925,12 @@ class BookingWizard extends Page implements HasForms
 
     public function printReceipt(): void
     {
-        if (! $this->createdBooking) {
+        if (! $this->createdBookings) {
             return;
         }
 
         try {
-            app(ThermalPrintService::class)->enqueueReceipt($this->createdBooking);
+            $this->createdBookings->each(fn (Booking $booking) => app(ThermalPrintService::class)->enqueueReceipt($booking));
 
             Notification::make()
                 ->success()
@@ -937,10 +945,8 @@ class BookingWizard extends Page implements HasForms
         }
     }
 
-    public function getViewBookingUrl(): ?string
+    public function getViewBookingUrl(Booking $booking): string
     {
-        return $this->createdBooking
-            ? BookingResource::getUrl('view', ['record' => $this->createdBooking])
-            : null;
+        return BookingResource::getUrl('view', ['record' => $booking]);
     }
 }

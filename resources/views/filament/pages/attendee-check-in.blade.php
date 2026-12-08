@@ -148,6 +148,18 @@
                             @if ($attendee->ticketType)
                                 <p class="text-xs text-gray-500">{{ $attendee->ticketType->getTranslation('name', $locale) }}</p>
                             @endif
+                            @if ($booking->event->entries_per_ticket !== 1 && $attendee->checked_in)
+                                <p class="text-xs text-gray-500">{{ __('attendee_check_in.entries', ['count' => $attendee->entries()->count()]) }}</p>
+                                <button
+                                    type="button"
+                                    wire:click="addEntry({{ $attendee->id }})"
+                                    wire:loading.attr="disabled"
+                                    class="mt-2 px-3 rounded-md text-sm font-medium border border-gray-300"
+                                    style="min-height: 44px;"
+                                >
+                                    {{ __('attendee_check_in.actions.add_entry') }}
+                                </button>
+                            @endif
                         </div>
 
                         <button

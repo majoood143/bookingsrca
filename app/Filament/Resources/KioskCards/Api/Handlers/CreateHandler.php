@@ -1,14 +1,18 @@
 <?php
+
 namespace App\Filament\Resources\KioskCards\Api\Handlers;
 
-use Illuminate\Http\Request;
-use Rupadana\ApiService\Http\Handlers;
 use App\Filament\Resources\KioskCardResource;
 use App\Filament\Resources\KioskCards\Api\Requests\CreateKioskCardRequest;
+use Illuminate\Http\JsonResponse;
+use Rupadana\ApiService\Http\Handlers;
 
-class CreateHandler extends Handlers {
-    public static string | null $uri = '/';
-    public static string | null $resource = KioskCardResource::class;
+class CreateHandler extends Handlers
+{
+    public static ?string $uri = '/';
+
+    public static ?string $resource = KioskCardResource::class;
+
     protected static string $permission = 'Create:KioskCard';
 
     public static function getMethod()
@@ -16,24 +20,24 @@ class CreateHandler extends Handlers {
         return Handlers::POST;
     }
 
-    public static function getModel() {
+    public static function getModel()
+    {
         return static::$resource::getModel();
     }
 
     /**
      * Create KioskCard
      *
-     * @param CreateKioskCardRequest $request
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function handler(CreateKioskCardRequest $request)
     {
         $model = new (static::getModel());
 
-        $model->fill($request->all());
+        $model->fill($request->validated());
 
         $model->save();
 
-        return static::sendSuccessResponse($model, "Successfully Create Resource");
+        return static::sendSuccessResponse($model, 'Successfully Create Resource');
     }
 }

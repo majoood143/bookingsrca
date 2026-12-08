@@ -96,6 +96,10 @@
                 <div class="stat-label">{{ __('visitor_report.stats.checked_in', [], $locale) }}</div>
             </div>
             <div class="stat-card">
+                <div class="stat-value">{{ $totalEntries }}</div>
+                <div class="stat-label">{{ __('visitor_report.stats.total_entries', [], $locale) }}</div>
+            </div>
+            <div class="stat-card">
                 <div class="stat-value">{{ $eventsCovered }}</div>
                 <div class="stat-label">{{ __('visitor_report.stats.events_covered', [], $locale) }}</div>
             </div>

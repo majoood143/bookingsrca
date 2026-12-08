@@ -6,6 +6,7 @@ use App\Filament\Resources\PosOrderResource\Pages\ListPosOrders;
 use App\Filament\Resources\PosOrderResource\Pages\ViewPosOrder;
 use App\Filament\Resources\PosOrderResource\RelationManagers\ItemsRelationManager;
 use App\Filament\Resources\PosOrderResource\RelationManagers\PaymentsRelationManager;
+use App\Models\BookingSetting;
 use App\Models\PosOrder;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -27,14 +28,16 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class PosOrderResource extends Resource
 {
     protected static ?string $model = PosOrder::class;
+
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-shopping-cart';
+
     protected static ?int $navigationSort = 46;
 
     public static function canAccess(): bool
     {
         return parent::canAccess()
-            && (bool) \App\Models\BookingSetting::get('module_pos_enabled', true)
-            && (bool) \App\Models\BookingSetting::get('module_pos_shop_enabled', true);
+            && (bool) BookingSetting::get('module_pos_enabled', true)
+            && (bool) BookingSetting::get('module_pos_shop_enabled', true);
     }
 
     // Online orders are only ever created by the storefront checkout flow.
@@ -75,7 +78,7 @@ class PosOrderResource extends Resource
                 TextColumn::make('status')
                     ->label(__('pos.order.fields.status'))
                     ->badge()
-                    ->formatStateUsing(fn (string $state) => __('pos.order.status.' . $state))
+                    ->formatStateUsing(fn (string $state) => __('pos.order.status.'.$state))
                     ->color(fn (string $state) => match ($state) {
                         'paid' => 'success',
                         'failed', 'cancelled' => 'danger',
@@ -85,7 +88,7 @@ class PosOrderResource extends Resource
                 TextColumn::make('fulfillment_status')
                     ->label(__('pos.order.fields.fulfillment_status'))
                     ->badge()
-                    ->formatStateUsing(fn (string $state) => __('pos.order.fulfillment_status.' . $state))
+                    ->formatStateUsing(fn (string $state) => __('pos.order.fulfillment_status.'.$state))
                     ->color(fn (string $state) => match ($state) {
                         'ready' => 'info',
                         'completed' => 'success',
@@ -165,7 +168,7 @@ class PosOrderResource extends Resource
                         ->color('danger')
                         ->requiresConfirmation()
                         ->visible(fn (PosOrder $record) => $record->isPaid()
-                            && !in_array($record->fulfillment_status, ['completed', 'cancelled'], true))
+                            && ! in_array($record->fulfillment_status, ['completed', 'cancelled'], true))
                         ->action(fn (PosOrder $record) => static::transition($record, 'cancelled')),
                 ])
                     ->label(__('pos.order.actions.group_fulfillment'))
@@ -196,7 +199,7 @@ class PosOrderResource extends Resource
                     Action::make('viewPayments')
                         ->label(__('pos.order.actions.view_payments'))
                         ->icon('heroicon-o-banknotes')
-                        ->modalHeading(fn (PosOrder $record) => __('pos.order.actions.view_payments') . ' - ' . $record->order_number)
+                        ->modalHeading(fn (PosOrder $record) => __('pos.order.actions.view_payments').' - '.$record->order_number)
                         ->modalContent(fn (PosOrder $record) => view('filament.modals.pos-payments', [
                             'payments' => $record->payments,
                         ]))
@@ -226,11 +229,11 @@ class PosOrderResource extends Resource
 
                     DeleteAction::make()
                         ->label(__('pos.order.actions.delete'))
-                        ->before(function (PosOrder $record) {
-                            if (!$record->canBeDeleted()) {
+                        ->before(function (PosOrder $record, $action) {
+                            if (! $record->canBeDeleted()) {
                                 Notification::make()->danger()->title(__('pos.order.notifications.cannot_delete'))->send();
 
-                                return false;
+                                $action->cancel();
                             }
                         })
                         ->successNotificationTitle(__('pos.order.notifications.deleted')),
@@ -255,7 +258,7 @@ class PosOrderResource extends Resource
         $record->loadMissing('items');
 
         $key = $isInvoice ? 'invoice' : 'receipt';
-        $filename = __('pos.order.' . $key . '.filename', ['number' => $record->order_number], $locale) . '.pdf';
+        $filename = __('pos.order.'.$key.'.filename', ['number' => $record->order_number], $locale).'.pdf';
 
         $pdf = Pdf::view('reports.pos-order-receipt-pdf', [
             'order' => $record,
@@ -264,7 +267,7 @@ class PosOrderResource extends Resource
         ])->format('a4');
 
         return Response::streamDownload(
-            fn () => print($pdf->generatePdfContent()),
+            fn () => print ($pdf->generatePdfContent()),
             $filename,
             ['Content-Type' => 'application/pdf'],
         );
@@ -275,7 +278,7 @@ class PosOrderResource extends Resource
         $locale = app()->getLocale();
         $record->loadMissing('items');
 
-        $filename = __('pos.packaging_slip.filename', ['number' => $record->order_number], $locale) . '.pdf';
+        $filename = __('pos.packaging_slip.filename', ['number' => $record->order_number], $locale).'.pdf';
 
         $pdf = Pdf::view('reports.pos-packaging-slip-pdf', [
             'documentTitle' => __('pos.packaging_slip.document_title', [], $locale),
@@ -289,7 +292,7 @@ class PosOrderResource extends Resource
         ])->format('a4');
 
         return Response::streamDownload(
-            fn () => print($pdf->generatePdfContent()),
+            fn () => print ($pdf->generatePdfContent()),
             $filename,
             ['Content-Type' => 'application/pdf'],
         );
@@ -300,7 +303,7 @@ class PosOrderResource extends Resource
         $locale = app()->getLocale();
         $record->loadMissing('items');
 
-        $filename = __('pos.delivery_note.filename', ['number' => $record->order_number], $locale) . '.pdf';
+        $filename = __('pos.delivery_note.filename', ['number' => $record->order_number], $locale).'.pdf';
 
         $pdf = Pdf::view('reports.pos-delivery-note-pdf', [
             'documentTitle' => __('pos.delivery_note.document_title', [], $locale),
@@ -310,13 +313,13 @@ class PosOrderResource extends Resource
             'customerPhone' => $record->contact_mobile,
             'address' => static::addressLabel($record),
             'deliveryPerson' => null,
-            'status' => __('pos.order.fulfillment_status.' . $record->fulfillment_status, [], $locale),
+            'status' => __('pos.order.fulfillment_status.'.$record->fulfillment_status, [], $locale),
             'items' => $record->items->map(fn ($item) => ['name' => $item->product_name, 'qty' => $item->quantity]),
             'locale' => $locale,
         ])->format('a4');
 
         return Response::streamDownload(
-            fn () => print($pdf->generatePdfContent()),
+            fn () => print ($pdf->generatePdfContent()),
             $filename,
             ['Content-Type' => 'application/pdf'],
         );

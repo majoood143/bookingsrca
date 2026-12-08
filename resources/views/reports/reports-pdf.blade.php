@@ -96,6 +96,10 @@
                 <div class="stat-label">{{ __('reports.stats.total_attendees', [], $locale) }}</div>
             </div>
             <div class="stat-card">
+                <div class="stat-value">{{ $totalEntries }}</div>
+                <div class="stat-label">{{ __('reports.stats.total_entries', [], $locale) }}</div>
+            </div>
+            <div class="stat-card">
                 <div class="stat-value">{!! $fmt($totalRevenue) !!}</div>
                 <div class="stat-label">{{ __('reports.stats.total_revenue', [], $locale) }}</div>
             </div>
@@ -116,6 +120,7 @@
                     <th class="text-center">{{ __('reports.columns.total', [], $locale) }}</th>
                     <th class="text-center">{{ __('reports.columns.confirmed', [], $locale) }}</th>
                     <th class="text-center">{{ __('reports.columns.checked_in', [], $locale) }}</th>
+                    <th class="text-center">{{ __('reports.stats.total_entries', [], $locale) }}</th>
                     <th class="text-center">{{ __('reports.columns.attendees', [], $locale) }}</th>
                     <th class="text-end">{{ __('reports.columns.revenue', [], $locale) }}</th>
                 </tr>
@@ -127,6 +132,7 @@
                         <td class="text-center">{{ $row['total'] }}</td>
                         <td class="text-center">{{ $row['confirmed'] }}</td>
                         <td class="text-center">{{ $row['checked_in'] }}</td>
+                        <td class="text-center">{{ $row['entries'] }}</td>
                         <td class="text-center">{{ $row['attendees'] }}</td>
                         <td class="text-end">{!! $fmt($row['revenue']) !!}</td>
                     </tr>

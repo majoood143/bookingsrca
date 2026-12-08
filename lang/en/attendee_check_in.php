@@ -9,6 +9,8 @@ return [
 
     'summary' => ':checked_in of :total checked in',
 
+    'entries' => 'Entries: :count',
+
     'event_progress' => [
         'label' => 'Event Check-In Progress',
         'summary' => ':checked_in of :total attendees checked in',
@@ -25,6 +27,7 @@ return [
     ],
 
     'actions' => [
+        'add_entry' => 'Add Entry',
         'fullscreen_on' => 'Full Screen',
         'fullscreen_off' => 'Exit Full Screen',
         'check_in_all' => 'Check In All (:count)',
@@ -33,6 +36,8 @@ return [
     ],
 
     'notifications' => [
+        'entry_added_title' => 'Entry added',
+        'entry_limit_title' => 'No entries left on this ticket',
         'not_found_title' => 'No match found',
         'not_found_body' => 'No booking, ticket, or attendee matched that code.',
         'checked_in_title' => 'Checked in',

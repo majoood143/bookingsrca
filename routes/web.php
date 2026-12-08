@@ -8,6 +8,7 @@ use App\Http\Controllers\CmsFrontendController;
 use App\Http\Controllers\Games\GameApiController;
 use App\Http\Controllers\Games\GamePageController;
 use App\Http\Controllers\KioskHeartbeatController;
+use App\Http\Controllers\LuckyDrawScreenController;
 use App\Http\Controllers\NboCallbackController;
 use App\Http\Controllers\PosOrderPaymentController;
 use App\Http\Controllers\PrintAgentController;
@@ -44,6 +45,13 @@ Route::get('/', function () {
 Route::get('/events/{event:slug}', EventBooking::class)->name('event.booking');
 
 Route::get('/events/{event:slug}/signage', EventSignageDashboard::class)->name('event.signage');
+
+// Lucky draw TV screen: public by unguessable token, polled about once a second by each TV.
+Route::prefix('draw/{draw:public_token}')->middleware('throttle:600,1')->group(function () {
+    Route::get('/', [LuckyDrawScreenController::class, 'screen'])->name('lucky-draw.screen');
+    Route::get('/state', [LuckyDrawScreenController::class, 'state'])->name('lucky-draw.state');
+    Route::get('/names', [LuckyDrawScreenController::class, 'names'])->name('lucky-draw.names');
+});
 
 // ── Kiosk routes ─────────────────────────────────────────────────────────────
 Route::get('/kiosk/{kiosk:code}', KioskBooking::class)->name('kiosk.booking');

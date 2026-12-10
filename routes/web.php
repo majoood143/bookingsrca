@@ -62,6 +62,9 @@ Route::post('/kiosk/{kiosk:code}/heartbeat', [KioskHeartbeatController::class, '
 Route::get('/booking/success/{reference}', function ($reference) {
     $booking = Booking::where('booking_reference', $reference)->firstOrFail();
 
+    // The QR is cheap, so don't make the customer wait for the queue to show it; the PDF stays queued.
+    $booking->attendees->whereNull('qr_code')->each->generateQrCode();
+
     return view('booking.success', compact('booking'));
 })->name('booking.success');
 

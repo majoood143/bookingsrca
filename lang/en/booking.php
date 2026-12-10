@@ -464,6 +464,7 @@ return [
             'no_capacity' => 'Not enough capacity in the selected time slot',
             'ticket_unavailable' => 'One of the selected ticket types no longer has enough availability',
             'service_unavailable' => 'One of the selected extra services no longer has enough availability',
+            'save_failed' => 'The booking could not be saved. Please try again or contact support.',
             'created' => 'Booking created',
             'created_body' => 'Booking :reference confirmed and tickets sent to attendees.',
         ],

@@ -16,6 +16,8 @@ use App\Models\TicketType;
 use App\Models\TimeSlot;
 use App\Models\User;
 use App\Services\StaffBookingService;
+use Filament\Actions\Testing\TestAction;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
@@ -180,8 +182,7 @@ class StaffBookingTest extends TestCase
     {
         $later = $this->slot($this->event, '15:00');
 
-        // The main slot picked again as an extra must not be booked or charged twice.
-        $wizard = $this->wizardWithExtraSlots([$later->id, $this->slot->id])
+        $wizard = $this->wizardWithExtraSlots([$later->id])
             ->assertSet('data.total_price', '38.000')
             ->assertSet('data.payment_amount', '38.000')
             ->set('data.payment_amount', '25')
@@ -255,6 +256,89 @@ class StaffBookingTest extends TestCase
 
         $this->assertSame(0, Booking::count());
         $this->assertSame(0, (int) $this->slot->fresh()->current_bookings);
+    }
+
+    // The UI path: the + button builds the attendee rows, staff type into them.
+    private function wizardWithTwoAdults()
+    {
+        $this->actingAs($this->admin);
+        $a = $this->adult->id;
+        $plus = TestAction::make("increase_{$a}")->schemaComponent("ticket_quantities.{$a}", 'form');
+
+        return Livewire::test(BookingWizard::class)
+            ->set('data.event_id', $this->event->id)
+            ->set('data.event_date', $this->slot->date->format('Y-m-d'))
+            ->set('data.time_slot_id', $this->slot->id)
+            ->callAction($plus)
+            ->callAction($plus)
+            ->set("data.attendees.{$a}.0.first_name", 'Sara')
+            ->set("data.attendees.{$a}.0.last_name", 'Ali');
+    }
+
+    public function test_wizard_copies_the_main_name_to_every_attendee_and_saves(): void
+    {
+        $this->wizardWithTwoAdults()
+            ->set('data.copy_contact_to_all', true)
+            ->call('createBooking')
+            ->assertHasNoFormErrors();
+
+        $names = Booking::sole()->attendees->map(fn ($a) => "{$a->first_name} {$a->last_name}")->all();
+        $this->assertSame(['Sara Ali', 'Sara Ali'], $names);
+    }
+
+    public function test_wizard_needs_no_payment_reference_and_defaults_every_nationality(): void
+    {
+        $wizard = $this->wizardWithTwoAdults()
+            ->assertSet("data.attendees.{$this->adult->id}.1.nationality", 'OM')
+            ->set("data.attendees.{$this->adult->id}.1.first_name", 'Omar')
+            ->set("data.attendees.{$this->adult->id}.1.last_name", 'Said')
+            ->call('createBooking')
+            ->assertHasNoFormErrors();
+
+        $this->assertNotNull($wizard->get('createdBookings'));
+        $this->assertSame(['OM', 'OM'], Booking::sole()->attendees->pluck('nationality')->all());
+    }
+
+    public function test_amount_received_follows_the_total_after_a_manual_edit(): void
+    {
+        $this->actingAs($this->admin);
+        $plus = TestAction::make("increase_{$this->adult->id}")->schemaComponent("ticket_quantities.{$this->adult->id}", 'form');
+
+        Livewire::test(BookingWizard::class)
+            ->set('data.event_id', $this->event->id)
+            ->set('data.time_slot_id', $this->slot->id)
+            ->callAction($plus)
+            ->set('data.payment_amount', '5')
+            ->callAction($plus)
+            ->assertSet('data.total_price', '30.000')
+            ->assertSet('data.payment_amount', '30.000');
+    }
+
+    public function test_wizard_offers_ended_slots_in_both_lists_and_never_twice(): void
+    {
+        $this->actingAs($this->admin);
+        $ended = TimeSlot::create(['event_id' => $this->event->id, 'date' => now()->format('Y-m-d'), 'start_time' => '00:00', 'end_time' => '00:01', 'max_attendees' => 50, 'is_active' => true]);
+        $past = __('booking.wizard.past_slot');
+
+        Livewire::test(BookingWizard::class)
+            ->set('data.event_id', $this->event->id)
+            ->set('data.extra_time_slot_ids', [$this->slot->id, $ended->id])
+            ->set('data.event_date', $this->slot->date->format('Y-m-d'))
+            ->set('data.time_slot_id', $this->slot->id)
+            ->assertSet('data.extra_time_slot_ids', [$ended->id])
+            ->assertFormFieldExists('extra_time_slot_ids', fn ($field) => str_contains($field->getOptions()[$ended->id] ?? '', $past)
+                && ! array_key_exists($this->slot->id, $field->getOptions()));
+    }
+
+    public function test_wizard_hides_database_errors_from_staff(): void
+    {
+        $this->mock(StaffBookingService::class)->shouldReceive('createForSlots')
+            ->andThrow(new QueryException('sqlite', 'insert into booking_attendees', [], new \Exception('NOT NULL constraint failed')));
+
+        $this->wizardWithTwoAdults()
+            ->set('data.copy_contact_to_all', true)
+            ->call('createBooking')
+            ->assertNotified(__('booking.wizard.notifications.save_failed'));
     }
 
     public function test_new_booking_button_opens_the_wizard(): void

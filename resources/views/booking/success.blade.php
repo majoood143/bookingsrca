@@ -99,34 +99,88 @@
                 </div>
             @endif
 
-            <!-- QR Code -->
-            @if ($firstAttendee && $firstAttendee->getQrCodeUrl())
-                <div class="px-8 pb-6 text-center">
-                    <p class="text-sm text-gray-500 mb-3">{{ __('event_booking.success.present_qr') }}</p>
-                    <img src="{{ $firstAttendee->getQrCodeUrl() }}" alt="QR Code"
-                        class="w-40 h-40 mx-auto border border-gray-200 rounded-xl p-2">
-                </div>
-            @endif
-
-            <!-- Print Tickets -->
-            @if ($booking->attendees->isNotEmpty())
-                <div class="px-8 pb-6 space-y-2">
-                    @foreach ($booking->attendees as $attendee)
-                        @if ($attendee->getPdfUrl())
-                            <a href="{{ $attendee->getPdfUrl() }}" target="_blank" rel="noopener"
-                                class="flex items-center justify-center gap-2 w-full px-4 py-2.5 border-2 border-gray-200 text-gray-700 font-semibold rounded-xl hover:border-gray-300 hover:bg-gray-50 transition-colors">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                        d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
-                                </svg>
-                                {{ __('event_booking.success.print_ticket') }}
-                                @if ($booking->attendees->count() > 1)
-                                    — {{ $attendee->getFullName() }}
-                                @endif
-                            </a>
+            <!-- Tickets: QR, QR download and PDF per attendee -->
+            @php $ticketsPending = $booking->attendees->contains(fn ($a) => ! $a->pdf_path); @endphp
+            <div id="tickets" class="px-8 pb-6 space-y-4" @if ($ticketsPending) data-pending @endif
+                data-delayed-text="{{ __('event_booking.success.ticket_delayed') }}">
+                @foreach ($booking->attendees as $attendee)
+                    <div class="border border-gray-200 rounded-xl p-4 text-center">
+                        @if ($booking->attendees->count() > 1)
+                            <p class="text-sm font-semibold text-gray-900 mb-2">{{ $attendee->getFullName() }}</p>
                         @endif
-                    @endforeach
-                </div>
+                        @if ($attendee->getQrCodeUrl())
+                            @if ($loop->first)
+                                <p class="text-sm text-gray-500 mb-3">{{ __('event_booking.success.present_qr') }}</p>
+                            @endif
+                            <img src="{{ $attendee->getQrCodeUrl() }}" alt="{{ __('event_booking.success.qr_alt', ['ticket' => $attendee->ticket_number]) }}"
+                                class="w-40 h-40 mx-auto border border-gray-200 rounded-xl p-2">
+                            <p class="text-xs font-mono text-gray-400 mt-2">{{ $attendee->ticket_number }}</p>
+                        @endif
+                        <div class="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            @if ($attendee->getQrCodeUrl())
+                                <a href="{{ $attendee->getQrCodeUrl() }}" download="{{ $attendee->ticket_number }}.png"
+                                    class="flex items-center justify-center gap-2 px-4 py-2.5 border-2 border-gray-200 text-gray-700 font-semibold rounded-xl hover:border-gray-300 hover:bg-gray-50 transition-colors">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5 5-5M12 15V3" />
+                                    </svg>
+                                    {{ __('event_booking.success.download_qr') }}
+                                </a>
+                            @endif
+                            @if ($attendee->getPdfUrl())
+                                <a href="{{ $attendee->getPdfUrl() }}" target="_blank" rel="noopener"
+                                    class="flex items-center justify-center gap-2 px-4 py-2.5 border-2 border-gray-200 text-gray-700 font-semibold rounded-xl hover:border-gray-300 hover:bg-gray-50 transition-colors">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                            d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z" />
+                                    </svg>
+                                    {{ __('event_booking.success.print_ticket') }}
+                                </a>
+                            @else
+                                <span data-preparing role="status"
+                                    class="flex items-center justify-center gap-2 px-4 py-2.5 border-2 border-dashed border-gray-200 text-gray-500 font-semibold rounded-xl">
+                                    <svg class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                        <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" class="opacity-25" />
+                                        <path d="M22 12a10 10 0 00-10-10" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+                                    </svg>
+                                    <span>{{ __('event_booking.success.preparing_ticket') }}</span>
+                                </span>
+                            @endif
+                        </div>
+                    </div>
+                @endforeach
+            </div>
+
+            @if ($ticketsPending)
+                <script>
+                    // PDFs are built by the queue worker: re-fetch this page quietly and swap the tickets in
+                    // once they are ready (a full reload would re-fire analytics page views).
+                    (function () {
+                        var tries = 0;
+                        var timer = setInterval(function () {
+                            var box = document.getElementById('tickets');
+                            if (++tries > 20) {
+                                clearInterval(timer);
+                                box.querySelectorAll('[data-preparing] span').forEach(function (el) {
+                                    el.textContent = box.dataset.delayedText;
+                                });
+                                box.querySelectorAll('[data-preparing] svg').forEach(function (el) { el.remove(); });
+                                return;
+                            }
+                            fetch(location.href, { headers: { 'Accept': 'text/html' }, cache: 'no-store' })
+                                .then(function (r) { return r.ok ? r.text() : null; })
+                                .then(function (html) {
+                                    if (!html) return;
+                                    var fresh = new DOMParser().parseFromString(html, 'text/html').getElementById('tickets');
+                                    if (fresh && !fresh.hasAttribute('data-pending')) {
+                                        box.replaceWith(fresh);
+                                        clearInterval(timer);
+                                    }
+                                })
+                                .catch(function () {});
+                        }, 3000);
+                    })();
+                </script>
             @endif
 
             <!-- Message -->

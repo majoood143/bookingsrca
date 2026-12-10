@@ -203,7 +203,8 @@
                             {{ $qty > 0 ? 'border-brand-hover bg-brand-hover/10 shadow-md shadow-brand-hover/20' : 'border-gray-200 bg-white' }}
                             {{ !$typeAvailable || $isBlocked ? 'opacity-60' : '' }}">
 
-                            <div class="flex flex-wrap items-center gap-4">
+                            {{-- Row 1: name/badges/description + unit price --}}
+                            <div class="flex items-start justify-between gap-4">
 
                                 {{-- Info --}}
                                 <div class="flex-1 min-w-0">
@@ -250,7 +251,7 @@
                                 </div>
 
                                 {{-- Price --}}
-                                <div class="text-right shrink-0">
+                                <div class="text-end shrink-0">
                                     @if ($ticketType->price <= 0 && \App\Models\BookingSetting::get('show_free_label', true))
                                         <div class="text-2xl font-black text-green-600">
                                             {{ __('event_booking.step3.free') }}</div>
@@ -263,6 +264,11 @@
                                         </div>
                                     @endif
                                 </div>
+                            </div>
+
+                            {{-- Row 2: stepper + row subtotal (or locked notice) --}}
+                            @if ($typeAvailable)
+                            <div class="flex items-center justify-between gap-4 pt-4 mt-4 border-t border-gray-200/70">
 
                                 {{-- Quantity stepper --}}
                                 @if ($typeAvailable && !$isBlocked)
@@ -293,8 +299,8 @@
                                     </div>
 
                                     {{-- Row subtotal --}}
-                                    @if ($qty > 0)
-                                        <div class="text-right shrink-0 min-w-[80px]">
+                                    @if ($qty > 0 && $ticketType->price > 0)
+                                        <div class="text-end shrink-0">
                                             <div class="text-sm font-semibold text-green-700">
                                                 @include('partials.currency-amount', [
                                                     'amount' => $ticketType->price * $qty,
@@ -319,6 +325,7 @@
                                     </div>
                                 @endif
                             </div>
+                            @endif
                         </div>
                     @endforeach
                 </div>

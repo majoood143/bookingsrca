@@ -37,6 +37,7 @@ use Filament\Schemas\Components\Wizard;
 use Filament\Schemas\Components\Wizard\Step;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\HtmlString;
@@ -136,6 +137,7 @@ class BookingWizard extends Page implements HasForms
                                         ->afterStateUpdated(function (Set $set, Get $get) {
                                             $set('time_slot_id', null);
                                             self::autoSelectTimeSlot($set, $get);
+                                            self::dropMainSlotFromExtras($set, $get);
                                             self::calculateTotal($set, $get);
                                         }),
 
@@ -163,7 +165,10 @@ class BookingWizard extends Page implements HasForms
                                         ->required()
                                         ->native(false)
                                         ->live()
-                                        ->afterStateUpdated(fn (Set $set, Get $get) => self::calculateTotal($set, $get))
+                                        ->afterStateUpdated(function (Set $set, Get $get) {
+                                            self::dropMainSlotFromExtras($set, $get);
+                                            self::calculateTotal($set, $get);
+                                        })
                                         ->extraInputAttributes(['class' => 'text-lg']),
 
                                     Select::make('extra_time_slot_ids')
@@ -173,7 +178,7 @@ class BookingWizard extends Page implements HasForms
                                         ->searchable()
                                         ->optionsLimit(1000)
                                         ->visible(fn (Get $get) => filled($get('event_id')))
-                                        ->options(fn (Get $get) => self::extraSlotOptions($get('event_id')))
+                                        ->options(fn (Get $get) => Arr::except(self::extraSlotOptions($get('event_id')), (int) $get('time_slot_id')))
                                         ->live()
                                         ->afterStateUpdated(fn (Set $set, Get $get) => self::calculateTotal($set, $get))
                                         ->columnSpanFull(),
@@ -284,7 +289,7 @@ class BookingWizard extends Page implements HasForms
                                         ->label(__('booking.fields.ticket_price'))
                                         // ->numeric()
                                         ->step(0.001)
-                                        ->prefix('OMR')
+                                        ->prefix(fn () => BookingSetting::currencySymbol())
                                         ->disabled()
                                         ->dehydrated()
                                         ->live()
@@ -295,7 +300,7 @@ class BookingWizard extends Page implements HasForms
                                         ->label(__('booking.fields.services_price'))
                                         // ->numeric()
                                         ->step(0.001)
-                                        ->prefix('OMR')
+                                        ->prefix(fn () => BookingSetting::currencySymbol())
                                         ->disabled()
                                         ->dehydrated()
                                         ->live()
@@ -306,7 +311,7 @@ class BookingWizard extends Page implements HasForms
                                         ->label(__('booking.fields.total_price'))
                                         // ->numeric()
                                         ->step(0.001)
-                                        ->prefix('OMR')
+                                        ->prefix(fn () => BookingSetting::currencySymbol())
                                         ->disabled()
                                         ->dehydrated()
                                         ->live()
@@ -326,22 +331,15 @@ class BookingWizard extends Page implements HasForms
                                         ->native(false)
                                         ->extraInputAttributes(['class' => 'text-lg']),
 
-                                    Hidden::make('payment_amount_is_manual')
-                                        ->default(false)
-                                        ->dehydrated(false),
-
                                     TextInput::make('payment_amount')
                                         ->label(__('booking.wizard.amount_received'))
                                         ->rule('numeric')
-                                        ->prefix('OMR')
+                                        ->prefix(fn () => BookingSetting::currencySymbol())
                                         ->default(0)
-                                        ->live(onBlur: true)
-                                        ->afterStateUpdated(fn (Set $set) => $set('payment_amount_is_manual', true))
                                         ->extraInputAttributes(['class' => 'text-lg']),
 
                                     TextInput::make('payment_reference')
                                         ->label(__('booking.payments.fields.reference'))
-                                        ->required()
                                         ->maxLength(255),
 
                                     Textarea::make('payment_notes')
@@ -382,10 +380,10 @@ class BookingWizard extends Page implements HasForms
             ->orderBy('date')
             ->orderBy('start_time')
             ->get()
-            ->filter(fn (TimeSlot $slot) => self::isSlotBookable($slot, $slot->date->toDateString()))
             ->mapWithKeys(fn (TimeSlot $slot) => [
                 $slot->id => self::slotDateTime($slot)
-                    .' ('.max(0, $slot->max_attendees - (int) $slot->held_quantity).' '.__('booking.wizard.available').')',
+                    .' ('.max(0, $slot->max_attendees - (int) $slot->held_quantity).' '.__('booking.wizard.available').')'
+                    .(self::isSlotBookable($slot, $slot->date->toDateString()) ? '' : ' — '.__('booking.wizard.past_slot')),
             ])
             ->all();
     }
@@ -399,6 +397,11 @@ class BookingWizard extends Page implements HasForms
     protected static function selectedSlotIds(mixed $mainId, ?array $extraIds): array
     {
         return collect([$mainId, ...($extraIds ?? [])])->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    protected static function dropMainSlotFromExtras(Set $set, Get $get): void
+    {
+        $set('extra_time_slot_ids', array_values(array_diff($get('extra_time_slot_ids') ?? [], [$get('time_slot_id')])));
     }
 
     // Auto-selects the time slot when only one is available for the chosen
@@ -441,7 +444,7 @@ class BookingWizard extends Page implements HasForms
                         '<div class="flex items-center justify-between gap-4">'
                         .'<div>'
                         .'<div class="font-bold text-base">'.e($ticketType->getTranslation('name', $locale)).'</div>'
-                        .'<div class="text-sm text-gray-500 dark:text-gray-400">'.trim(view('partials.currency-amount', ['amount' => $ticketType->price, 'free' => true])->render())
+                        .'<div class="text-sm text-gray-500 dark:text-gray-400">'.self::money($ticketType->price, free: true)
                         .' &middot; '.$ticketType->getRemainingQuantity().' '.e(__('booking.wizard.available')).'</div>'
                         .'</div>'
                         .'</div>'
@@ -500,6 +503,7 @@ class BookingWizard extends Page implements HasForms
                             ->placeholder(__('booking.placeholders.first_name'))
                             ->autofocus(fn (Get $get) => (bool) $get('_is_main'))
                             ->disabled(fn (Get $get) => $get('../../../copy_contact_to_all') && ! $get('_is_main'))
+                            ->dehydrated()
                             ->afterStateUpdated(function (Set $set, Get $get) {
                                 if ($get('_is_main') && $get('../../../copy_contact_to_all')) {
                                     self::applyMainAttendeeNameToAll($set, $get, '../../../');
@@ -514,6 +518,7 @@ class BookingWizard extends Page implements HasForms
                             ->extraInputAttributes(['class' => 'text-lg'])
                             ->placeholder(__('booking.placeholders.last_name'))
                             ->disabled(fn (Get $get) => $get('../../../copy_contact_to_all') && ! $get('_is_main'))
+                            ->dehydrated()
                             ->afterStateUpdated(function (Set $set, Get $get) {
                                 if ($get('_is_main') && $get('../../../copy_contact_to_all')) {
                                     self::applyMainAttendeeNameToAll($set, $get, '../../../');
@@ -585,7 +590,7 @@ class BookingWizard extends Page implements HasForms
                             ->get()
                             ->mapWithKeys(fn ($service) => [
                                 $service->id => $service->getTranslation('name', app()->getLocale()).
-                                    ' — OMR '.number_format($service->price, 3),
+                                    ' — '.BookingSetting::currencySymbol().' '.number_format($service->price, 3),
                             ]);
                     })
                     ->columns(2)
@@ -643,7 +648,7 @@ class BookingWizard extends Page implements HasForms
                 $row['_number'] = $number;
                 $row['_is_main'] = $isMain;
 
-                if ($isMain && ! array_key_exists('nationality', $row)) {
+                if (! array_key_exists('nationality', $row)) {
                     $row['nationality'] = 'OM';
                 }
 
@@ -730,19 +735,26 @@ class BookingWizard extends Page implements HasForms
         $set($prefix.'services_price', number_format($servicesPrice, 3, '.', ''));
         $set($prefix.'total_price', number_format($ticketPrice + $servicesPrice, 3, '.', ''));
 
-        if (! $get($prefix.'payment_amount_is_manual')) {
-            $set($prefix.'payment_amount', number_format($ticketPrice + $servicesPrice, 3, '.', ''));
-        }
+        $set($prefix.'payment_amount', number_format($ticketPrice + $servicesPrice, 3, '.', ''));
+    }
+
+    // Rendered HTML (may hold the currency icon): concatenate unescaped.
+    protected static function money(mixed $amount, bool $free = false): string
+    {
+        return trim(view('partials.currency-amount', ['amount' => (float) ($amount ?: 0), 'free' => $free])->render());
     }
 
     protected static function renderTicketsRunningTotal(Get $get): HtmlString
     {
         $count = collect($get('ticket_quantities') ?? [])->sum();
+        $slots = count(self::selectedSlotIds($get('time_slot_id'), $get('extra_time_slot_ids')));
+        $label = __('booking.wizard.tickets_selected', ['count' => $count])
+            .($slots > 1 ? ' × '.$slots.' '.__('booking.wizard.slot_count') : '');
 
         return new HtmlString(
             '<div class="flex items-center justify-between">'
-            .'<span class="font-medium">'.e(__('booking.wizard.tickets_selected', ['count' => $count])).'</span>'
-            .'<span class="text-xl font-bold">OMR '.number_format((float) ($get('ticket_price') ?: 0), 3).'</span>'
+            .'<span class="font-medium">'.e($label).'</span>'
+            .'<span class="text-xl font-bold">'.self::money($get('ticket_price')).'</span>'
             .'</div>'
         );
     }
@@ -752,21 +764,21 @@ class BookingWizard extends Page implements HasForms
         $totalTickets = collect($get('ticket_quantities') ?? [])->sum();
 
         $rows = [
-            ['label' => __('booking.wizard.express_summary.total_tickets'), 'value' => (string) $totalTickets],
-            ['label' => __('booking.wizard.express_summary.subtotal'), 'value' => 'OMR '.number_format((float) ($get('ticket_price') ?: 0), 3)],
-            ['label' => __('booking.wizard.express_summary.services'), 'value' => 'OMR '.number_format((float) ($get('services_price') ?: 0), 3)],
+            ['label' => __('booking.wizard.express_summary.total_tickets'), 'value' => e((string) $totalTickets)],
+            ['label' => __('booking.wizard.express_summary.subtotal'), 'value' => self::money($get('ticket_price'))],
+            ['label' => __('booking.wizard.express_summary.services'), 'value' => self::money($get('services_price'))],
         ];
 
         $html = '<div class="grid grid-cols-1 gap-1 text-sm">';
         foreach ($rows as $row) {
             $html .= '<div class="flex justify-between gap-4 py-1 border-b border-gray-100 dark:border-gray-700">'
                 .'<span class="font-medium text-gray-500 dark:text-gray-400">'.e($row['label']).'</span>'
-                .'<span class="text-gray-800 dark:text-gray-100 text-right">'.e($row['value']).'</span>'
+                .'<span class="text-gray-800 dark:text-gray-100 text-right">'.$row['value'].'</span>'
                 .'</div>';
         }
         $html .= '<div class="flex justify-between gap-4 pt-2 mt-1">'
             .'<span class="font-bold">'.e(__('booking.wizard.express_summary.total')).'</span>'
-            .'<span class="text-lg font-bold">OMR '.number_format((float) ($get('total_price') ?: 0), 3).'</span>'
+            .'<span class="text-lg font-bold">'.self::money($get('total_price')).'</span>'
             .'</div>';
         $html .= '</div>';
 
@@ -878,6 +890,14 @@ class BookingWizard extends Page implements HasForms
                 ],
                 enforceCapacity: false,
             );
+        } catch (QueryException $e) {
+            report($e);
+            Notification::make()
+                ->danger()
+                ->title(__('booking.wizard.notifications.save_failed'))
+                ->send();
+
+            return;
         } catch (Exception $e) {
             Notification::make()
                 ->danger()

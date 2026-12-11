@@ -10,7 +10,7 @@
     RewriteEngine On
 
     # Force the engine to recognize the subdirectory execution context
-    RewriteBase /events/
+    #RewriteBase /events/
 
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .

@@ -4,9 +4,8 @@
      Expects: $i (attendee index), $attendee (attendees.$i array). --}}
 
 @php
-    // Copied fields are locked on the other attendees, and sync on change for the first one.
+    // Copied fields are locked on the other attendees.
     $locked = fn (string $field) => $copyContactToAll && $i > 0 && in_array($field, $copyFields, true);
-    $sync = fn (string $field) => $i === 0 && in_array($field, $copyFields, true) ? '.change' : '';
     $lockedClass = 'bg-gray-50 text-gray-500 cursor-not-allowed';
 @endphp
 
@@ -18,7 +17,7 @@
                 class="text-red-500">*</span>
         </label>
         <input type="text"
-            wire:model{{ $sync('first_name') }}="attendees.{{ $i }}.first_name"
+            wire:model="attendees.{{ $i }}.first_name"
             {{ $locked('first_name') ? 'readonly' : '' }}
             placeholder="{{ __('event_booking.step5.first_name_placeholder') }}"
             class="w-full px-4 py-2.5 border rounded-xl text-gray-900 placeholder-gray-300 focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
@@ -34,7 +33,7 @@
                 class="text-red-500">*</span>
         </label>
         <input type="text"
-            wire:model{{ $sync('last_name') }}="attendees.{{ $i }}.last_name"
+            wire:model="attendees.{{ $i }}.last_name"
             {{ $locked('last_name') ? 'readonly' : '' }}
             placeholder="{{ __('event_booking.step5.last_name_placeholder') }}"
             class="w-full px-4 py-2.5 border rounded-xl text-gray-900 placeholder-gray-300 focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
@@ -118,7 +117,7 @@
                     @endif
                 </label>
                 <input type="date" dir="ltr"
-                    wire:model{{ $sync('date_of_birth') }}="attendees.{{ $i }}.date_of_birth"
+                    wire:model="attendees.{{ $i }}.date_of_birth"
                     {{ $locked('date_of_birth') ? 'readonly' : '' }}
                     min="{{ $minBirthDate }}" max="{{ $maxBirthDate }}"
                     class="w-full px-4 py-2.5 border rounded-xl text-gray-900 text-left focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
@@ -137,7 +136,7 @@
                         <span class="text-red-500">*</span>
                     @endif
                 </label>
-                <select wire:model{{ $sync('gender') }}="attendees.{{ $i }}.gender"
+                <select wire:model="attendees.{{ $i }}.gender"
                     {{ $locked('gender') ? 'disabled' : '' }}
                     class="w-full px-4 py-2.5 border rounded-xl text-gray-900 focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
                         {{ $locked('gender') ? $lockedClass : '' }}
@@ -213,7 +212,7 @@
                     @endif
                 </label>
                 <input type="text"
-                    wire:model{{ $sync('identity_number') }}="attendees.{{ $i }}.identity_number"
+                    wire:model="attendees.{{ $i }}.identity_number"
                     {{ $locked('identity_number') ? 'readonly' : '' }}
                     placeholder="{{ __('booking.placeholders.identity_number') }}"
                     class="w-full px-4 py-2.5 border rounded-xl text-gray-900 placeholder-gray-300 focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
@@ -233,7 +232,7 @@
                     @endif
                 </label>
                 <input type="text"
-                    wire:model{{ $sync('passport_number') }}="attendees.{{ $i }}.passport_number"
+                    wire:model="attendees.{{ $i }}.passport_number"
                     {{ $locked('passport_number') ? 'readonly' : '' }}
                     placeholder="{{ __('booking.placeholders.passport_number') }}"
                     class="w-full px-4 py-2.5 border rounded-xl text-gray-900 placeholder-gray-300 focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition

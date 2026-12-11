@@ -525,7 +525,10 @@
                             </div>
                         @endif
 
-                        <form wire:submit.prevent="goToPaymentStep" class="space-y-6" novalidate>
+                        {{-- Copies attendee 1 into the others in the browser, so the server never rewrites attendees mid-typing
+                             (Livewire would then replace the whole list and drop keystrokes still in flight). --}}
+                        <form wire:submit.prevent="goToPaymentStep" class="space-y-6" novalidate
+                            x-data x-effect="$wire.copyContactToAll && $wire.attendees.forEach((attendee, i) => i && @js($copyFields).forEach(field => attendee[field] = $wire.attendees[0][field]))">
 
                             @foreach ($attendees as $i => $attendee)
                                 @php $attendeeTicketType = $ticketTypes->find($attendee['ticket_type_id'] ?? null); @endphp

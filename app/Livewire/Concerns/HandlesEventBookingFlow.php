@@ -775,16 +775,6 @@ trait HandlesEventBookingFlow
         }
     }
 
-    // Propagate first-attendee changes to the copied fields when the copy option is on
-    public function updatedAttendees($value, $key): void
-    {
-        $parts = explode('.', $key);
-
-        if ($this->copyContactToAll && $parts[0] === '0') {
-            $this->copyFromFirstAttendee(array_intersect($this->copyFields, [$parts[1] ?? '']));
-        }
-    }
-
     protected function copyFromFirstAttendee(array $fields): void
     {
         $source = array_intersect_key($this->attendees[0] ?? [], array_flip($fields));
@@ -882,6 +872,8 @@ trait HandlesEventBookingFlow
     // or confirm immediately when nothing is payable (e.g. only free ticket types).
     public function goToPaymentStep()
     {
+        // The browser mirrors attendee 1 while typing (see booking-wizard-steps); this is the authoritative copy.
+        $this->updatedCopyContactToAll($this->copyContactToAll);
         $this->validate();
 
         if ($this->finalTotal() <= 0) {

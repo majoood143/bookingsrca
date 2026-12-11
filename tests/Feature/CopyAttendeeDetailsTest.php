@@ -81,6 +81,7 @@ class CopyAttendeeDetailsTest extends TestCase
             ->set('copyContactToAll', true)
             ->set('attendees.0.phone', '+96812345678')
             ->set('attendees.0.nationality', 'OM')
+            ->call('goToPaymentStep')
             ->assertSet('attendees.1.email', 'sara@example.com')
             ->assertSet('attendees.1.phone', '+96812345678')
             ->assertSet('attendees.1.first_name', '')
@@ -101,9 +102,20 @@ class CopyAttendeeDetailsTest extends TestCase
             ->set('attendees.1.email', 'other@example.com')
             ->set('copyContactToAll', true)
             ->set('attendees.0.nationality', 'OM')
+            ->call('goToPaymentStep')
             ->assertSet('attendees.1.last_name', 'Ali')
             ->assertSet('attendees.1.nationality', 'OM')
             ->assertSet('attendees.1.email', 'other@example.com');
+    }
+
+    // Regression: when the server rewrote attendees on every keystroke, Livewire replaced the
+    // whole list in the browser and dropped characters typed while a request was in flight.
+    public function test_typing_in_the_first_attendee_does_not_make_the_server_rewrite_attendees(): void
+    {
+        $this->attendeeStep()
+            ->set('copyContactToAll', true)
+            ->set('attendees.0.email', 'sara@example.com')
+            ->assertSet('attendees.1.email', '');
     }
 
     public function test_attendee_added_after_going_back_gets_the_copied_details(): void

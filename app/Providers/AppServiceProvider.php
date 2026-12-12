@@ -2,38 +2,38 @@
 
 namespace App\Providers;
 
-use Illuminate\Support\ServiceProvider;
-
-use Spatie\Health\Facades\Health;
-use Spatie\Health\Checks\Checks\OptimizedAppCheck;
-use Spatie\Health\Checks\Checks\DebugModeCheck;
-use Spatie\Health\Checks\Checks\EnvironmentCheck;
-use Spatie\Health\Checks\Checks\UsedDiskSpaceCheck;
-use Spatie\Health\Checks\Checks\PingCheck;
-use Spatie\Health\Checks\Checks\QueueCheck;
-use Spatie\Health\Checks\Checks\DatabaseCheck;
-use BezhanSalleh\LanguageSwitch\LanguageSwitch;
-use Illuminate\Support\Facades\URL;
-use Livewire\Livewire;
-use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Gate;
-use Illuminate\Cache\RateLimiting\Limit;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\RateLimiter;
-use Illuminate\Validation\Rules\Password;
-use RickDBCN\FilamentEmail\Models\Email;
+use App\Models\BookingSetting;
 use App\Policies\EmailPolicy;
-use Croustibat\FilamentJobsMonitor\Models\QueueMonitor;
 use App\Policies\QueueMonitorPolicy;
+use App\Policies\TagPolicy;
 use App\Policies\WhatsappInstancePolicy;
 use App\Policies\WhatsappMessagePolicy;
 use App\Policies\WhatsappWebhookPolicy;
+use App\Support\DatabaseTranslationLoader;
+use BezhanSalleh\LanguageSwitch\LanguageSwitch;
+use Croustibat\FilamentJobsMonitor\Models\QueueMonitor;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
+use Livewire\Livewire;
+use RickDBCN\FilamentEmail\Models\Email;
+use Spatie\Health\Checks\Checks\DatabaseCheck;
+use Spatie\Health\Checks\Checks\DebugModeCheck;
+use Spatie\Health\Checks\Checks\EnvironmentCheck;
+use Spatie\Health\Checks\Checks\OptimizedAppCheck;
+use Spatie\Health\Checks\Checks\PingCheck;
+use Spatie\Health\Checks\Checks\QueueCheck;
+use Spatie\Health\Checks\Checks\UsedDiskSpaceCheck;
+use Spatie\Health\Facades\Health;
+use Spatie\Tags\Tag;
 use WallaceMartinss\FilamentEvolution\Models\WhatsappInstance;
 use WallaceMartinss\FilamentEvolution\Models\WhatsappMessage;
 use WallaceMartinss\FilamentEvolution\Models\WhatsappWebhook;
-use App\Models\BookingSetting;
-use App\Support\DatabaseTranslationLoader;
-
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -59,6 +59,8 @@ class AppServiceProvider extends ServiceProvider
 
         Gate::policy(Email::class, EmailPolicy::class);
         Gate::policy(QueueMonitor::class, QueueMonitorPolicy::class);
+        // Vendor model: not auto-discovered, and without a policy Filament lets every panel user in (CmsTagResource).
+        Gate::policy(Tag::class, TagPolicy::class);
 
         // Same for the WhatsApp plugin's models (Evolution API instances, messages, webhooks).
         Gate::policy(WhatsappInstance::class, WhatsappInstancePolicy::class);
@@ -68,12 +70,12 @@ class AppServiceProvider extends ServiceProvider
         // Games: a crowd at a venue shares one IP (Wi-Fi, carrier NAT), so limits are per browser
         // session with only a high ceiling per IP. One-time codes also have per-phone limits.
         RateLimiter::for('games-code', fn (Request $request) => [
-            Limit::perMinute(6)->by('session:' . $request->session()->getId()),
-            Limit::perMinute(120)->by('ip:' . $request->ip()),
+            Limit::perMinute(6)->by('session:'.$request->session()->getId()),
+            Limit::perMinute(120)->by('ip:'.$request->ip()),
         ]);
         RateLimiter::for('games-api', fn (Request $request) => [
-            Limit::perMinute(90)->by('session:' . $request->session()->getId()),
-            Limit::perMinute(1500)->by('ip:' . $request->ip()),
+            Limit::perMinute(90)->by('session:'.$request->session()->getId()),
+            Limit::perMinute(1500)->by('ip:'.$request->ip()),
         ]);
 
         // shuvroroy/filament-spatie-laravel-backup checks this ability to show

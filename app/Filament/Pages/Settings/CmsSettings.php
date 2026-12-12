@@ -6,8 +6,8 @@ use App\Models\BookingSetting;
 use App\Models\CmsSetting;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Forms\Components\FileUpload;
-use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Textarea;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
@@ -20,8 +20,10 @@ use Filament\Schemas\Schema;
 
 class CmsSettings extends Page implements HasForms
 {
+    // Aliased: a canAccess() in this class beats the trait's, so parent::canAccess() would skip Shield.
+    use HasPageShield { canAccess as shieldCanAccess; }
+
     use InteractsWithForms;
-    use HasPageShield;
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-adjustments-horizontal';
 
@@ -35,7 +37,7 @@ class CmsSettings extends Page implements HasForms
 
     public static function canAccess(): bool
     {
-        return parent::canAccess() && (bool) BookingSetting::get('module_cms_enabled', true);
+        return static::shieldCanAccess() && (bool) BookingSetting::get('module_cms_enabled', true);
     }
 
     public function getTitle(): string
@@ -129,7 +131,7 @@ class CmsSettings extends Page implements HasForms
         }
 
         foreach (['sitemap_enabled', 'rss_enabled', 'robots_block_all'] as $key) {
-            CmsSetting::set($key, !empty($state[$key]) ? 'true' : 'false');
+            CmsSetting::set($key, ! empty($state[$key]) ? 'true' : 'false');
         }
 
         CmsSetting::clearCache();

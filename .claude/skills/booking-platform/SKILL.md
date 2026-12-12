@@ -59,6 +59,12 @@ Adding a new concern: put it in a Service (`app/Services`) if it spans models or
 - **Money records are never hard-deleted.** Bookings, payments, attendees and gateway logs use `restrictOnDelete()` foreign keys; cancel or refund instead of delete.
 - **Schema changes are new migrations.** Never edit a shipped migration. Index every column used in a `where` on callbacks, webhooks and sweeps. Add/extend the factory in the same change.
 - **Authorization through policies** (`app/Policies`, Filament Shield). No `if ($user->email === …)`.
+- **Every new admin resource or page ships with its permissions, in the same change.** Filament allows *any* panel user when a resource's model has no policy or a page has no Shield check, so a missing guard fails open.
+  - Resource: a Shield policy in `app/Policies` (copy `CmsRedirectPolicy`). A model outside `App\Models` (vendor, e.g. `Spatie\Tags\Tag`) is not auto-discovered: register it with `Gate::policy()` in `AppServiceProvider`.
+  - Page: `use HasPageShield`. If the page needs its own `canAccess()`, alias the trait (`use HasPageShield { canAccess as shieldCanAccess; }`) and call `static::shieldCanAccess() && …`. `parent::canAccess()` skips Shield and lets everyone in (see `CmsSettings`).
+  - Run `php artisan shield:generate --all --panel=admin` so the permissions exist, then give them to the right roles (ask which roles if not stated; `super_admin` gets everything).
+  - Test: a user without the permission gets 403, a user with it gets 200 (copy `tests/Feature/CmsAccessTest.php`).
+  - Sweep for gaps: `php artisan tinker --execute='foreach (Filament\Facades\Filament::getPanel("admin")->getResources() as $r) if (! Gate::getPolicyFor($r::getModel())) echo $r, PHP_EOL;'` must print nothing.
 - **Translations:** every user-facing string goes through `__()` and is added to both `lang/en*` and `lang/ar*` in the same change.
 - **Delete, don't park.** No `.backup` / `.old` files, no commented-out code, no empty stub classes. Git is the history.
 - **No new dependency** for something Laravel, Filament or an installed package already does.
@@ -93,6 +99,7 @@ Design
 - [ ] New status/type string? Is it a constant?
 
 Security
+- [ ] New Filament resource/page: policy registered (or `HasPageShield` not bypassed by `parent::canAccess()`), permissions generated and given to roles, 403/200 test?
 - [ ] New Livewire public property — can `$wire.set()` it bypass something?
 - [ ] New route excluded from CSRF in `bootstrap/app.php` — what authenticates it instead?
 - [ ] Payment status change — authenticated source, row lock, idempotent?

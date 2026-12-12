@@ -174,7 +174,7 @@
                         >
                             <span
                                 class="inline-block rounded-full bg-white shadow transform transition-transform duration-150"
-                                style="width: 28px; height: 28px; margin: 4px; transform: translateX({{ $attendee->checked_in ? '28px' : '0' }});"
+                                style="width: 28px; height: 28px; margin: 4px; transform: translateX({{ $attendee->checked_in ? (__('filament-panels::layout.direction') === 'rtl' ? '-28px' : '28px') : '0' }});"
                             ></span>
                         </button>
                     </div>

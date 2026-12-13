@@ -22,17 +22,24 @@ class LuckyDrawDemoSeeder extends Seeder
 
     private const LAST = ['البلوشي', 'الحارثي', 'الكندي', 'الرواحي', 'Al Busaidi', 'Al Harthy', 'Al Lawati', 'Al Hinai', 'Al Zadjali', 'Al Shukaili', 'Al Balushi', 'Al Rawahi'];
 
+    // Subclasses set these to seed another day and event (see NovemberLuckyDrawSeeder). Null date = today.
+    protected ?string $date = null;
+
+    protected string $slug = 'lucky-draw-demo';
+
+    protected array $title = ['en' => 'Lucky Draw Demo', 'ar' => 'تجربة السحب'];
+
     public function run(): void
     {
-        $today = now()->format('Y-m-d');
+        $today = $this->date ?? now()->format('Y-m-d');
 
-        $event = Event::firstOrCreate(['slug' => 'lucky-draw-demo'], [
-            'title' => ['en' => 'Lucky Draw Demo', 'ar' => 'تجربة السحب'],
+        $event = Event::firstOrCreate(['slug' => $this->slug], [
+            'title' => $this->title,
             'description' => ['en' => 'Seeded event for trying the lucky draw.', 'ar' => 'فعالية تجريبية للسحب.'],
             'location' => ['en' => 'Main hall', 'ar' => 'القاعة الرئيسية'],
             'organizer' => ['en' => 'Demo', 'ar' => 'تجربة'],
-            'start_date' => now()->subMonth(),
-            'end_date' => now()->addMonth(),
+            'start_date' => now()->parse($today)->subMonth(),
+            'end_date' => now()->parse($today)->addMonth(),
             'is_recurring' => false,
             'status' => 'draft',
             'max_attendees' => 1000,
@@ -67,9 +74,9 @@ class LuckyDrawDemoSeeder extends Seeder
             'prizes' => ['iPad Air', 'Smart watch', 'Family dinner voucher', 'Coffee voucher', 'Coffee voucher'],
         ]);
 
-        $this->command?->info('Entries in the draw: ' . $draw->entries()->count());
-        $this->command?->info('TV screen: ' . $draw->screenUrl());
-        $this->command?->info('Control:   ' . url('/admin/lucky-draws/' . $draw->id . '/run'));
+        $this->command?->info('Entries in the draw: '.$draw->entries()->count());
+        $this->command?->info('TV screen: '.$draw->screenUrl());
+        $this->command?->info('Control:   '.url('/admin/lucky-draws/'.$draw->id.'/run'));
     }
 
     // 45 bookings of 1-3 visitors: ~85% checked in, every 9th booking cancelled (checked in anyway,
@@ -116,7 +123,7 @@ class LuckyDrawDemoSeeder extends Seeder
                     'first_name' => self::FIRST[array_rand(self::FIRST)],
                     'last_name' => self::LAST[array_rand(self::LAST)],
                     'email' => "visitor{$n}@example.com",
-                    'phone' => $n % 7 === 0 ? null : (random_int(0, 1) ? '9' : '7') . random_int(1000000, 9999999),
+                    'phone' => $n % 7 === 0 ? null : (random_int(0, 1) ? '9' : '7').random_int(1000000, 9999999),
                     'checked_in' => $checkedIn,
                     'checked_in_at' => $checkedIn ? $now->copy()->subMinutes(random_int(5, 240)) : null,
                     'created_at' => $now,

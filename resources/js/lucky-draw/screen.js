@@ -222,9 +222,9 @@ function showBoard(winners, animate) {
     }
 }
 
-// ── Applause: public/sounds/applause.mp3 if present, otherwise synthesised ────
+// ── Applause: the sound uploaded in General Settings (or public/sounds/applause.mp3), otherwise synthesised
 let audio = null;
-const recording = new Audio('/sounds/applause.mp3');
+const recording = new Audio(C.applause);
 let hasRecording = false;
 recording.preload = 'auto';
 recording.addEventListener('canplaythrough', () => (hasRecording = true), { once: true });

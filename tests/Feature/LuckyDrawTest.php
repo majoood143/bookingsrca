@@ -191,6 +191,16 @@ class LuckyDrawTest extends TestCase
             ->assertDontSee('alert(1)', false);
     }
 
+    public function test_tv_screen_plays_the_applause_uploaded_in_settings(): void
+    {
+        $this->withoutVite();
+
+        $this->get($this->draw()->screenUrl())->assertSee('\/sounds\/applause.mp3', false);
+
+        BookingSetting::set('lucky_draw_applause', 'branding/cheer.mp3');
+        $this->get($this->draw()->screenUrl())->assertSee('branding\/cheer.mp3', false);
+    }
+
     private function admin(array $abilities): User
     {
         $role = Role::findOrCreate('lucky_draw_test', 'web');

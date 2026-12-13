@@ -67,6 +67,7 @@ class GeneralSettings extends Page implements HasForms
             'site_logo' => BookingSetting::get('site_logo'),
             'app_logo' => BookingSetting::get('app_logo'),
             'favicon' => BookingSetting::get('favicon'),
+            'lucky_draw_applause' => BookingSetting::get('lucky_draw_applause'),
             'primary_color' => BookingSetting::get('primary_color', '#05602b'),
             'secondary_color' => BookingSetting::get('secondary_color', '#0da74c'),
             'panel_primary_color' => BookingSetting::get('panel_primary_color', '#16a34a'),
@@ -260,6 +261,18 @@ class GeneralSettings extends Page implements HasForms
                                                 ->directory('branding')
                                                 ->visibility('public'),
                                         ]),
+                                    ]),
+
+                                Section::make(__('general_settings.sections.lucky_draw'))
+                                    ->schema([
+                                        FileUpload::make('lucky_draw_applause')
+                                            ->label(__('general_settings.fields.lucky_draw_applause'))
+                                            ->helperText(__('general_settings.fields.lucky_draw_applause_helper'))
+                                            ->acceptedFileTypes(['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/mp4', 'audio/x-m4a', 'audio/aac'])
+                                            ->maxSize(10240)
+                                            ->disk('public')
+                                            ->directory('branding')
+                                            ->visibility('public'),
                                     ]),
 
                                 Section::make(__('general_settings.sections.colors'))
@@ -798,6 +811,7 @@ class GeneralSettings extends Page implements HasForms
             'site_logo',
             'app_logo',
             'favicon',
+            'lucky_draw_applause',
             'primary_color',
             'secondary_color',
             'panel_primary_color',

@@ -24,6 +24,7 @@ class LuckyDrawScreenController extends Controller
                     'state' => route('lucky-draw.state', $draw->public_token),
                     'names' => route('lucky-draw.names', $draw->public_token),
                 ],
+                'applause' => ($sound = BookingSetting::get('lucky_draw_applause')) ? asset('storage/'.$sound) : '/sounds/applause.mp3',
                 'i18n' => trans('lucky_draw.screen'),
             ],
         ]);

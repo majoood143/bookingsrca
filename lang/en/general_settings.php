@@ -18,6 +18,7 @@ return [
         'integrations' => 'Integrations',
         'success_page' => 'Success Page',
         'messaging' => 'Messaging',
+        'site_status' => 'Site Status',
     ],
 
     'sections' => [
@@ -36,6 +37,12 @@ return [
         'attendee_fields_desc' => 'Choose which fields are shown on the booking form.',
         'modules' => 'Modules',
         'modules_desc' => 'Enable or disable optional features across the system.',
+        'maintenance' => 'Maintenance Mode',
+        'maintenance_desc' => 'Close the public website while you work on it. Admin, kiosks, gates, payment returns and webhooks keep working.',
+        'bookings_availability' => 'Bookings',
+        'bookings_availability_desc' => 'Stop new online and kiosk bookings without turning off any module. Staff can still book from the admin panel.',
+        'admin_login' => 'Admin Login',
+        'admin_login_desc' => 'Protect the control panel sign-in page.',
         'terms_url' => 'Full Terms Link',
         'terms_url_desc' => 'Optional link to a full terms & conditions page shown next to the agreement checkbox. Used when an event has no terms link of its own. Leave blank to hide the link.',
         'social_media' => 'Social Media Links',
@@ -159,6 +166,18 @@ return [
         'color_purple' => 'Purple',
         'module_games_enabled' => 'Games',
         'module_games_enabled_helper' => 'Enables games such as the Penalty Challenge: campaigns, players, leaderboards and winner vouchers.',
+        'admin_login_captcha_enabled' => 'Admin login captcha',
+        'admin_login_captcha_enabled_helper' => 'Show a captcha on the admin login page. Turn off only on trusted networks.',
+        'site_maintenance_enabled' => 'Maintenance mode',
+        'site_maintenance_enabled_helper' => 'Visitors see a "down for maintenance" page. You stay able to browse the site while signed in.',
+        'bookings_open' => 'Accept new bookings',
+        'bookings_open_helper' => 'Turn off to stop customers booking on the website and kiosks. Existing bookings are not affected.',
+        'message_en' => 'Message (English)',
+        'message_ar' => 'Message (Arabic)',
+        'admin_2fa_required' => 'Require two-factor sign-in for all admins',
+        'admin_2fa_required_helper' => 'Each admin sets it up on their profile (authenticator app or email code). Admins without it are asked to set it up at their next sign-in.',
+        'admin_login_max_attempts' => 'Login attempts per minute',
+        'admin_login_max_attempts_helper' => 'After this many sign-in attempts in one minute, the sign-in form is blocked for that visitor for a minute.',
         'whatsapp_enabled' => 'Send customer messages by WhatsApp',
         'whatsapp_enabled_helper' => 'One-time codes and winner vouchers are sent by WhatsApp first.',
         'whatsapp_instance_id' => 'Sending number (instance)',
@@ -186,5 +205,7 @@ return [
         'test_sent' => 'Test message sent by :channel.',
         'test_failed' => 'The test message was not sent: :error',
     ],
+
+    'bookings_closed_default' => 'Bookings are closed at the moment. Please check back later.',
 
 ];

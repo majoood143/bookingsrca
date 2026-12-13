@@ -309,6 +309,7 @@ function renderChrome(s) {
     const count = document.createElement('b');
     count.textContent = s.entries;
     $('#ldEntries').replaceChildren(count, t('entries'));
+    $('#ldEntries').hidden = !s.show_entries;
 
     $('#ldPrizeOf').textContent = prize ? t('prize_of', { n: prizeNo, total: s.prize_total }) : '';
     $('#ldPrize').textContent = prize ?? t('done');

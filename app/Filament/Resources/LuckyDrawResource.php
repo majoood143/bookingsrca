@@ -14,6 +14,7 @@ use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
@@ -66,6 +67,10 @@ class LuckyDrawResource extends Resource
                     ->default(today())
                     ->required()
                     ->native(false),
+                Toggle::make('show_entries')
+                    ->label(__('lucky_draw.fields.show_entries'))
+                    ->helperText(__('lucky_draw.fields.show_entries_helper'))
+                    ->default(true),
                 Repeater::make('prizes')
                     ->label(__('lucky_draw.fields.prizes'))
                     ->helperText(__('lucky_draw.fields.prizes_helper'))

@@ -6,6 +6,7 @@ use App\Models\BookingSetting;
 use App\Services\Messaging\CustomerMessenger;
 use App\Services\Sms\SmsManager;
 use App\Support\MessagingSettings;
+use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Actions\Action;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\FileUpload;
@@ -24,18 +25,17 @@ use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
-use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use WallaceMartinss\FilamentEvolution\Models\WhatsappInstance;
 use WallaceMartinss\FilamentEvolution\Services\EvolutionClient;
 
 class GeneralSettings extends Page implements HasForms
 {
-    use InteractsWithForms;
     use HasPageShield;
+    use InteractsWithForms;
 
-    protected static string | \BackedEnum | null $navigationIcon = 'heroicon-o-cog-6-tooth';
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-cog-6-tooth';
 
-    protected static string | \UnitEnum | null $navigationGroup = 'Settings';
+    protected static string|\UnitEnum|null $navigationGroup = 'Settings';
 
     protected static ?int $navigationSort = 10;
 
@@ -103,6 +103,15 @@ class GeneralSettings extends Page implements HasForms
             'module_cms_enabled' => (bool) BookingSetting::get('module_cms_enabled', true),
             'module_pos_enabled' => (bool) BookingSetting::get('module_pos_enabled', true),
             'module_pos_shop_enabled' => (bool) BookingSetting::get('module_pos_shop_enabled', true),
+            'admin_login_captcha_enabled' => filter_var(BookingSetting::get('admin_login_captcha_enabled', true), FILTER_VALIDATE_BOOL),
+            'admin_2fa_required' => filter_var(BookingSetting::get('admin_2fa_required', false), FILTER_VALIDATE_BOOL),
+            'admin_login_max_attempts' => (string) BookingSetting::get('admin_login_max_attempts', 5),
+            'site_maintenance_enabled' => BookingSetting::isSiteInMaintenance(),
+            'site_maintenance_message_en' => BookingSetting::get('site_maintenance_message_en', ''),
+            'site_maintenance_message_ar' => BookingSetting::get('site_maintenance_message_ar', ''),
+            'bookings_open' => filter_var(BookingSetting::get('bookings_open', true), FILTER_VALIDATE_BOOL),
+            'bookings_closed_message_en' => BookingSetting::get('bookings_closed_message_en', ''),
+            'bookings_closed_message_ar' => BookingSetting::get('bookings_closed_message_ar', ''),
             'module_games_enabled' => (bool) BookingSetting::get('module_games_enabled', true),
 
             'whatsapp_enabled' => MessagingSettings::whatsappEnabled(),
@@ -650,6 +659,73 @@ class GeneralSettings extends Page implements HasForms
                                     ]),
                             ]),
 
+                        Tab::make(__('general_settings.tabs.site_status'))
+                            ->icon('heroicon-o-signal')
+                            ->schema([
+                                Section::make(__('general_settings.sections.maintenance'))
+                                    ->description(__('general_settings.sections.maintenance_desc'))
+                                    ->schema([
+                                        Toggle::make('site_maintenance_enabled')
+                                            ->label(__('general_settings.fields.site_maintenance_enabled'))
+                                            ->helperText(__('general_settings.fields.site_maintenance_enabled_helper'))
+                                            ->live(),
+                                        Grid::make(2)
+                                            ->visible(fn (Get $get) => (bool) $get('site_maintenance_enabled'))
+                                            ->schema([
+                                                Textarea::make('site_maintenance_message_en')
+                                                    ->label(__('general_settings.fields.message_en'))
+                                                    ->placeholder(__('errors.503.description', [], 'en'))
+                                                    ->maxLength(500),
+                                                Textarea::make('site_maintenance_message_ar')
+                                                    ->label(__('general_settings.fields.message_ar'))
+                                                    ->placeholder(__('errors.503.description', [], 'ar'))
+                                                    ->maxLength(500)
+                                                    ->extraInputAttributes(['dir' => 'rtl']),
+                                            ]),
+                                    ]),
+
+                                Section::make(__('general_settings.sections.bookings_availability'))
+                                    ->description(__('general_settings.sections.bookings_availability_desc'))
+                                    ->schema([
+                                        Toggle::make('bookings_open')
+                                            ->label(__('general_settings.fields.bookings_open'))
+                                            ->helperText(__('general_settings.fields.bookings_open_helper'))
+                                            ->live(),
+                                        Grid::make(2)
+                                            ->visible(fn (Get $get) => ! $get('bookings_open'))
+                                            ->schema([
+                                                Textarea::make('bookings_closed_message_en')
+                                                    ->label(__('general_settings.fields.message_en'))
+                                                    ->placeholder(__('general_settings.bookings_closed_default', [], 'en'))
+                                                    ->maxLength(500),
+                                                Textarea::make('bookings_closed_message_ar')
+                                                    ->label(__('general_settings.fields.message_ar'))
+                                                    ->placeholder(__('general_settings.bookings_closed_default', [], 'ar'))
+                                                    ->maxLength(500)
+                                                    ->extraInputAttributes(['dir' => 'rtl']),
+                                            ]),
+                                    ]),
+
+                                Section::make(__('general_settings.sections.admin_login'))
+                                    ->description(__('general_settings.sections.admin_login_desc'))
+                                    ->schema([
+                                        Toggle::make('admin_login_captcha_enabled')
+                                            ->label(__('general_settings.fields.admin_login_captcha_enabled'))
+                                            ->helperText(__('general_settings.fields.admin_login_captcha_enabled_helper')),
+                                        Toggle::make('admin_2fa_required')
+                                            ->label(__('general_settings.fields.admin_2fa_required'))
+                                            ->helperText(__('general_settings.fields.admin_2fa_required_helper')),
+                                        TextInput::make('admin_login_max_attempts')
+                                            ->label(__('general_settings.fields.admin_login_max_attempts'))
+                                            ->helperText(__('general_settings.fields.admin_login_max_attempts_helper'))
+                                            ->numeric()
+                                            ->integer()
+                                            ->minValue(1)
+                                            ->maxValue(100)
+                                            ->required(),
+                                    ]),
+                            ]),
+
                         Tab::make(__('general_settings.tabs.integrations'))
                             ->icon('heroicon-o-puzzle-piece')
                             ->schema([
@@ -687,7 +763,7 @@ class GeneralSettings extends Page implements HasForms
                 ])
                 ->action(function (array $data, CustomerMessenger $messenger): void {
                     $result = $messenger->send($data['phone'], __('general_settings.notifications.test_text', [
-                        'site' => BookingSetting::get('site_name_' . app()->getLocale(), config('app.name')),
+                        'site' => BookingSetting::get('site_name_'.app()->getLocale(), config('app.name')),
                     ]), 'test');
 
                     $notification = Notification::make();
@@ -757,6 +833,11 @@ class GeneralSettings extends Page implements HasForms
             'sms_tamimah_endpoint',
             'sms_tamimah_success_codes',
             'sms_tamimah_priority',
+            'admin_login_max_attempts',
+            'site_maintenance_message_en',
+            'site_maintenance_message_ar',
+            'bookings_closed_message_en',
+            'bookings_closed_message_ar',
         ] as $key) {
             BookingSetting::set($key, (string) ($state[$key] ?? ''));
         }
@@ -787,10 +868,14 @@ class GeneralSettings extends Page implements HasForms
             'module_pos_enabled',
             'module_pos_shop_enabled',
             'module_games_enabled',
+            'admin_login_captcha_enabled',
+            'admin_2fa_required',
+            'site_maintenance_enabled',
+            'bookings_open',
             'whatsapp_enabled',
             'otp_sms_fallback_enabled',
         ] as $key) {
-            BookingSetting::set($key, !empty($state[$key]) ? 'true' : 'false');
+            BookingSetting::set($key, ! empty($state[$key]) ? 'true' : 'false');
         }
 
         BookingSetting::clearCache();

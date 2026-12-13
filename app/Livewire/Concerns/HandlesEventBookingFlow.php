@@ -811,6 +811,10 @@ trait HandlesEventBookingFlow
     // method can be called without stepping through nextStep() first.
     protected function ticketSelectionError(): ?string
     {
+        if ($closed = BookingSetting::bookingsClosedMessage()) {
+            return $closed;
+        }
+
         if ($this->getTotalQuantity() < $this->minTickets) {
             return __('Please select at least :n ticket(s).', ['n' => $this->minTickets]);
         }

@@ -30,11 +30,12 @@ class LuckyDraw extends Model
 
     public const PHASE_BOARD = 'board';
 
-    protected $fillable = ['title', 'event_id', 'draw_date', 'prizes'];
+    protected $fillable = ['title', 'event_id', 'draw_date', 'prizes', 'show_entries'];
 
     protected $casts = [
         'draw_date' => 'date',
         'prizes' => 'array',
+        'show_entries' => 'boolean',
         'screen' => 'array',
     ];
 
@@ -145,6 +146,7 @@ class LuckyDraw extends Model
             'seq' => $this->screen['seq'] ?? 0,
             'phase' => $this->screen['phase'] ?? self::PHASE_IDLE,
             'entries' => $this->entries()->count(),
+            'show_entries' => (bool) ($this->show_entries ?? true),
             'prize' => $this->currentPrize(),
             'prize_number' => $active->count() + 1,
             'prize_total' => count($this->prizes ?? []),

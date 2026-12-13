@@ -13,11 +13,14 @@ use App\Filament\Widgets\TicketStockWidget;
 use App\Filament\Widgets\TotalBalanceDueWidget;
 use App\Filament\Widgets\UpcomingEventsWidget;
 use App\Http\Middleware\EnsureAppIsInstalled;
+use App\Http\Middleware\RequireAdminTwoFactor;
 use App\Models\BookingSetting;
 use Backstage\FilamentMails\Facades\FilamentMails;
 use Backstage\FilamentMails\FilamentMailsPlugin;
 use BezhanSalleh\FilamentShield\FilamentShieldPlugin;
 use Croustibat\FilamentJobsMonitor\FilamentJobsMonitorPlugin;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Filament\Auth\MultiFactor\Email\EmailAuthentication;
 use Filament\FontProviders\LocalFontProvider;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -84,13 +87,20 @@ class AdminPanelProvider extends PanelProvider
             ->path('admin')
             ->login(Login::class)
             ->profile()
+            // Two-factor sign-in, set up per user on the profile page. Whether it is required is the
+            // Site Status setting, checked per request by RequireAdminTwoFactor (always registered).
+            ->multiFactorAuthentication(
+                [AppAuthentication::make()->recoverable(), EmailAuthentication::make()],
+                isRequired: true,
+            )
+            ->multiFactorAuthenticationRequiredMiddlewareName(RequireAdminTwoFactor::class)
             ->passwordReset()
             ->font('Almarai', url: asset('fonts/almarai/almarai.css'), provider: LocalFontProvider::class)
             ->viteTheme('resources/css/filament/admin/theme.css')
             // Tiny Alpine helper for the AR zone "Compile targets" modal; MindAR itself loads only when run.
             ->renderHook(PanelsRenderHook::HEAD_END, fn () => app(Vite::class)('resources/js/ar/compiler.js'))
             ->brandLogo(fn () => view('filament.admin.logo'))
-            ->brandLogoHeight('4rem')
+            ->brandLogoHeight('5rem')
             ->favicon(fn () => $this->panelFavicon())
             ->databaseNotifications()
             // ->routes(fn() => FilamentMails::routes())
@@ -140,6 +150,7 @@ class AdminPanelProvider extends PanelProvider
                     ->showAttribution(false),
                 FilamentEditProfilePlugin::make()
                     ->setIcon('heroicon-o-user')
+                    ->shouldShowMultiFactorAuthentication()
                     ->shouldShowAvatarForm(
                         value: true,
                         directory: 'avatars', // image will be stored in 'storage/app/public/avatars

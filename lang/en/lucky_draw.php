@@ -15,6 +15,8 @@ return [
         'prizes_helper' => 'In the order they are drawn. Add a row for each winner, even when the prize is the same.',
         'prize' => 'Prize',
         'entries' => 'In the draw',
+        'show_entries' => 'Show number of entries on the TV',
+        'show_entries_helper' => 'Turn off to hide how many people are in the draw.',
         'winners' => 'Winners',
         'name' => 'Name',
         'phone' => 'Mobile',

@@ -3,6 +3,7 @@
 namespace App\Providers;
 
 use App\Models\BookingSetting;
+use App\Policies\ActivityPolicy;
 use App\Policies\EmailPolicy;
 use App\Policies\QueueMonitorPolicy;
 use App\Policies\TagPolicy;
@@ -22,6 +23,7 @@ use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
 use Livewire\Livewire;
 use RickDBCN\FilamentEmail\Models\Email;
+use Spatie\Activitylog\Models\Activity;
 use Spatie\Health\Checks\Checks\DatabaseCheck;
 use Spatie\Health\Checks\Checks\DebugModeCheck;
 use Spatie\Health\Checks\Checks\EnvironmentCheck;
@@ -61,6 +63,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(QueueMonitor::class, QueueMonitorPolicy::class);
         // Vendor model: not auto-discovered, and without a policy Filament lets every panel user in (CmsTagResource).
         Gate::policy(Tag::class, TagPolicy::class);
+        Gate::policy(Activity::class, ActivityPolicy::class);
 
         // Same for the WhatsApp plugin's models (Evolution API instances, messages, webhooks).
         Gate::policy(WhatsappInstance::class, WhatsappInstancePolicy::class);

@@ -161,6 +161,15 @@ class LuckyDrawTest extends TestCase
         $this->get('/draw/not-a-token')->assertNotFound();
     }
 
+    public function test_screen_feed_says_whether_to_show_the_entry_count(): void
+    {
+        $draw = $this->draw();
+        $this->getJson(route('lucky-draw.state', $draw->public_token))->assertJsonPath('show_entries', true);
+
+        $draw->update(['show_entries' => false]);
+        $this->getJson(route('lucky-draw.state', $draw->public_token))->assertJsonPath('show_entries', false);
+    }
+
     public function test_tv_screen_renders(): void
     {
         $this->withoutVite();

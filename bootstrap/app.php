@@ -1,5 +1,8 @@
 <?php
 
+use App\Http\Middleware\EnsureAppIsInstalled;
+use App\Http\Middleware\EnsureSiteIsOpen;
+use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -26,8 +29,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Apply locale from session on every web request
         $middleware->web(append: [
-            \App\Http\Middleware\SetLocale::class,
-            \App\Http\Middleware\EnsureAppIsInstalled::class,
+            SetLocale::class,
+            EnsureAppIsInstalled::class,
+            EnsureSiteIsOpen::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

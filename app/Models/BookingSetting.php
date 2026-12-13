@@ -81,6 +81,33 @@ class BookingSetting extends Model
     /**
      * The currency symbol/code to display alongside amounts (e.g. "OMR").
      */
+    /**
+     * The admin's text for the current language (key_en / key_ar), or null when blank.
+     */
+    public static function localized(string $key): ?string
+    {
+        $value = self::get($key.'_'.(app()->getLocale() === 'ar' ? 'ar' : 'en'));
+
+        return filled($value) ? (string) $value : null;
+    }
+
+    public static function isSiteInMaintenance(): bool
+    {
+        return filter_var(self::get('site_maintenance_enabled', false), FILTER_VALIDATE_BOOL);
+    }
+
+    /**
+     * Why customers can't book right now (web + kiosk), or null when bookings are open.
+     */
+    public static function bookingsClosedMessage(): ?string
+    {
+        if (filter_var(self::get('bookings_open', true), FILTER_VALIDATE_BOOL)) {
+            return null;
+        }
+
+        return self::localized('bookings_closed_message') ?? __('general_settings.bookings_closed_default');
+    }
+
     public static function currencySymbol(): string
     {
         return (string) self::get('currency_symbol', 'OMR');
@@ -207,6 +234,15 @@ class BookingSetting extends Model
             'module_pos_enabled',
             'module_pos_shop_enabled',
             'module_games_enabled',
+            'admin_login_captcha_enabled',
+            'admin_login_max_attempts',
+            'admin_2fa_required',
+            'site_maintenance_enabled',
+            'site_maintenance_message_en',
+            'site_maintenance_message_ar',
+            'bookings_open',
+            'bookings_closed_message_en',
+            'bookings_closed_message_ar',
             'whatsapp_enabled',
             'whatsapp_instance_id',
             'otp_sms_fallback_enabled',

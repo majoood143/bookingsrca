@@ -2,6 +2,11 @@
 
 return [
 
+    'today_entries' => [
+        'heading' => 'دخول اليوم',
+        'entries' => 'مرة دخول',
+        'description' => 'دخل :came من :holders حامل تذكرة · :returned عادوا مرة أخرى',
+    ],
     'booking_overview' => [
         'total_bookings' => 'إجمالي الحجوزات',
         'today_new' => 'اليوم: :count جديد',

@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\AttendeeCheckIn;
+use App\Filament\Pages\GateEntriesReport;
 use App\Filament\Pages\Reports;
 use App\Filament\Pages\VisitorReport;
 use App\Filament\Resources\EventResource\Pages\EditEvent;
 use App\Filament\Widgets\BookingOverviewWidget;
+use App\Filament\Widgets\TodayEntriesWidget;
 use App\Models\Booking;
 use App\Models\BookingAttendee;
 use App\Models\Event;
@@ -226,5 +228,32 @@ class GateEntryTest extends TestCase
         $this->assertSame(3, $this->event->fresh()->entries_per_ticket);
         $this->assertNull($this->event->fresh()->gate_token);
         $this->assertArrayNotHasKey('gate_token', $this->event->toArray());
+    }
+
+    public function test_today_widget_and_multi_entry_report(): void
+    {
+        Gate::before(fn () => true);
+        $this->actingAs(User::factory()->create(['is_active' => true]));
+        $this->event->update(['reentry_wait_minutes' => 0]);
+        [$repeat, $once] = $this->booking(attendees: 2)->attendees->all();
+        $absent = $this->booking()->attendees[0];
+        foreach (range(1, 3) as $ignored) {
+            $this->scan($repeat->ticket_number)->assertOk();
+        }
+        $this->scan($once->ticket_number)->assertOk();
+        $this->makeEvent('tomorrow-token-tomorrow-token-tomorrow-01', ['title' => ['en' => 'Later', 'ar' => 'لاحقا'], 'start_date' => today()->addDay()]);
+
+        // Today's card: 4 entries, 2 of 3 ticket holders came in, 1 came back.
+        $stats = Livewire::test(TodayEntriesWidget::class)->instance()->todayStats();
+        $this->assertSame([['entries' => 4, 'holders' => 3, 'came_in' => 2, 'returned' => 1]], $stats->map(fn ($s) => array_diff_key($s, ['event' => 0, 'hourly' => 0]))->all());
+
+        // The report lists only tickets that entered more than once by default.
+        $report = Livewire::test(GateEntriesReport::class)
+            ->assertCanSeeTableRecords([$repeat])
+            ->assertCanNotSeeTableRecords([$once, $absent])
+            ->assertSee(__('gate_entries.stats.multi_entry'));
+        $this->assertSame(['entries' => 4, 'came_in' => 2, 'multi_entry' => 1, 'average' => 2.0, 'peak_hour' => '12:00'], $report->instance()->summary());
+
+        $report->callAction('downloadCsv')->assertFileDownloaded();
     }
 }

@@ -10,6 +10,7 @@ use App\Filament\Widgets\PosOverviewWidget;
 use App\Filament\Widgets\RecentBookingsWidget;
 use App\Filament\Widgets\RevenueChartWidget;
 use App\Filament\Widgets\TicketStockWidget;
+use App\Filament\Widgets\TodayEntriesWidget;
 use App\Filament\Widgets\TotalBalanceDueWidget;
 use App\Filament\Widgets\UpcomingEventsWidget;
 use App\Http\Middleware\EnsureAppIsInstalled;
@@ -115,6 +116,7 @@ class AdminPanelProvider extends PanelProvider
                 // Widgets\AccountWidget::class,
                 // Widgets\FilamentInfoWidget::class,
                 BookingOverviewWidget::class,
+                TodayEntriesWidget::class,
                 TotalBalanceDueWidget::class,
                 LowStockAlertsWidget::class,
                 RevenueChartWidget::class,

@@ -2,6 +2,11 @@
 
 return [
 
+    'today_entries' => [
+        'heading' => "Today's Entries",
+        'entries' => 'entries',
+        'description' => ':came of :holders ticket holders came in · :returned came back',
+    ],
     'booking_overview' => [
         'total_bookings' => 'Total Bookings',
         'today_new' => 'Today: :count new',

@@ -14,6 +14,8 @@ return [
         'total_attendees' => 'إجمالي الزوار',
         'checked_in_desc' => 'تم تسجيل الدخول: :count',
         'checked_in_today' => 'تسجيل الدخول اليوم',
+        'total_entries' => 'إجمالي مرات الدخول',
+        'entries_today' => 'اليوم: :count مرة دخول',
         'scanned_today' => 'تم المسح اليوم',
     ],
 

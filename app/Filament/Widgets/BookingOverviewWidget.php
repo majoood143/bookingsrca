@@ -4,6 +4,7 @@ namespace App\Filament\Widgets;
 
 use App\Models\Booking;
 use App\Models\BookingAttendee;
+use App\Models\TicketEntry;
 use BezhanSalleh\FilamentShield\Traits\HasWidgetShield;
 use Filament\Widgets\StatsOverviewWidget as BaseWidget;
 use Filament\Widgets\StatsOverviewWidget\Stat;
@@ -47,14 +48,15 @@ class BookingOverviewWidget extends BaseWidget
         $totalAttendees = BookingAttendee::count();
         $checkedInAttendees = BookingAttendee::where('checked_in', true)->count();
 
-        $bookingsTrend = collect(range(6, 0))->map(fn ($d) =>
-            Booking::whereDate('created_at', Carbon::today()->subDays($d))->count()
+        $bookingsTrend = collect(range(6, 0))->map(fn ($d) => Booking::whereDate('created_at', Carbon::today()->subDays($d))->count()
         )->toArray();
 
-        $revenueTrend = collect(range(6, 0))->map(fn ($d) =>
-            (int) Booking::whereIn('status', ['confirmed', 'checked_in'])
-                ->whereDate('created_at', Carbon::today()->subDays($d))
-                ->sum('total_price')
+        $revenueTrend = collect(range(6, 0))->map(fn ($d) => (int) Booking::whereIn('status', ['confirmed', 'checked_in'])
+            ->whereDate('created_at', Carbon::today()->subDays($d))
+            ->sum('total_price')
+        )->toArray();
+
+        $entriesTrend = collect(range(6, 0))->map(fn ($d) => TicketEntry::whereDate('entered_at', Carbon::today()->subDays($d))->count()
         )->toArray();
 
         return [
@@ -66,7 +68,7 @@ class BookingOverviewWidget extends BaseWidget
 
             Stat::make(__('widgets.booking_overview.revenue_month'), new HtmlString(view('partials.currency-amount', ['amount' => (float) $revenueThisMonth])->render()))
                 ->description(
-                    ($revenueChange >= 0 ? '+' : '') .
+                    ($revenueChange >= 0 ? '+' : '').
                     __('widgets.booking_overview.vs_last_month', ['change' => $revenueChange])
                 )
                 ->descriptionIcon($revenueChange >= 0 ? 'heroicon-m-arrow-trending-up' : 'heroicon-m-arrow-trending-down')
@@ -92,6 +94,12 @@ class BookingOverviewWidget extends BaseWidget
                 ->description(__('widgets.booking_overview.scanned_today'))
                 ->descriptionIcon('heroicon-m-qr-code')
                 ->color('gray'),
+
+            Stat::make(__('widgets.booking_overview.total_entries'), number_format(TicketEntry::count()))
+                ->description(__('widgets.booking_overview.entries_today', ['count' => end($entriesTrend)]))
+                ->descriptionIcon('heroicon-m-arrow-right-end-on-rectangle')
+                ->chart($entriesTrend)
+                ->color('info'),
         ];
     }
 }

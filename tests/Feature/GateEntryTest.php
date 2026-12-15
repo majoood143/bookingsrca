@@ -6,6 +6,7 @@ use App\Filament\Pages\AttendeeCheckIn;
 use App\Filament\Pages\Reports;
 use App\Filament\Pages\VisitorReport;
 use App\Filament\Resources\EventResource\Pages\EditEvent;
+use App\Filament\Widgets\BookingOverviewWidget;
 use App\Models\Booking;
 use App\Models\BookingAttendee;
 use App\Models\Event;
@@ -201,6 +202,9 @@ class GateEntryTest extends TestCase
         $visitors = Livewire::test(VisitorReport::class)->assertSee(__('visitor_report.stats.total_entries'))->instance()->getReportData();
         $this->assertSame(3, $visitors['totalEntries']);
         $this->assertSame(2, $visitors['totalVisitors']);
+
+        Livewire::test(BookingOverviewWidget::class)->assertSee(__('widgets.booking_overview.total_entries'))
+            ->assertSee(__('widgets.booking_overview.entries_today', ['count' => 3]));
 
         $this->assertSame(3, EventInsightsReport::build($this->event, now()->subDay(), now())['totalEntries']);
     }

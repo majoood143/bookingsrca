@@ -14,6 +14,8 @@ return [
         'total_attendees' => 'Total Attendees',
         'checked_in_desc' => 'Checked-in: :count',
         'checked_in_today' => 'Checked-in Today',
+        'total_entries' => 'Total Entries',
+        'entries_today' => 'Today: :count entries',
         'scanned_today' => 'Scanned today',
     ],
 

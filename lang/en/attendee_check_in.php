@@ -35,7 +35,16 @@ return [
         'scan_another' => 'Scan Another',
     ],
 
+    'camera' => [
+        'enable_sound' => 'Turn On Sound',
+        'error' => 'The camera could not start. Allow camera access in the browser, then try again.',
+        'retry' => 'Try Again',
+    ],
+
     'notifications' => [
+        'not_confirmed_title' => 'Booking not confirmed — do not admit',
+        'too_soon_title' => 'Already scanned a moment ago',
+        'choose_attendee_title' => 'Choose who is arriving',
         'entry_added_title' => 'Entry added',
         'entry_limit_title' => 'No entries left on this ticket',
         'not_found_title' => 'No match found',

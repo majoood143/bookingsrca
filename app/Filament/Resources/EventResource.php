@@ -264,6 +264,16 @@ class EventResource extends Resource
                                                     ->default(5),
                                             ]),
 
+                                        Select::make('checkin_mode')
+                                            ->label(__('event.fields.checkin_mode'))
+                                            ->helperText(__('event.fields.checkin_mode_helper'))
+                                            ->placeholder(__('event.fields.checkin_mode_default'))
+                                            ->options([
+                                                'manual' => __('general_settings.fields.checkin_mode_manual'),
+                                                'auto' => __('general_settings.fields.checkin_mode_auto'),
+                                            ])
+                                            ->native(false),
+
                                         TextInput::make('gate_token')
                                             ->label(__('event.fields.gate_token'))
                                             ->helperText(fn () => __('event.fields.gate_token_helper', ['url' => route('gate.scan')]))

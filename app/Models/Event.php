@@ -35,6 +35,7 @@ class Event extends Model
         'daily_capacity',
         'entries_per_ticket',
         'reentry_wait_minutes',
+        'checkin_mode',
         'gate_token',
         'booking_cutoff_enabled',
         'booking_cutoff_value',
@@ -65,12 +66,18 @@ class Event extends Model
         'booking_cutoff_value' => 'integer',
     ];
 
+    // Whether a scan on the staff check-in page admits the ticket by itself.
+    public function checksInAutomatically(): bool
+    {
+        return ($this->checkin_mode ?: BookingSetting::get('checkin_mode', 'manual')) === 'auto';
+    }
+
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
             ->logOnly([
                 'title', 'description', 'location', 'location_link', 'organizer', 'organizer_phone',
-                'status', 'start_date', 'end_date', 'max_attendees', 'dates_only', 'daily_capacity', 'entries_per_ticket', 'reentry_wait_minutes',
+                'status', 'start_date', 'end_date', 'max_attendees', 'dates_only', 'daily_capacity', 'entries_per_ticket', 'reentry_wait_minutes', 'checkin_mode',
                 'booking_cutoff_enabled', 'booking_cutoff_value', 'booking_cutoff_unit',
                 'is_recurring', 'recurring_days',
                 'timeline', 'faq', 'terms_and_conditions', 'terms_url', 'admission_policies', 'promotional_video_url',

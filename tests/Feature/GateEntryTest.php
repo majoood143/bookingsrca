@@ -214,6 +214,113 @@ class GateEntryTest extends TestCase
             ->assertDontSee(__('attendee_check_in.event_progress.label'));
     }
 
+    public function test_automatic_mode_checks_in_the_scanned_ticket_only(): void
+    {
+        Gate::before(fn () => true);
+        $this->actingAs(User::factory()->create(['is_active' => true]));
+        BookingSetting::clearCache();
+        [$first, $second] = $this->booking(attendees: 2)->attendees->all();
+        $scan = fn (string $code) => Livewire::test(AttendeeCheckIn::class)->set('data.code', $code)->call('search');
+
+        // Manual is the default: a scan only shows the booking.
+        $scan($first->ticket_number)->assertSet('scanResult', null)->assertDontSeeHtml('check-in-camera');
+        $this->assertFalse($first->fresh()->checked_in);
+
+        Livewire::test(GeneralSettings::class)
+            ->assertSet('data.checkin_mode', 'manual')
+            ->set('data.checkin_mode', 'auto')
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $result = fn (string $code, string $status, string $key) => $scan($code)
+            ->assertSeeHtml('check-in-camera')
+            ->assertSet('scanResult.status', $status)
+            ->assertDispatched('scan-result', status: $status)
+            ->assertSet('scanResult.title', __("attendee_check_in.notifications.{$key}"));
+
+        $result(strtolower($first->ticket_number), 'success', 'checked_in_title')->assertSee('Guest 1 Test');
+        $this->assertTrue($first->fresh()->checked_in);
+        $this->assertFalse($second->fresh()->checked_in);
+
+        // Re-entry follows the event's wait and limit, like the hall gates.
+        $result($first->ticket_number, 'danger', 'too_soon_title');
+        $this->travel(6)->minutes();
+        $result($first->ticket_number, 'success', 'entry_added_title');
+        $this->event->update(['entries_per_ticket' => 2]);
+        $result($first->ticket_number, 'danger', 'entry_limit_title');
+        $this->assertSame(2, $first->entries()->count());
+
+        // A code shared by several people admits nobody; staff choose from the list.
+        $result($first->booking->booking_reference, 'warning', 'choose_attendee_title')->call('toggleAttendee', $second->id)->assertSet('scanResult', null);
+        $this->assertTrue($second->fresh()->checked_in);
+        $result($this->booking()->booking_reference, 'success', 'checked_in_title');
+    }
+
+    public function test_an_event_can_override_the_general_check_in_mode(): void
+    {
+        Gate::before(fn () => true);
+        $this->actingAs(User::factory()->create(['is_active' => true]));
+        BookingSetting::clearCache();
+        $scan = fn (BookingAttendee $attendee) => Livewire::test(AttendeeCheckIn::class)->set('data.code', $attendee->ticket_number)->call('search');
+
+        // General setting manual, this event automatic.
+        Livewire::test(EditEvent::class, ['record' => $this->event->getRouteKey()])
+            ->assertFormSet(['checkin_mode' => null])
+            ->fillForm(['checkin_mode' => 'auto'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $automatic = $this->booking()->attendees[0];
+        $scan($automatic)->assertSet('scanResult.status', 'success');
+        $this->assertTrue($automatic->fresh()->checked_in);
+
+        // Another event follows the general setting: the camera is on, but staff admit by hand.
+        $other = $this->makeEvent('another-token-another-token-another-token');
+        $manual = $this->booking(['event' => $other])->attendees[0];
+        $scan($manual)->assertSeeHtml('check-in-camera')
+            ->assertSet('scanResult.title', __('attendee_check_in.notifications.choose_attendee_title'))
+            ->assertSet('booking.id', $manual->booking_id);
+        $this->assertFalse($manual->fresh()->checked_in);
+
+        // General setting automatic, the other event manual.
+        BookingSetting::set('checkin_mode', 'auto');
+        BookingSetting::clearCache();
+        $other->update(['checkin_mode' => 'manual']);
+        $scan($manual)->assertSet('scanResult.status', 'warning');
+        $this->assertFalse($manual->fresh()->checked_in);
+
+        // An event that is over no longer opens the camera.
+        BookingSetting::set('checkin_mode', 'manual');
+        BookingSetting::clearCache();
+        $this->travel(10)->days();
+        Livewire::test(AttendeeCheckIn::class)->assertDontSeeHtml('check-in-camera');
+    }
+
+    public function test_automatic_mode_refuses_bad_tickets_and_leaves_date_warnings_to_staff(): void
+    {
+        Gate::before(fn () => true);
+        $this->actingAs(User::factory()->create(['is_active' => true]));
+        BookingSetting::set('checkin_mode', 'auto');
+        BookingSetting::set('checkin_date_restriction_enabled', 'true');
+        BookingSetting::clearCache();
+        $result = fn (string $code, string $status, string $key) => Livewire::test(AttendeeCheckIn::class)
+            ->set('data.code', $code)->call('search')
+            ->assertSet('scanResult.status', $status)
+            ->assertSet('scanResult.title', __("attendee_check_in.notifications.{$key}"));
+
+        $result('TKT-NOPE', 'danger', 'not_found_title');
+        foreach (['pending' => 'not_confirmed_title', 'cancelled' => 'not_confirmed_title', 'refunded' => 'refunded_title'] as $status => $key) {
+            $result($this->booking(['status' => $status])->attendees[0]->ticket_number, 'danger', $key);
+        }
+
+        $tomorrow = $this->booking(['event_date' => today()->addDay()->format('Y-m-d')])->attendees[0];
+        $result($tomorrow->ticket_number, 'danger', 'date_restricted_title')->assertSet('booking', null);
+
+        BookingSetting::set('checkin_date_restriction_mode', 'warn');
+        BookingSetting::clearCache();
+        $result($tomorrow->ticket_number, 'warning', 'date_restricted_warning_title')->assertSet('booking.id', $tomorrow->booking_id);
+        $this->assertSame(0, TicketEntry::count());
+    }
+
     public function test_reports_show_total_entries(): void
     {
         Gate::before(fn () => true);

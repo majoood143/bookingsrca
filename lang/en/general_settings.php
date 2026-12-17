@@ -100,6 +100,10 @@ return [
         'show_free_label' => 'Show "FREE" for Free Tickets',
         'show_free_label_helper' => 'When on, tickets priced 0 are shown as "FREE" instead of 0.000 in the booking flow, kiosk and confirmation emails.',
 
+        'checkin_mode' => 'Check-In Mode',
+        'checkin_mode_helper' => 'Manual: staff scan, then switch attendees on or off. Automatic: the camera stays open and each ticket scanned is checked in immediately. Applies to every event that does not set its own mode.',
+        'checkin_mode_manual' => 'Manual (staff check in each attendee)',
+        'checkin_mode_auto' => 'Automatic (scan with camera to check in)',
         'checkin_show_event_progress' => 'Show Event Check-In Progress',
         'checkin_show_event_progress_helper' => 'Shows how many of the event\'s total attendees have checked in, at the top of the Check-In Scan page. Turn off to hide it from staff.',
         'checkin_date_restriction_enabled' => 'Restrict Check-In to Event Date',

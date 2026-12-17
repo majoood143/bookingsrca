@@ -86,6 +86,7 @@ class GeneralSettings extends Page implements HasForms
             'show_slot_end_time' => (bool) BookingSetting::get('show_slot_end_time', true),
             'show_free_label' => (bool) BookingSetting::get('show_free_label', true),
 
+            'checkin_mode' => BookingSetting::get('checkin_mode', 'manual'),
             'checkin_show_event_progress' => filter_var(BookingSetting::get('checkin_show_event_progress', true), FILTER_VALIDATE_BOOL),
             'checkin_date_restriction_enabled' => (bool) BookingSetting::get('checkin_date_restriction_enabled', false),
             'checkin_date_restriction_mode' => BookingSetting::get('checkin_date_restriction_mode', 'block'),
@@ -344,6 +345,16 @@ class GeneralSettings extends Page implements HasForms
                             ->schema([
                                 Section::make(__('general_settings.sections.check_in_display'))
                                     ->schema([
+                                        Select::make('checkin_mode')
+                                            ->label(__('general_settings.fields.checkin_mode'))
+                                            ->helperText(__('general_settings.fields.checkin_mode_helper'))
+                                            ->options([
+                                                'manual' => __('general_settings.fields.checkin_mode_manual'),
+                                                'auto' => __('general_settings.fields.checkin_mode_auto'),
+                                            ])
+                                            ->native(false)
+                                            ->required(),
+
                                         Toggle::make('checkin_show_event_progress')
                                             ->label(__('general_settings.fields.checkin_show_event_progress'))
                                             ->helperText(__('general_settings.fields.checkin_show_event_progress_helper')),
@@ -827,6 +838,7 @@ class GeneralSettings extends Page implements HasForms
             'max_tickets_per_booking',
             'max_attendee_age_years',
             'pending_booking_expiry_minutes',
+            'checkin_mode',
             'checkin_date_restriction_mode',
             'checkin_date_grace_days',
             'terms_en',

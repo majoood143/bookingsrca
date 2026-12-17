@@ -5,7 +5,9 @@ namespace App\Filament\Pages;
 use App\Models\Booking;
 use App\Models\BookingAttendee;
 use App\Models\BookingSetting;
+use App\Models\Event;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
+use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
 use Filament\Forms\Contracts\HasForms;
 use Filament\Notifications\Notification;
@@ -43,24 +45,50 @@ class AttendeeCheckIn extends Page implements HasForms
      */
     public ?array $eventStats = null;
 
+    /**
+     * Outcome of the last scan while the camera is on, shown as a large banner.
+     *
+     * @var array{status: string, title: string, body: string}|null
+     */
+    public ?array $scanResult = null;
+
     public function mount(): void
     {
         $this->form->fill(['code' => null]);
     }
 
+    // The event is unknown until a ticket is scanned, so the camera opens when any current event may need it.
+    public function usesCamera(): bool
+    {
+        return once(fn () => BookingSetting::get('checkin_mode', 'manual') === 'auto'
+            || Event::where('checkin_mode', 'auto')
+                ->where('status', 'published')
+                ->where('end_date', '>=', today()->subDay()) // overnight slots end the next morning
+                ->exists());
+    }
+
     public function form(Schema $schema): Schema
     {
+        $usesCamera = $this->usesCamera();
+
+        // This page then has its own always-on camera, so it skips the field's one-shot scanner.
+        $input = $usesCamera
+            ? TextInput::make('code')
+            : BarcodeInput::make('code')->afterStateUpdated(fn () => $this->search());
+
         return $schema
             ->components([
-                BarcodeInput::make('code')
+                $input
                     ->label(__('attendee_check_in.search.label'))
                     ->placeholder(__('attendee_check_in.search.placeholder'))
                     ->autofocus()
                     ->extraInputAttributes([
                         'autocomplete' => 'off',
-                        'x-on:refocus-code-input.window' => '$nextTick(() => $el.focus())',
-                    ])
-                    ->afterStateUpdated(fn () => $this->search()),
+                        // On touch devices, focusing after every camera scan would pop the keyboard over the camera.
+                        'x-on:refocus-code-input.window' => $usesCamera
+                            ? "\$nextTick(() => window.matchMedia('(pointer: fine)').matches && \$el.focus())"
+                            : '$nextTick(() => $el.focus())',
+                    ]),
             ])
             ->statePath('data')
             ->columns(2);
@@ -76,23 +104,90 @@ class AttendeeCheckIn extends Page implements HasForms
 
         $this->candidateBookings = null;
         $this->booking = null;
+        $this->scanResult = null;
 
         $match = $this->resolveBooking($raw);
 
         if ($match instanceof Booking) {
             $this->loadBooking($match);
+
+            // A result at this point is a refusal or a date warning staff must decide on.
+            if ($this->usesCamera() && $this->booking && ! $this->scanResult) {
+                $this->autoCheckIn(strtoupper($raw));
+            }
         } elseif ($match instanceof Collection) {
             $this->candidateBookings = $match;
         } else {
-            Notification::make()
-                ->danger()
-                ->title(__('attendee_check_in.notifications.not_found_title'))
-                ->body(__('attendee_check_in.notifications.not_found_body'))
-                ->send();
+            $this->report(
+                'danger',
+                __('attendee_check_in.notifications.not_found_title'),
+                __('attendee_check_in.notifications.not_found_body'),
+            );
         }
 
         $this->data['code'] = null;
         $this->dispatch('refocus-code-input');
+    }
+
+    // Admits the one attendee the code belongs to, under the same rules as the hall gates (GateController).
+    protected function autoCheckIn(string $code): void
+    {
+        $booking = $this->booking;
+
+        if (! in_array($booking->status, [Booking::STATUS_CONFIRMED, Booking::STATUS_CHECKED_IN], true)) {
+            $this->report('danger', __('attendee_check_in.notifications.not_confirmed_title'), $booking->booking_reference);
+
+            return;
+        }
+
+        $automatic = $booking->event->checksInAutomatically();
+        $attendee = $automatic ? $booking->attendees->firstWhere('ticket_number', $code) : null;
+
+        if ($automatic && ! $attendee && $booking->booking_reference === $code && $booking->attendees->count() === 1) {
+            $attendee = $booking->attendees->first();
+        }
+
+        if (! $attendee) {
+            $this->report('warning', __('attendee_check_in.notifications.choose_attendee_title'), $booking->booking_reference);
+
+            return;
+        }
+
+        $refusal = $attendee->enter((int) $booking->event->reentry_wait_minutes);
+
+        $this->report(
+            $refusal ? 'danger' : 'success',
+            match ($refusal) {
+                null => $attendee->checked_in
+                    ? __('attendee_check_in.notifications.entry_added_title')
+                    : __('attendee_check_in.notifications.checked_in_title'),
+                'too_soon' => __('attendee_check_in.notifications.too_soon_title'),
+                default => __('attendee_check_in.notifications.entry_limit_title'),
+            },
+            $attendee->getFullName(),
+        );
+
+        $booking->load('attendees.ticketType');
+        $this->refreshEventStats($booking);
+    }
+
+    // With the camera on, the outcome is a banner and a sound; popups would pile up over the camera.
+    protected function report(string $status, string $title, string $body, bool $persistent = false): void
+    {
+        if ($this->usesCamera()) {
+            $this->scanResult = compact('status', 'title', 'body');
+            $this->dispatch('scan-result', status: $status);
+
+            return;
+        }
+
+        $notification = Notification::make()->status($status)->title($title)->body($body);
+
+        if ($persistent) {
+            $notification->persistent();
+        }
+
+        $notification->send();
     }
 
     /**
@@ -149,6 +244,7 @@ class AttendeeCheckIn extends Page implements HasForms
     public function selectCandidateBooking(int $bookingId): void
     {
         $booking = Booking::find($bookingId);
+        $this->scanResult = null;
 
         if ($booking) {
             $this->loadBooking($booking);
@@ -165,12 +261,12 @@ class AttendeeCheckIn extends Page implements HasForms
             $this->booking = null;
             $this->candidateBookings = null;
 
-            Notification::make()
-                ->danger()
-                ->title(__('attendee_check_in.notifications.refunded_title'))
-                ->body(__('attendee_check_in.notifications.refunded_body', ['reference' => $booking->booking_reference]))
-                ->persistent()
-                ->send();
+            $this->report(
+                'danger',
+                __('attendee_check_in.notifications.refunded_title'),
+                __('attendee_check_in.notifications.refunded_body', ['reference' => $booking->booking_reference]),
+                persistent: true,
+            );
 
             return;
         }
@@ -221,22 +317,22 @@ class AttendeeCheckIn extends Page implements HasForms
         $mode = BookingSetting::get('checkin_date_restriction_mode', 'block');
 
         if ($mode === 'warn') {
-            Notification::make()
-                ->warning()
-                ->title(__('attendee_check_in.notifications.date_restricted_warning_title'))
-                ->body(__($bodyKey, ['date' => $formattedDate]).' '.__('attendee_check_in.notifications.date_restricted_override_note'))
-                ->persistent()
-                ->send();
+            $this->report(
+                'warning',
+                __('attendee_check_in.notifications.date_restricted_warning_title'),
+                __($bodyKey, ['date' => $formattedDate]).' '.__('attendee_check_in.notifications.date_restricted_override_note'),
+                persistent: true,
+            );
 
             return true;
         }
 
-        Notification::make()
-            ->danger()
-            ->title(__('attendee_check_in.notifications.date_restricted_title'))
-            ->body(__($bodyKey, ['date' => $formattedDate]))
-            ->persistent()
-            ->send();
+        $this->report(
+            'danger',
+            __('attendee_check_in.notifications.date_restricted_title'),
+            __($bodyKey, ['date' => $formattedDate]),
+            persistent: true,
+        );
 
         return false;
     }
@@ -285,6 +381,7 @@ class AttendeeCheckIn extends Page implements HasForms
 
         $checkingIn = ! $attendee->checked_in;
         $attendee->setCheckedIn($checkingIn);
+        $this->scanResult = null;
         $this->booking->load('attendees.ticketType');
         $this->refreshEventStats($this->booking);
 
@@ -346,6 +443,7 @@ class AttendeeCheckIn extends Page implements HasForms
     {
         $this->booking = null;
         $this->candidateBookings = null;
+        $this->scanResult = null;
         $this->data['code'] = null;
         $this->dispatch('refocus-code-input');
     }

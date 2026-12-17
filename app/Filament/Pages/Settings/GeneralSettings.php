@@ -86,6 +86,7 @@ class GeneralSettings extends Page implements HasForms
             'show_slot_end_time' => (bool) BookingSetting::get('show_slot_end_time', true),
             'show_free_label' => (bool) BookingSetting::get('show_free_label', true),
 
+            'checkin_show_event_progress' => filter_var(BookingSetting::get('checkin_show_event_progress', true), FILTER_VALIDATE_BOOL),
             'checkin_date_restriction_enabled' => (bool) BookingSetting::get('checkin_date_restriction_enabled', false),
             'checkin_date_restriction_mode' => BookingSetting::get('checkin_date_restriction_mode', 'block'),
             'checkin_date_grace_days' => (string) BookingSetting::get('checkin_date_grace_days', 0),
@@ -341,6 +342,13 @@ class GeneralSettings extends Page implements HasForms
                         Tab::make(__('general_settings.tabs.check_in'))
                             ->icon('heroicon-o-qr-code')
                             ->schema([
+                                Section::make(__('general_settings.sections.check_in_display'))
+                                    ->schema([
+                                        Toggle::make('checkin_show_event_progress')
+                                            ->label(__('general_settings.fields.checkin_show_event_progress'))
+                                            ->helperText(__('general_settings.fields.checkin_show_event_progress_helper')),
+                                    ]),
+
                                 Section::make(__('general_settings.sections.check_in'))
                                     ->description(__('general_settings.sections.check_in_desc'))
                                     ->schema([
@@ -871,6 +879,7 @@ class GeneralSettings extends Page implements HasForms
             'show_identity_number',
             'show_slot_end_time',
             'show_free_label',
+            'checkin_show_event_progress',
             'checkin_date_restriction_enabled',
             'module_kiosk_enabled',
             'module_extra_services_enabled',

@@ -5,12 +5,14 @@ namespace Tests\Feature;
 use App\Filament\Pages\AttendeeCheckIn;
 use App\Filament\Pages\GateEntriesReport;
 use App\Filament\Pages\Reports;
+use App\Filament\Pages\Settings\GeneralSettings;
 use App\Filament\Pages\VisitorReport;
 use App\Filament\Resources\EventResource\Pages\EditEvent;
 use App\Filament\Widgets\BookingOverviewWidget;
 use App\Filament\Widgets\TodayEntriesWidget;
 use App\Models\Booking;
 use App\Models\BookingAttendee;
+use App\Models\BookingSetting;
 use App\Models\Event;
 use App\Models\TicketEntry;
 use App\Models\TicketType;
@@ -185,6 +187,29 @@ class GateEntryTest extends TestCase
         $page->call('toggleAttendee', $first->id);
         $this->assertFalse($first->fresh()->checked_in);
         $this->assertSame(1, $second->entries()->count());
+    }
+
+    public function test_event_progress_block_can_be_hidden_in_general_settings(): void
+    {
+        Gate::before(fn () => true);
+        $this->actingAs(User::factory()->create(['is_active' => true]));
+        BookingSetting::clearCache();
+        $code = $this->booking(attendees: 2)->booking_reference;
+        $scan = fn () => Livewire::test(AttendeeCheckIn::class)->set('data.code', $code)->call('search');
+
+        $scan()->assertSee(__('attendee_check_in.event_progress.label'));
+
+        Livewire::test(GeneralSettings::class)
+            ->assertSet('data.checkin_show_event_progress', true)
+            ->set('data.checkin_show_event_progress', false)
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        Livewire::test(GeneralSettings::class)->assertSet('data.checkin_show_event_progress', false);
+        $scan()
+            ->assertSet('booking.booking_reference', $code)
+            ->assertSet('eventStats', null)
+            ->assertDontSee(__('attendee_check_in.event_progress.label'));
     }
 
     public function test_reports_show_total_entries(): void

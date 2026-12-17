@@ -248,6 +248,12 @@ class AttendeeCheckIn extends Page implements HasForms
      */
     protected function refreshEventStats(Booking $booking): void
     {
+        if (! filter_var(BookingSetting::get('checkin_show_event_progress', true), FILTER_VALIDATE_BOOL)) {
+            $this->eventStats = null;
+
+            return;
+        }
+
         $totals = BookingAttendee::query()
             ->whereHas('booking', fn ($query) => $query
                 ->where('event_id', $booking->event_id)

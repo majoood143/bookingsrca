@@ -201,6 +201,7 @@ class BookingSetting extends Model
             'show_identity_number',
             'show_slot_end_time',
             'show_free_label',
+            'checkin_show_event_progress',
             'checkin_date_restriction_enabled',
             'checkin_date_restriction_mode',
             'checkin_date_grace_days',

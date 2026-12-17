@@ -23,6 +23,8 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Tests\TestCase;
 
 // A hall gate posts a scanned ticket to /api/gate/scan; the event decides how many
@@ -280,5 +282,30 @@ class GateEntryTest extends TestCase
         $this->assertSame(['entries' => 4, 'came_in' => 2, 'multi_entry' => 1, 'average' => 2.0, 'peak_hour' => '12:00'], $report->instance()->summary());
 
         $report->callAction('downloadCsv')->assertFileDownloaded();
+    }
+
+    public function test_today_widget_requires_its_permission(): void
+    {
+        $this->booking();
+        $user = User::factory()->create(['is_active' => true]);
+        $this->actingAs($user);
+        $this->assertFalse(TodayEntriesWidget::canView());
+
+        $user->givePermissionTo(Permission::findOrCreate('View:TodayEntriesWidget', 'web'));
+        $this->assertTrue(TodayEntriesWidget::canView());
+    }
+
+    public function test_migration_gives_super_admin_the_gate_entry_permissions(): void
+    {
+        $this->booking();
+        Permission::findOrCreate('View:BookingOverviewWidget', 'web'); // an install that already ran shield:generate
+        $user = User::factory()->create(['is_active' => true]);
+        $user->assignRole(Role::findOrCreate('super_admin', 'web'));
+
+        (require database_path('migrations/2026_12_17_000001_create_gate_entries_permissions.php'))->up();
+
+        $this->actingAs($user);
+        $this->assertTrue(TodayEntriesWidget::canView());
+        $this->assertTrue(GateEntriesReport::canAccess());
     }
 }

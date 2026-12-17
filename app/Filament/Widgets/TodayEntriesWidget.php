@@ -14,7 +14,9 @@ use Illuminate\Support\Collection;
 // One card per event with tickets dated today: entries so far, how many holders came, how many came back.
 class TodayEntriesWidget extends BaseWidget
 {
-    use HasWidgetShield;
+    use HasWidgetShield {
+        canView as protected shieldCanView;
+    }
 
     protected static ?int $sort = 2;
 
@@ -27,7 +29,7 @@ class TodayEntriesWidget extends BaseWidget
 
     public static function canView(): bool
     {
-        return parent::canView() && Booking::whereDate('event_date', today())->whereIn('status', ['confirmed', 'checked_in'])->exists();
+        return static::shieldCanView() && Booking::whereDate('event_date', today())->whereIn('status', ['confirmed', 'checked_in'])->exists();
     }
 
     public function todayStats(): Collection

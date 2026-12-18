@@ -345,6 +345,37 @@ class GateEntryTest extends TestCase
         $this->assertSame(3, EventInsightsReport::build($this->event, now()->subDay(), now())['totalEntries']);
     }
 
+    public function test_entries_on_cancelled_or_refunded_bookings_are_left_out_of_every_total(): void
+    {
+        Gate::before(fn () => true);
+        $this->actingAs(User::factory()->create(['is_active' => true]));
+        $kept = $this->booking();
+        $cancelled = $this->booking();
+        $refunded = $this->booking();
+        foreach ([$kept, $cancelled, $refunded] as $booking) {
+            $this->scan($booking->attendees[0]->ticket_number)->assertOk();
+        }
+        $cancelled->cancel();
+        $refunded->refund();
+        $this->assertSame(3, TicketEntry::count()); // the log itself is kept
+
+        $stats = (fn () => $this->getStats())->call(new BookingOverviewWidget);
+        $card = collect($stats)->first(fn ($stat) => $stat->getLabel() === __('widgets.booking_overview.total_entries'));
+        $this->assertSame('1', $card->getValue());
+        $this->assertSame(1, array_sum($card->getChart()));
+
+        $this->assertSame(1, Livewire::test(TodayEntriesWidget::class)->instance()->todayStats()->first()['entries']);
+        $this->assertSame(1, EventInsightsReport::build($this->event, now()->subDay(), now())['totalEntries']);
+        $this->assertSame(1, Livewire::test(Reports::class)->instance()->getReportData()['totalEntries']);
+        $this->assertSame(1, Livewire::test(VisitorReport::class)->instance()->getReportData()['totalEntries']);
+
+        $gate = Livewire::test(GateEntriesReport::class)
+            ->removeTableFilters()
+            ->assertCanSeeTableRecords($kept->attendees)
+            ->assertCanNotSeeTableRecords($cancelled->attendees->concat($refunded->attendees));
+        $this->assertSame(1, $gate->instance()->summary()['entries']);
+    }
+
     public function test_admin_saves_gate_settings_and_the_token_stays_out_of_the_api(): void
     {
         Gate::before(fn () => true);

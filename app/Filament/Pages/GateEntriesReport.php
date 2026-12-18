@@ -48,6 +48,7 @@ class GateEntriesReport extends Page implements HasTable
     {
         return $table
             ->query(BookingAttendee::query()
+                ->countedInEntries()
                 ->has('entries')
                 ->with('booking.event')
                 ->withCount('entries')
@@ -109,7 +110,7 @@ class GateEntriesReport extends Page implements HasTable
     // The summary follows the event and date filters but ignores the minimum-entries filter.
     public function summary(): array
     {
-        $tickets = $this->forDates($this->forEvent(BookingAttendee::query(), $this->tableFilters['event']['value'] ?? null), $this->tableFilters['ticket_date'] ?? []);
+        $tickets = $this->forDates($this->forEvent(BookingAttendee::countedInEntries(), $this->tableFilters['event']['value'] ?? null), $this->tableFilters['ticket_date'] ?? []);
         // shortcut: loads every entry time into memory, move the counts into SQL if one filter covers 100k+ entries.
         $entries = TicketEntry::whereIn('booking_attendee_id', $tickets->select('id'))->get(['booking_attendee_id', 'entered_at']);
         $perTicket = $entries->countBy('booking_attendee_id');

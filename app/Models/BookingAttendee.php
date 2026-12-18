@@ -97,6 +97,12 @@ class BookingAttendee extends Model
         });
     }
 
+    // Tickets whose entries count in totals: not cancelled, refunded or pending bookings.
+    public function scopeCountedInEntries($query)
+    {
+        return $query->whereHas('booking', fn ($q) => $q->whereIn('status', [Booking::STATUS_CONFIRMED, Booking::STATUS_CHECKED_IN]));
+    }
+
     // Relationships
     public function booking()
     {

@@ -56,7 +56,8 @@ class BookingOverviewWidget extends BaseWidget
             ->sum('total_price')
         )->toArray();
 
-        $entriesTrend = collect(range(6, 0))->map(fn ($d) => TicketEntry::whereDate('entered_at', Carbon::today()->subDays($d))->count()
+        $entries = TicketEntry::whereIn('booking_attendee_id', BookingAttendee::countedInEntries()->select('id'));
+        $entriesTrend = collect(range(6, 0))->map(fn ($d) => (clone $entries)->whereDate('entered_at', Carbon::today()->subDays($d))->count()
         )->toArray();
 
         return [
@@ -95,7 +96,7 @@ class BookingOverviewWidget extends BaseWidget
                 ->descriptionIcon('heroicon-m-qr-code')
                 ->color('gray'),
 
-            Stat::make(__('widgets.booking_overview.total_entries'), number_format(TicketEntry::count()))
+            Stat::make(__('widgets.booking_overview.total_entries'), number_format($entries->count()))
                 ->description(__('widgets.booking_overview.entries_today', ['count' => end($entriesTrend)]))
                 ->descriptionIcon('heroicon-m-arrow-right-end-on-rectangle')
                 ->chart($entriesTrend)

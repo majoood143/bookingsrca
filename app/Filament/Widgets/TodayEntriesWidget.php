@@ -37,7 +37,7 @@ class TodayEntriesWidget extends BaseWidget
         $eventIds = Booking::whereDate('event_date', today())->whereIn('status', ['confirmed', 'checked_in'])->distinct()->pluck('event_id');
 
         return Event::whereIn('id', $eventIds)->orderBy('start_date')->get()->map(function (Event $event) {
-            $tickets = BookingAttendee::whereHas('booking', fn ($q) => $q->where('event_id', $event->id));
+            $tickets = BookingAttendee::countedInEntries()->whereHas('booking', fn ($q) => $q->where('event_id', $event->id));
             $entries = TicketEntry::whereIn('booking_attendee_id', (clone $tickets)->select('id'))
                 ->whereDate('entered_at', today())
                 ->get(['booking_attendee_id', 'entered_at']);
@@ -47,7 +47,7 @@ class TodayEntriesWidget extends BaseWidget
             return [
                 'event' => $event,
                 'entries' => $entries->count(),
-                'holders' => $tickets->whereHas('booking', fn ($q) => $q->whereDate('event_date', today())->whereIn('status', ['confirmed', 'checked_in']))->count(),
+                'holders' => $tickets->whereHas('booking', fn ($q) => $q->whereDate('event_date', today()))->count(),
                 'came_in' => $perTicket->count(),
                 'returned' => $perTicket->filter(fn ($n) => $n > 1)->count(),
                 'hourly' => collect(range(0, now()->hour))->map(fn ($h) => $perHour[$h] ?? 0)->all(),

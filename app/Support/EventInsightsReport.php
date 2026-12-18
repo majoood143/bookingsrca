@@ -78,7 +78,7 @@ class EventInsightsReport
             'cancelledCount' => $cancelledCount,
             'checkedInCount' => $checkedInCount,
             // Whole event, not just bookings made in this period.
-            'totalEntries' => TicketEntry::whereIn('booking_attendee_id', BookingAttendee::select('id')
+            'totalEntries' => TicketEntry::whereIn('booking_attendee_id', BookingAttendee::countedInEntries()->select('id')
                 ->whereIn('booking_id', $event->bookings()->select('id')))->count(),
             'totalRevenue' => $totalRevenue,
             'totalAttendees' => $totalAttendees,

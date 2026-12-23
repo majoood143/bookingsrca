@@ -41,6 +41,7 @@ class TicketType extends Model
         'sale_start_date' => 'date',
         'sale_end_date' => 'date',
         'is_active' => 'boolean',
+        'is_system' => 'boolean',
     ];
 
     // Relationships

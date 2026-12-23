@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Event;
 use App\Models\ExtraService;
 use App\Models\TicketType;
 use App\Models\TimeSlot;
@@ -96,28 +97,9 @@ class SeatAllocationService
             $lockedTicketTypes->put($typeId, $ticketType);
 
             if (! empty($extraServiceCounts[$typeId])) {
-                $services = ExtraService::whereIn('id', array_keys($extraServiceCounts[$typeId]))
-                    ->where('event_id', $eventId)
-                    ->lockForUpdate()
-                    ->get()
-                    ->keyBy('id');
-
-                foreach ($extraServiceCounts[$typeId] as $serviceId => $count) {
-                    if ($count <= 0) {
-                        continue;
-                    }
-
-                    $service = $services[$serviceId] ?? null;
-
-                    if (! $service || ($enforceCapacity && ! $service->isAvailable($count))) {
-                        throw new Exception(__('Service :name is not available.', [
-                            'name' => $service?->getTranslation('name', app()->getLocale()) ?? '',
-                        ]));
-                    }
-
-                    $servicesPrice += ($service->price ?? 0) * $count;
-                    $lockedExtraServices->put($serviceId, $service);
-                }
+                [$services, $price] = $this->lockExtraServices($eventId, $extraServiceCounts[$typeId], $enforceCapacity);
+                $servicesPrice += $price;
+                $lockedExtraServices = $lockedExtraServices->union($services);
             }
         }
 
@@ -128,5 +110,114 @@ class SeatAllocationService
             'ticketPrice' => $ticketPrice,
             'servicesPrice' => $servicesPrice,
         ];
+    }
+
+    /**
+     * Locks and prices back-to-back slots of a time-rental event as one booking.
+     * Same contract as lockAndPrice(): call inside the caller's DB::transaction().
+     *
+     * @param  array<int,int>  $timeSlotIds
+     * @param  array<int,int>  $extraServiceCounts  [serviceId => count], priced once per booking
+     * @param  callable|null  $afterSlotsLocked  receives the locked slots (time order) before the capacity check
+     * @return array{timeSlots: Collection<int,TimeSlot>, slotPrices: array<int,float>, ticketType: TicketType,
+     *               extraServices: Collection<int,ExtraService>, ticketPrice: float, servicesPrice: float}
+     *
+     * @throws Exception when a slot is missing, not contiguous, not an allowed duration or taken
+     */
+    public function lockAndPriceRental(
+        int $eventId,
+        array $timeSlotIds,
+        array $extraServiceCounts = [],
+        bool $enforceCapacity = true,
+        ?callable $afterSlotsLocked = null,
+    ): array {
+        $event = Event::with('rentalPriceRules')->findOrFail($eventId);
+        $ids = array_values(array_unique(array_map('intval', $timeSlotIds)));
+
+        // Locked in id order, the same order createForSlots() uses, so concurrent sales can't deadlock.
+        $slots = TimeSlot::where('event_id', $eventId)->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+
+        if (! $event->isTimeRental() || $ids === [] || $slots->count() !== count($ids)) {
+            throw new Exception(__('Time slot is no longer available.'));
+        }
+
+        $slots = $slots->sortBy(fn (TimeSlot $s) => $s->getRawOriginal('start_time'))->values();
+        $hm = fn (TimeSlot $s, string $col) => substr($s->getRawOriginal($col), 0, 5);
+
+        foreach ($slots as $i => $slot) {
+            $previous = $slots[$i - 1] ?? null;
+            if ($previous && (! $previous->date->isSameDay($slot->date) || $hm($previous, 'end_time') !== $hm($slot, 'start_time'))) {
+                throw new Exception(__('booking.rental.not_contiguous'));
+            }
+        }
+
+        if (! in_array($slots->count() * (int) $event->rental_slot_minutes, array_map('intval', $event->rental_durations ?? []), true)) {
+            throw new Exception(__('booking.rental.duration_not_allowed'));
+        }
+
+        if ($afterSlotsLocked) {
+            $afterSlotsLocked($slots);
+        }
+
+        if ($enforceCapacity && $slots->contains(fn (TimeSlot $s) => ! $s->isAvailable(1))) {
+            throw new Exception(__('Time slot is not available for the requested quantity.'));
+        }
+
+        $ticketType = TicketType::whereKey($event->rentalTicketType()->id)->lockForUpdate()->first();
+
+        $slotPrices = $slots->mapWithKeys(fn (TimeSlot $s) => [
+            $s->id => round($event->rentalPricePerHourAt($s->date, $hm($s, 'start_time')) * $event->rental_slot_minutes / 60, 3),
+        ])->all();
+
+        [$extraServices, $servicesPrice] = $this->lockExtraServices($eventId, $extraServiceCounts, $enforceCapacity);
+
+        return [
+            'timeSlots' => $slots,
+            'slotPrices' => $slotPrices,
+            'ticketType' => $ticketType,
+            'extraServices' => $extraServices,
+            'ticketPrice' => round(array_sum($slotPrices), 3),
+            'servicesPrice' => $servicesPrice,
+        ];
+    }
+
+    /**
+     * @param  array<int,int>  $counts  [serviceId => count]
+     * @return array{0: Collection<int,ExtraService>, 1: float}
+     */
+    private function lockExtraServices(int $eventId, array $counts, bool $enforceCapacity): array
+    {
+        $locked = collect();
+        $price = 0;
+
+        if (empty($counts)) {
+            return [$locked, $price];
+        }
+
+        // Scoped to the event: the ids come from the client.
+        $services = ExtraService::whereIn('id', array_keys($counts))
+            ->where('event_id', $eventId)
+            ->lockForUpdate()
+            ->get()
+            ->keyBy('id');
+
+        foreach ($counts as $serviceId => $count) {
+            if ($count <= 0) {
+                continue;
+            }
+
+            $service = $services[$serviceId] ?? null;
+
+            if (! $service || ($enforceCapacity && ! $service->isAvailable($count))) {
+                throw new Exception(__('Service :name is not available.', [
+                    'name' => $service?->getTranslation('name', app()->getLocale()) ?? '',
+                ]));
+            }
+
+            $price += ($service->price ?? 0) * $count;
+            $locked->put($serviceId, $service);
+        }
+
+        return [$locked, $price];
     }
 }

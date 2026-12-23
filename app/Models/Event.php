@@ -374,6 +374,23 @@ class Event extends Model
         return $times;
     }
 
+    public function rentalPriceRules()
+    {
+        return $this->hasMany(RentalPriceRule::class);
+    }
+
+    // Hourly price of a slot starting at $startTime on $date: a rule for that weekday wins
+    // over an every-day rule; no rule = the base price.
+    public function rentalPricePerHourAt(Carbon $date, string $startTime): float
+    {
+        $rule = $this->rentalPriceRules
+            ->filter(fn (RentalPriceRule $r) => $r->covers($date->dayOfWeek, $startTime))
+            ->sortBy(fn (RentalPriceRule $r) => $r->days_of_week === null ? 1 : 0)
+            ->first();
+
+        return (float) ($rule?->price_per_hour ?? $this->rental_base_price_per_hour ?? 0);
+    }
+
     // The one hidden "rate" every rental booking's attendee is sold on (never listed: inactive).
     public function rentalTicketType(): TicketType
     {

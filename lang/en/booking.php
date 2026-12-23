@@ -505,4 +505,8 @@ return [
         'no_email' => 'No email on file',
     ],
 
+    'rental' => [
+        'not_contiguous' => 'The selected times must follow each other on the same day.',
+        'duration_not_allowed' => 'Please choose one of the allowed durations.',
+    ],
 ];

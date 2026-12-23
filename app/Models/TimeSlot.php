@@ -18,6 +18,7 @@ class TimeSlot extends Model
     protected $fillable = [
         'event_id',
         'date',
+        'business_date',
         'start_time',
         'end_time',
         'label',
@@ -41,6 +42,7 @@ class TimeSlot extends Model
 
     protected $casts = [
         'date' => 'date',
+        'business_date' => 'date',
         'start_time' => 'datetime:H:i',
         'end_time' => 'datetime:H:i',
         'is_active' => 'boolean',
@@ -58,6 +60,35 @@ class TimeSlot extends Model
     public function setDateAttribute($value): void
     {
         $this->attributes['date'] = $value ? Carbon::parse($value)->format('Y-m-d') : $value;
+    }
+
+    public function setBusinessDateAttribute($value): void
+    {
+        $this->attributes['business_date'] = $value ? Carbon::parse($value)->format('Y-m-d') : $value;
+    }
+
+    protected static function booted(): void
+    {
+        // Every slot not sold under the evening before is sold under its own date.
+        static::saving(function (TimeSlot $slot) {
+            if ($slot->business_date === null || ($slot->isDirty('date') && ! $slot->isDirty('business_date'))) {
+                $slot->business_date = $slot->date;
+            }
+        });
+    }
+
+    // A court's hour past midnight, sold under the evening before.
+    public function isAfterMidnight(): bool
+    {
+        return $this->business_date !== null && ! $this->business_date->isSameDay($this->date);
+    }
+
+    // Start as minutes from the start of the business day (after midnight = 24:00 and up).
+    public function businessMinutes(): int
+    {
+        $raw = $this->getRawOriginal('start_time') ?? $this->attributes['start_time'];
+
+        return (int) substr($raw, 0, 2) * 60 + (int) substr($raw, 3, 2) + ($this->isAfterMidnight() ? 1440 : 0);
     }
 
     // Relationships

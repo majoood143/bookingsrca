@@ -26,13 +26,20 @@ class RentalPriceRule extends Model
         return $this->belongsTo(Event::class);
     }
 
-    // Whether a slot starting at $startTime ('H:i[:s]') on $dayOfWeek is priced by this rule.
-    public function covers(int $dayOfWeek, string $startTime): bool
+    // Whether a slot starting $minutes into the business day $dayOfWeek is priced by this rule.
+    // An end at or before the start runs past midnight; an after-midnight slot (minutes from
+    // 1440) also matches a rule written on the clock, e.g. 00:00-02:00.
+    public function covers(int $dayOfWeek, int $minutes): bool
     {
-        $hm = fn (string $t) => substr($t, 0, 5);
+        $toMinutes = fn (string $t) => (int) substr($t, 0, 2) * 60 + (int) substr($t, 3, 2);
+        $start = $toMinutes($this->start_time);
+        $end = $toMinutes($this->end_time);
+        if ($end <= $start) {
+            $end += 1440;
+        }
+        $within = fn (int $m) => $start <= $m && $m < $end;
 
         return ($this->days_of_week === null || in_array($dayOfWeek, array_map('intval', $this->days_of_week), true))
-            && $hm($this->start_time) <= $hm($startTime)
-            && $hm($startTime) < $hm($this->end_time);
+            && ($within($minutes) || ($minutes >= 1440 && $within($minutes - 1440)));
     }
 }

@@ -74,7 +74,7 @@ class TimeRentalEventFormTest extends TestCase
             ])
             ->call('save')->assertHasNoFormErrors();
 
-        $this->assertSame(20.0, $this->event->fresh()->rentalPricePerHourAt(today(), '18:00'));
+        $this->assertSame(20.0, $this->event->fresh()->rentalSlotPrice($this->rentalSlot($this->event, today()->format('Y-m-d'), '18:00')));
     }
 
     public function test_overlapping_price_rules_are_rejected(): void

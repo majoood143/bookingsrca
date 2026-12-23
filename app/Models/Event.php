@@ -322,41 +322,52 @@ class Event extends Model
                 if ($date > $horizon) {
                     break;
                 }
-                foreach ($this->rentalSlotTimesFor(Carbon::parse($date), $length) as [$start, $end]) {
-                    $wanted["{$date} {$start}"] = [$date, $start, $end];
+                foreach ($this->rentalSlotTimesFor(Carbon::parse($date), $length) as [$day, $start, $end]) {
+                    // Two business days can't both sell the same hour: the first one keeps it.
+                    $wanted["{$day} {$start}"] ??= [$date, $day, $start, $end];
                 }
             }
 
-            $existing = $this->timeSlots()->where('date', '>=', today()->format('Y-m-d'))
+            // By business date: last night's after-midnight hours (dated today) are still on sale.
+            $existing = $this->timeSlots()->where('business_date', '>=', today()->format('Y-m-d'))
                 ->withCount(['bookings', 'rentalBookings'])->get();
 
             $booked = [];
             foreach ($existing as $slot) {
-                if ($slot->bookings_count || $slot->rental_bookings_count) {
-                    $booked[] = [$slot->date->format('Y-m-d'), substr($slot->getRawOriginal('start_time'), 0, 5), substr($slot->getRawOriginal('end_time'), 0, 5)];
+                $held = $slot->bookings_count || $slot->rental_bookings_count;
+                if ($held) {
+                    $booked[] = [$slot->getStartDateTime(), $slot->getEndDateTime()];
                 }
 
                 $key = $slot->date->format('Y-m-d').' '.substr($slot->getRawOriginal('start_time'), 0, 5).':00';
-                $fits = isset($wanted[$key]) && substr($slot->getRawOriginal('end_time'), 0, 5).':00' === $wanted[$key][2];
+                $fits = isset($wanted[$key])
+                    && substr($slot->getRawOriginal('end_time'), 0, 5).':00' === $wanted[$key][3]
+                    && $slot->business_date?->format('Y-m-d') === $wanted[$key][0];
 
                 if ($fits) {
                     unset($wanted[$key]);
-                } elseif ($slot->bookings_count || $slot->rental_bookings_count) {
+                } elseif ($held) {
                     $slot->update(['is_active' => false]);
-                } elseif ($slot->date->format('Y-m-d') <= $horizon) {
+                } elseif ($slot->business_date->format('Y-m-d') <= $horizon) {
                     $slot->delete();
                 }
             }
 
-            foreach ($wanted as [$date, $start, $end]) {
+            foreach ($wanted as [$business, $day, $start, $end]) {
+                $from = Carbon::parse("{$day} {$start}");
+                $until = Carbon::parse("{$day} {$end}");
+                if ($until->lte($from)) {
+                    $until->addDay();
+                }
+
                 // A new grid (other slot length or hours) must not sell time a booked slot holds.
-                $clashes = collect($booked)->contains(fn ($b) => $b[0] === $date && substr($start, 0, 5) < $b[2] && $b[1] < substr($end, 0, 5));
-                if ($clashes) {
+                if (collect($booked)->contains(fn ($b) => $from->lt($b[1]) && $b[0]->lt($until))) {
                     continue;
                 }
 
                 $this->timeSlots()->create([
-                    'date' => $date,
+                    'date' => $day,
+                    'business_date' => $business,
                     'start_time' => $start,
                     'end_time' => $end,
                     'max_attendees' => 1,
@@ -367,7 +378,8 @@ class Event extends Model
         });
     }
 
-    // [[start 'H:i:s', end 'H:i:s'], …] for one date; close '24:00' = midnight.
+    // [[date 'Y-m-d', start 'H:i:s', end 'H:i:s'], …] sold under business day $date. A close at or
+    // before the open means the next day: those hours get the next calendar date.
     protected function rentalSlotTimesFor(Carbon $date, int $length): array
     {
         $hours = ($this->rental_opening_hours ?? [])[(string) $date->dayOfWeek] ?? null;
@@ -378,9 +390,22 @@ class Event extends Model
         $toMinutes = fn (string $t) => (int) substr($t, 0, 2) * 60 + (int) substr($t, 3, 2);
         $toTime = fn (int $m) => sprintf('%02d:%02d:00', intdiv($m, 60), $m % 60);
 
+        $open = $toMinutes($hours['open']);
+        $close = $toMinutes($hours['close']);
+        if ($close <= $open) {
+            $close += 1440;
+        }
+
         $times = [];
-        for ($m = $toMinutes($hours['open']); $m + $length <= $toMinutes($hours['close']); $m += $length) {
-            $times[] = [$toTime($m), $toTime($m + $length)];
+        for ($m = $open; $m + $length <= $close; $m += $length) {
+            $next = $m >= 1440;
+            $end = $m + $length - ($next ? 1440 : 0);
+            $times[] = [
+                ($next ? $date->copy()->addDay() : $date)->format('Y-m-d'),
+                $toTime($m % 1440),
+                // A slot ending at midnight keeps '24:00'; one crossing it ends on the next day's clock.
+                $toTime($end > 1440 ? $end - 1440 : $end),
+            ];
         }
 
         return $times;
@@ -391,20 +416,24 @@ class Event extends Model
         return $this->hasMany(RentalPriceRule::class);
     }
 
-    // Hourly price of a slot starting at $startTime on $date: a rule for that weekday wins
-    // over an every-day rule; no rule = the base price.
-    public function rentalPricePerHourAt(Carbon $date, string $startTime): float
+    // What one rental slot costs: the hourly price on its business day (a weekday rule wins
+    // over an every-day rule; no rule = the base price) for the slot's length.
+    public function rentalSlotPrice(TimeSlot $slot): float
     {
+        $day = $slot->business_date->dayOfWeek;
+        $minutes = $slot->businessMinutes();
+
         $rule = $this->rentalPriceRules
-            ->filter(fn (RentalPriceRule $r) => $r->covers($date->dayOfWeek, $startTime))
+            ->filter(fn (RentalPriceRule $r) => $r->covers($day, $minutes))
             ->sortBy(fn (RentalPriceRule $r) => $r->days_of_week === null ? 1 : 0)
             ->first();
 
-        return (float) ($rule?->price_per_hour ?? $this->rental_base_price_per_hour ?? 0);
+        return round((float) ($rule?->price_per_hour ?? $this->rental_base_price_per_hour ?? 0) * (int) $this->rental_slot_minutes / 60, 3);
     }
 
-    // The back-to-back slots covering $minutes from $start on its date, or null when the run
-    // isn't an allowed duration or runs past closing. Availability is the caller's check.
+    // The back-to-back slots covering $minutes from $start on its business day (midnight may fall
+    // inside), or null when the run isn't an allowed duration or runs past closing.
+    // Availability is the caller's check.
     public function rentalRunFrom(TimeSlot $start, int $minutes): ?Collection
     {
         $length = (int) $this->rental_slot_minutes;
@@ -413,21 +442,28 @@ class Event extends Model
         }
 
         $count = intdiv($minutes, $length);
-        $slots = $this->timeSlots()
-            ->where('date', $start->date->format('Y-m-d'))
-            ->where('start_time', '>=', $start->getRawOriginal('start_time'))
-            ->orderBy('start_time')
-            ->limit($count)
+        $day = $this->timeSlots()
+            ->where('business_date', $start->business_date->format('Y-m-d'))
+            ->orderBy('date')->orderBy('start_time')
             ->get();
 
+        $from = $day->search(fn (TimeSlot $slot) => $slot->id === $start->id);
+        $slots = $from === false ? collect() : $day->slice($from, $count)->values();
+
+        return $slots->count() === $count && static::rentalSlotsAreBackToBack($slots) ? $slots : null;
+    }
+
+    // Each slot starts the moment the one before it ends (real date and time, across midnight too).
+    public static function rentalSlotsAreBackToBack(Collection $slots): bool
+    {
         foreach ($slots as $i => $slot) {
             $previous = $slots[$i - 1] ?? null;
-            if ($previous && substr($previous->getRawOriginal('end_time'), 0, 5) !== substr($slot->getRawOriginal('start_time'), 0, 5)) {
-                return null;
+            if ($previous && ! $previous->getEndDateTime()->eq($slot->getStartDateTime())) {
+                return false;
             }
         }
 
-        return $slots->count() === $count ? $slots : null;
+        return true;
     }
 
     // What a customer pays online for a rental of $total: the deposit, never more than the total.

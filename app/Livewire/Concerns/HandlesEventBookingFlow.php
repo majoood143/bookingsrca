@@ -554,18 +554,15 @@ trait HandlesEventBookingFlow
         }
 
         return TimeSlot::findMany(rescue(fn () => $this->rentalSlotIds(), [], false))
-            ->sortBy(fn (TimeSlot $s) => $s->getRawOriginal('start_time'))->values();
+            ->sortBy(fn (TimeSlot $s) => $s->getStartDateTime())->values();
     }
 
     // Display only: the booking is priced again under lock by lockAndPriceRental().
     protected function rentalSlotsPrice(): float
     {
-        $length = (int) $this->event->rental_slot_minutes;
         $this->event->loadMissing('rentalPriceRules');
 
-        return round($this->pickedRentalSlots()->sum(
-            fn (TimeSlot $slot) => round($this->event->rentalPricePerHourAt($slot->date, $slot->getRawOriginal('start_time')) * $length / 60, 3)
-        ), 3);
+        return round($this->pickedRentalSlots()->sum(fn (TimeSlot $slot) => $this->event->rentalSlotPrice($slot)), 3);
     }
 
     // Summary lines for a rental: time range, rental price, paid now vs. at the field.

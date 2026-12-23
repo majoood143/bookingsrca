@@ -143,14 +143,11 @@ class SeatAllocationService
             throw new Exception(__('Time slot is no longer available.'));
         }
 
-        $slots = $slots->sortBy(fn (TimeSlot $s) => $s->getRawOriginal('start_time'))->values();
-        $hm = fn (TimeSlot $s, string $col) => substr($s->getRawOriginal($col), 0, 5);
+        $slots = $slots->sortBy(fn (TimeSlot $s) => $s->getStartDateTime())->values();
+        $oneDay = $slots->every(fn (TimeSlot $s) => $s->business_date->isSameDay($slots->first()->business_date));
 
-        foreach ($slots as $i => $slot) {
-            $previous = $slots[$i - 1] ?? null;
-            if ($previous && (! $previous->date->isSameDay($slot->date) || $hm($previous, 'end_time') !== $hm($slot, 'start_time'))) {
-                throw new Exception(__('booking.rental.not_contiguous'));
-            }
+        if (! $oneDay || ! Event::rentalSlotsAreBackToBack($slots)) {
+            throw new Exception(__('booking.rental.not_contiguous'));
         }
 
         if (! in_array($slots->count() * (int) $event->rental_slot_minutes, array_map('intval', $event->rental_durations ?? []), true)) {
@@ -168,7 +165,7 @@ class SeatAllocationService
         $ticketType = TicketType::whereKey($event->rentalTicketType()->id)->lockForUpdate()->first();
 
         $slotPrices = $slots->mapWithKeys(fn (TimeSlot $s) => [
-            $s->id => round($event->rentalPricePerHourAt($s->date, $hm($s, 'start_time')) * $event->rental_slot_minutes / 60, 3),
+            $s->id => $event->rentalSlotPrice($s),
         ])->all();
 
         [$extraServices, $servicesPrice] = $this->lockExtraServices($eventId, $extraServiceCounts, $enforceCapacity);

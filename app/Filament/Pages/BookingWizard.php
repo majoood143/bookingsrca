@@ -765,9 +765,7 @@ class BookingWizard extends Page implements HasForms
         if ($rental = self::rentalEvent($get($prefix.'event_id'))) {
             // Display only: createRental() prices again under lock.
             $rental->load('rentalPriceRules');
-            $ticketPrice = TimeSlot::findMany(self::rentalSlotIds($get, $prefix))->sum(fn (TimeSlot $slot) => round(
-                $rental->rentalPricePerHourAt($slot->date, $slot->getRawOriginal('start_time')) * $rental->rental_slot_minutes / 60, 3
-            ));
+            $ticketPrice = TimeSlot::findMany(self::rentalSlotIds($get, $prefix))->sum(fn (TimeSlot $slot) => $rental->rentalSlotPrice($slot));
         } else {
             // Every slot is a full-price booking of its own.
             $slotCount = max(1, count(self::selectedSlotIds($get($prefix.'time_slot_id'), $get($prefix.'extra_time_slot_ids'))));

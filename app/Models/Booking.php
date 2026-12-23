@@ -56,6 +56,7 @@ class Booking extends Model
         'ticket_price',
         'services_price',
         'total_price',
+        'online_amount_due',
         'promo_code_id',
         'discount_amount',
         'source',
@@ -84,6 +85,7 @@ class Booking extends Model
         'ticket_price' => 'decimal:3',
         'services_price' => 'decimal:3',
         'total_price' => 'decimal:3',
+        'online_amount_due' => 'decimal:3',
         'discount_amount' => 'decimal:3',
         'confirmed_at' => 'datetime',
         'cancelled_at' => 'datetime',
@@ -223,6 +225,12 @@ class Booking extends Model
     public function getTotalPaidAttribute(): float
     {
         return (float) $this->payments()->sum('amount');
+    }
+
+    // What the gateways charge: the rental deposit stored at booking time, else the total.
+    public function amountDueOnline(): float
+    {
+        return (float) ($this->online_amount_due ?? $this->total_price);
     }
 
     public function getBalanceDueAttribute(): float

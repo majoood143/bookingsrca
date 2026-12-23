@@ -161,6 +161,9 @@ class ThawaniService
             'cancelled' => match (true) {
                 // Already flagged (or settled) by an earlier pass — don't re-alert on every sweep.
                 $booking->payment_status === 'paid' => self::ACTION_NONE,
+                // A deposit already taken online (partial) is just as settled.
+                $booking->payment_status === 'partial'
+                    && $booking->payments()->whereIn('payment_method', array_keys(self::PAYMENT_NOTES))->exists() => self::ACTION_NONE,
                 // Cancelled before cancellation_source existed: leave it exactly as it is.
                 $booking->cancellation_source === null => self::ACTION_NONE,
                 ! $booking->isSystemCancelled() => self::ACTION_ADMIN_CANCELLED,
@@ -201,7 +204,7 @@ class ThawaniService
 
             switch ($action) {
                 case self::ACTION_CONFIRM:
-                    $locked->update(['payment_status' => 'paid', 'payment_reference' => $reference]);
+                    $locked->update(['payment_status' => $this->paidStatus($locked), 'payment_reference' => $reference]);
                     $this->recordPayment($locked, $reference, $gateway);
                     $locked->confirm($notify);
                     break;
@@ -210,7 +213,7 @@ class ThawaniService
                     $locked->update([
                         'cancelled_at' => null,
                         'cancellation_source' => null,
-                        'payment_status' => 'paid',
+                        'payment_status' => $this->paidStatus($locked),
                         'payment_reference' => $reference,
                     ]);
                     $this->recordPayment($locked, $reference, $gateway);
@@ -251,7 +254,7 @@ class ThawaniService
                         'confirmed_at' => $locked->updated_at ?? now(),
                         'cancelled_at' => null,
                         'cancellation_source' => null,
-                        'payment_status' => 'paid',
+                        'payment_status' => $this->paidStatus($locked),
                         'payment_reference' => $locked->payment_reference ?? $reference,
                     ]);
                     $this->recordPayment($locked, $reference, $gateway);
@@ -273,12 +276,18 @@ class ThawaniService
         'ccavenue' => 'Online payment via CCAvenue (Bank Muscat).',
     ];
 
+    // A rental deposit leaves the rest to pay at the field.
+    private function paidStatus(Booking $booking): string
+    {
+        return $booking->amountDueOnline() < (float) $booking->total_price ? 'partial' : 'paid';
+    }
+
     private function recordPayment(Booking $booking, ?string $reference, string $gateway): void
     {
         $booking->payments()->firstOrCreate(
             ['payment_method' => $gateway],
             [
-                'amount' => $booking->total_price,
+                'amount' => $booking->amountDueOnline(),
                 'reference' => $reference,
                 'notes' => self::PAYMENT_NOTES[$gateway] ?? null,
             ]

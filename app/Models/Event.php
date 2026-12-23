@@ -391,6 +391,19 @@ class Event extends Model
         return (float) ($rule?->price_per_hour ?? $this->rental_base_price_per_hour ?? 0);
     }
 
+    // What a customer pays online for a rental of $total: the deposit, never more than the total.
+    public function rentalDepositFor(float $total): float
+    {
+        if ($this->rental_payment_mode !== self::RENTAL_PAYMENT_DEPOSIT) {
+            return round($total, 3);
+        }
+
+        $value = (float) $this->rental_deposit_value;
+        $deposit = $this->rental_deposit_type === 'fixed' ? $value : $total * $value / 100;
+
+        return round(min($deposit, $total), 3);
+    }
+
     // The one hidden "rate" every rental booking's attendee is sold on (never listed: inactive).
     public function rentalTicketType(): TicketType
     {

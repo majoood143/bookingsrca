@@ -506,6 +506,8 @@ return [
     ],
 
     'rental' => [
+        'deposit_line' => 'Field rental deposit',
+        'full_line' => 'Field rental',
         'not_contiguous' => 'The selected times must follow each other on the same day.',
         'duration_not_allowed' => 'Please choose one of the allowed durations.',
     ],

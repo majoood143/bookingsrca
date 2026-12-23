@@ -97,6 +97,11 @@
                         class="text-gray-700">{{ \Carbon\Carbon::parse($selectedDate)->locale(app()->getLocale())->translatedFormat('l, F j, Y') }}</strong>
                 </p>
 
+                @php $rentalStarts = $this->isRentalFlow() ? $this->rentalStartableSlotIds($timeSlots) : null; @endphp
+                @if ($rentalStarts !== null)
+                    @include('livewire.partials.rental-duration-picker')
+                @endif
+
                 <div class="grid grid-cols-1 gap-4 sm:grid-cols-2" wire:loading.class="opacity-50 pointer-events-none">
                     @php $capacityOk = $enforceCapacity ?? true; @endphp
                     @foreach ($timeSlots as $slot)
@@ -107,8 +112,8 @@
                              they'd say. Only the public web flow, which does enforce capacity,
                              renders any of it. --}}
                         @php
-                            $clickable = $capacityOk ? $slot->isAvailable() : true;
-                            $showCapacity = $capacityOk && $slot->showsCapacityOnline();
+                            $clickable = $rentalStarts !== null ? in_array($slot->id, $rentalStarts, true) : ($capacityOk ? $slot->isAvailable() : true);
+                            $showCapacity = $rentalStarts === null && $capacityOk && $slot->showsCapacityOnline();
                         @endphp
                         <button wire:click="{{ $clickable ? 'selectSlot(' . $slot->id . ')' : '' }}"
                             {{ !$clickable ? 'disabled' : '' }}
@@ -693,7 +698,7 @@
                                         <p class="text-xs text-gray-400 uppercase tracking-wider font-bold mb-0.5">
                                             {{ __('event_booking.summary.time') }}</p>
                                         <p class="font-medium text-gray-800">
-                                            <span dir="ltr">{{ $showSlotEndTime ? $timeSlots->find($selectedSlot)?->getTimeRange() : $timeSlots->find($selectedSlot)?->getStartTimeLabel() }}</span>
+                                            <span dir="ltr">{{ $this->rentalSummary()['range'] ?? ($showSlotEndTime ? $timeSlots->find($selectedSlot)?->getTimeRange() : $timeSlots->find($selectedSlot)?->getStartTimeLabel()) }}</span>
                                         </p>
                                         @php $summarySlot = $timeSlots->find($selectedSlot); @endphp
                                         @if ($summarySlot && ($kioskMode ?? false ? $summarySlot->showsLabelAtKiosk() : $summarySlot->showsLabelOnline()))
@@ -705,6 +710,9 @@
 
 
 
+@if ($rentalSummary = $this->rentalSummary())
+    @include('livewire.partials.rental-summary-lines')
+@else
                                 {{-- Tickets breakdown --}}
                                 <div class="pt-3 border-t border-gray-100">
                                     <p class="mb-2 text-xs font-bold tracking-wider text-gray-400 uppercase">
@@ -734,6 +742,7 @@
                                         @endif
                                     @endforeach
                                 </div>
+@endif
 
                                 {{-- Attendees breakdown --}}
                                 @if (count($attendees))
@@ -792,6 +801,7 @@
                                     <span
                                         class="text-2xl font-black text-green-700">@include('partials.currency-amount', ['amount' => $totalPrice, 'free' => true])</span>
                                 </div>
+                                @include('livewire.partials.rental-pay-split')
 
                             </div>
                         </div>

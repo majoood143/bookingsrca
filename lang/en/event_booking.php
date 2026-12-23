@@ -298,4 +298,16 @@ return [
         'refunded' => 'Refunded',
     ],
 
+    'rental' => [
+        'not_available' => 'That time is not available: one of the hours is taken or past closing. Please choose another start time or a shorter duration.',
+        'duration' => 'Duration',
+        'minutes' => ':count min',
+        'hours' => ':count h',
+        'pick_start' => 'Choose a start time',
+        'time' => 'Time',
+        'rental' => 'Field rental',
+        'pay_now' => 'Pay now',
+        'pay_at_field' => 'Pay at the field',
+        'total' => 'Total',
+    ],
 ];

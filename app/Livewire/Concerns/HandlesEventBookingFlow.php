@@ -39,6 +39,10 @@ trait HandlesEventBookingFlow
 
     public $selectedSlot = null;
 
+    // Time rental: minutes the customer wants (one of the event's rental_durations);
+    // $selectedSlot is then the first slot. Re-checked server-side on every use.
+    public ?int $rentalDuration = null;
+
     /** @var array [ticket_type_id => qty] */
     public $ticketQuantities = [];
 
@@ -205,6 +209,11 @@ trait HandlesEventBookingFlow
 
     protected function loadedTicketTypes(): Collection
     {
+        // A rental sells one hidden "Field rental" rate; it stands in for the ticket types.
+        if ($this->isRentalFlow()) {
+            return $this->cachedTicketTypes ??= new \Illuminate\Database\Eloquent\Collection([$this->event->rentalTicketType()->load('dependsOnMany')]);
+        }
+
         return $this->cachedTicketTypes ??= $this->event->ticketTypes()->with('dependsOnMany')->where('is_active', true)->get();
     }
 
@@ -377,6 +386,19 @@ trait HandlesEventBookingFlow
             $this->requirePassportUpload = $overrides['require_passport_upload'];
         }
 
+        // A field is booked by one person: name and phone, email optional, nothing else.
+        if ($this->isRentalFlow()) {
+            $this->showEmail = true;
+            $this->requireEmail = false;
+            $this->showPhone = true;
+            $this->requirePhone = true;
+            foreach (['DateOfBirth', 'Gender', 'Nationality', 'IdentityNumber', 'PassportNumber', 'IdentityCardUpload', 'PassportUpload'] as $field) {
+                $this->{'show'.$field} = false;
+                $this->{'require'.$field} = false;
+            }
+            $this->rentalDuration ??= min($this->event->rental_durations ?: [0]) ?: null;
+        }
+
         // Only fields on the form can be copied; names are always on it.
         $this->copyFields = array_values(array_filter(
             $this->event?->fieldVisibilitySetting?->event_booking_copy_fields ?? EventFieldVisibilitySetting::DEFAULT_COPY_FIELDS,
@@ -457,6 +479,12 @@ trait HandlesEventBookingFlow
             return;
         }
 
+        if ($this->isRentalFlow()) {
+            $this->selectRentalStart($slot);
+
+            return;
+        }
+
         $this->selectedSlot = $slotId;
         $this->slotRemainingCapacity = $slot->getRemainingCapacity();
 
@@ -471,6 +499,117 @@ trait HandlesEventBookingFlow
         }
 
         $this->step = 3;
+    }
+
+    // ── Time rental ─────────────────────────────────────────────────────────
+
+    public function isRentalFlow(): bool
+    {
+        return (bool) $this->event?->isTimeRental();
+    }
+
+    protected function selectRentalStart(TimeSlot $start): void
+    {
+        if (! $this->rentalSlotIdsFrom($start)) {
+            session()->flash('error', __('event_booking.rental.not_available'));
+
+            return;
+        }
+
+        $this->selectedSlot = $start->id;
+        $this->slotRemainingCapacity = 1;
+        $this->ticketQuantities = [$this->event->rentalTicketType()->id => 1];
+        $this->calculateTotal();
+        $this->buildAttendees();
+        $this->step = $this->hasExtraServices() ? 4 : 5;
+    }
+
+    // The slot ids of $rentalDuration starting at $start, or null when the run doesn't fit
+    // (not an allowed duration, past closing, a slot taken, closed or past its cutoff).
+    public function rentalSlotIdsFrom(TimeSlot $start): ?array
+    {
+        $length = (int) $this->event->rental_slot_minutes;
+        if ($length <= 0 || ! in_array((int) $this->rentalDuration, array_map('intval', $this->event->rental_durations ?? []), true)) {
+            return null;
+        }
+
+        $count = intdiv((int) $this->rentalDuration, $length);
+        $slots = TimeSlot::where('event_id', $this->event->id)
+            ->where('date', $start->date->format('Y-m-d'))
+            ->where('start_time', '>=', $start->getRawOriginal('start_time'))
+            ->orderBy('start_time')
+            ->limit($count)
+            ->get();
+
+        foreach ($slots as $i => $slot) {
+            $previous = $slots[$i - 1] ?? null;
+            if (($previous && substr($previous->getRawOriginal('end_time'), 0, 5) !== substr($slot->getRawOriginal('start_time'), 0, 5))
+                || ! $this->isSlotBookable($slot) || ! $slot->isAvailable(1)) {
+                return null;
+            }
+        }
+
+        return $slots->count() === $count ? $slots->pluck('id')->all() : null;
+    }
+
+    // The run the customer picked, re-derived from the database.
+    protected function rentalSlotIds(): array
+    {
+        $start = TimeSlot::where('event_id', $this->event->id)->where('date', $this->selectedDate)->find($this->selectedSlot);
+
+        return ($start ? $this->rentalSlotIdsFrom($start) : null)
+            ?? throw new Exception(__('event_booking.rental.not_available'));
+    }
+
+    // The picked run, in time order; empty while nothing valid is picked.
+    protected function pickedRentalSlots(): Collection
+    {
+        if (! $this->isRentalFlow() || ! $this->selectedSlot) {
+            return collect();
+        }
+
+        return TimeSlot::findMany(rescue(fn () => $this->rentalSlotIds(), [], false))
+            ->sortBy(fn (TimeSlot $s) => $s->getRawOriginal('start_time'))->values();
+    }
+
+    // Display only: the booking is priced again under lock by lockAndPriceRental().
+    protected function rentalSlotsPrice(): float
+    {
+        $length = (int) $this->event->rental_slot_minutes;
+        $this->event->loadMissing('rentalPriceRules');
+
+        return round($this->pickedRentalSlots()->sum(
+            fn (TimeSlot $slot) => round($this->event->rentalPricePerHourAt($slot->date, $slot->getRawOriginal('start_time')) * $length / 60, 3)
+        ), 3);
+    }
+
+    // Summary lines for a rental: time range, rental price, paid now vs. at the field.
+    public function rentalSummary(): ?array
+    {
+        $slots = $this->pickedRentalSlots();
+        if ($slots->isEmpty()) {
+            return null;
+        }
+
+        $payNow = $this->isKioskContext() ? $this->finalTotal() : $this->event->rentalDepositFor($this->finalTotal());
+
+        return [
+            'range' => BookingSetting::formatTime($slots->first()->start_time).' - '.$slots->last()->getEndTimeLabel(),
+            'rental' => $this->rentalSlotsPrice(),
+            'pay_now' => $payNow,
+            'pay_at_field' => round($this->finalTotal() - $payNow, 3),
+        ];
+    }
+
+    // Start slots on the grid where the chosen duration fits.
+    public function rentalStartableSlotIds(Collection $slots): array
+    {
+        return $slots->filter(fn (TimeSlot $slot) => $this->rentalSlotIdsFrom($slot) !== null)->pluck('id')->all();
+    }
+
+    public function updatedRentalDuration(): void
+    {
+        $this->selectedSlot = null;
     }
 
     // Distinguishes the kiosk wizard from the public web wizard — both share
@@ -604,7 +743,8 @@ trait HandlesEventBookingFlow
         $typeQty = $this->ticketQuantities[$typeId] ?? 0;
         $current = $this->ticketTypeServices[$typeId][$serviceId] ?? 0;
 
-        if ($current < $typeQty) {
+        // A rental has one booker; extras (balls, rackets) are counted per booking.
+        if ($current < ($this->isRentalFlow() ? (int) $this->maxTickets : $typeQty)) {
             $this->ticketTypeServices[$typeId][$serviceId] = $current + 1;
             $this->calculateTotal();
         }
@@ -637,6 +777,10 @@ trait HandlesEventBookingFlow
     public function calculateTotal()
     {
         $this->totalPrice = 0;
+
+        if ($this->isRentalFlow()) {
+            $this->totalPrice = $this->rentalSlotsPrice();
+        }
 
         $ticketTypes = $this->loadedTicketTypes()->keyBy('id');
         $extraServices = $this->loadedExtraServices()->keyBy('id');
@@ -849,6 +993,13 @@ trait HandlesEventBookingFlow
 
     public function previousStep(): void
     {
+        // Rentals have no ticket step: back from extras or details is the time grid.
+        if ($this->isRentalFlow() && ($this->step === 4 || ($this->step === 5 && ! $this->hasExtraServices()))) {
+            $this->step = 2;
+
+            return;
+        }
+
         if ($this->step === 5 && ! $this->hasExtraServices()) {
             $this->step = 3;
 
@@ -900,13 +1051,14 @@ trait HandlesEventBookingFlow
     //     back the whole booking, so a failed payment never leaves a stray row.
     protected function persistBooking(callable $resolveAttributes, ?callable $afterCreate = null): Booking
     {
-        $totalQty = $this->getTotalQuantity();
+        $rental = $this->isRentalFlow();
+        $totalQty = $rental ? 1 : $this->getTotalQuantity();
 
         if ($totalQty === 0) {
             throw new Exception(__('Please select at least one ticket.'));
         }
 
-        if ($error = $this->ticketSelectionError()) {
+        if ($error = $rental ? BookingSetting::bookingsClosedMessage() : $this->ticketSelectionError()) {
             throw new Exception($error);
         }
 
@@ -914,24 +1066,39 @@ trait HandlesEventBookingFlow
             throw new Exception(__('The selected date is no longer available. Please start over.'));
         }
 
-        return DB::transaction(function () use ($totalQty, $resolveAttributes, $afterCreate) {
-            $allocation = app(SeatAllocationService::class)->lockAndPrice(
-                timeSlotId: $this->selectedSlot,
-                eventId: $this->event->id,
-                ticketQuantities: $this->ticketQuantities,
-                extraServiceCounts: $this->ticketTypeServices,
-                enforceCapacity: $this->enforcesCapacity(),
-                extraTimeSlotConstraints: ['date' => $this->selectedDate],
-                afterSlotLocked: function (TimeSlot $timeSlot) {
-                    if ($timeSlot->is_active && $this->isBookingCutoffPassed($timeSlot)) {
-                        throw new Exception($this->bookingCutoffMessage($timeSlot));
-                    }
+        if ($rental) {
+            $this->ticketQuantities = [$this->event->rentalTicketType()->id => 1];
+        }
+        $rentalSlotIds = $rental ? $this->rentalSlotIds() : [];
 
-                    if (! $this->isSlotBookable($timeSlot)) {
-                        throw new Exception(__('Time slot is no longer available.'));
-                    }
-                },
-            );
+        return DB::transaction(function () use ($totalQty, $resolveAttributes, $afterCreate, $rental, $rentalSlotIds) {
+            $checkSlot = function (TimeSlot $timeSlot) {
+                if ($timeSlot->is_active && $this->isBookingCutoffPassed($timeSlot)) {
+                    throw new Exception($this->bookingCutoffMessage($timeSlot));
+                }
+
+                if (! $this->isSlotBookable($timeSlot)) {
+                    throw new Exception(__('Time slot is no longer available.'));
+                }
+            };
+
+            // A field can't be shared, so rentals enforce capacity even at the kiosk.
+            $allocation = $rental
+                ? app(SeatAllocationService::class)->lockAndPriceRental(
+                    eventId: $this->event->id,
+                    timeSlotIds: $rentalSlotIds,
+                    extraServiceCounts: array_filter(array_replace([], ...array_values($this->ticketTypeServices))),
+                    afterSlotsLocked: fn ($slots) => $slots->each($checkSlot),
+                )
+                : app(SeatAllocationService::class)->lockAndPrice(
+                    timeSlotId: $this->selectedSlot,
+                    eventId: $this->event->id,
+                    ticketQuantities: $this->ticketQuantities,
+                    extraServiceCounts: $this->ticketTypeServices,
+                    enforceCapacity: $this->enforcesCapacity(),
+                    extraTimeSlotConstraints: ['date' => $this->selectedDate],
+                    afterSlotLocked: $checkSlot,
+                );
 
             $ticketPrice = $allocation['ticketPrice'];
             $servicesPrice = $allocation['servicesPrice'];
@@ -962,15 +1129,19 @@ trait HandlesEventBookingFlow
                 }
             }
 
+            $total = max(0, $subtotal - $discountAmount);
+
             $booking = Booking::create(array_merge([
                 'event_id' => $this->event->id,
-                'time_slot_id' => $this->selectedSlot,
+                'time_slot_id' => $rental ? $allocation['timeSlots']->first()->id : $this->selectedSlot,
                 'ticket_type_id' => $primaryTypeId,
                 'event_date' => $this->selectedDate,
                 'quantity' => $totalQty,
                 'ticket_price' => $ticketPrice,
                 'services_price' => $servicesPrice,
-                'total_price' => max(0, $subtotal - $discountAmount),
+                'total_price' => $total,
+                // Online rentals pay a deposit; the kiosk customer is on site and pays it all.
+                'online_amount_due' => $rental && ! $this->isKioskContext() ? $this->event->rentalDepositFor($total) : null,
                 'promo_code_id' => $promoCodeId,
                 'discount_amount' => $discountAmount,
                 'locale' => app()->getLocale(),
@@ -979,6 +1150,10 @@ trait HandlesEventBookingFlow
                 'ip_address' => request()->ip(),
                 'user_agent' => request()->userAgent(),
             ], $resolveAttributes($ticketPrice, $servicesPrice, $discountAmount)));
+
+            foreach ($allocation['slotPrices'] ?? [] as $slotId => $price) {
+                $booking->timeSlots()->attach($slotId, ['price' => $price]);
+            }
 
             // Create one BookingAttendee per ticket
             $ticketTypesById = $this->loadedTicketTypes()->keyBy('id');
@@ -1001,7 +1176,7 @@ trait HandlesEventBookingFlow
                 BookingAttendee::create([
                     'booking_id' => $booking->id,
                     'ticket_type_id' => $attendeeData['ticket_type_id'],
-                    'ticket_price' => $ticketType?->price ?? 0,
+                    'ticket_price' => $rental ? $ticketPrice : ($ticketType?->price ?? 0),
                     'first_name' => $attendeeData['first_name'],
                     'last_name' => $attendeeData['last_name'],
                     'email' => $this->showEmail ? ($attendeeData['email'] ?? '') : '',

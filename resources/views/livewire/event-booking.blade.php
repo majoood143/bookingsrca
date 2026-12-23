@@ -785,10 +785,13 @@
                                     <p class="text-xs text-gray-400 uppercase tracking-wider font-bold mb-0.5">
                                         {{ __('event_booking.summary.time') }}</p>
                                     <p class="font-medium text-gray-800">
-                                        <span dir="ltr">{{ $showSlotEndTime ? $timeSlots->find($selectedSlot)?->getTimeRange() : $timeSlots->find($selectedSlot)?->getStartTimeLabel() }}</span></p>
+                                        <span dir="ltr">{{ $this->rentalSummary()['range'] ?? ($showSlotEndTime ? $timeSlots->find($selectedSlot)?->getTimeRange() : $timeSlots->find($selectedSlot)?->getStartTimeLabel()) }}</span></p>
                                 </div>
                             </div>
 
+@if ($rentalSummary = $this->rentalSummary())
+    @include('livewire.partials.rental-summary-lines')
+@else
                             {{-- Tickets breakdown --}}
                             <div class="pt-3 border-t border-gray-100">
                                 <p class="mb-2 text-xs font-bold tracking-wider text-gray-400 uppercase">
@@ -806,6 +809,7 @@
                                     @endif
                                 @endforeach
                             </div>
+@endif
 
                             {{-- Attendees breakdown --}}
                             @if (count($attendees))
@@ -907,6 +911,8 @@
                                 <span
                                     class="text-2xl font-black text-brand-hover">@include('partials.currency-amount', ['amount' => $this->finalTotal(), 'free' => true])</span>
                             </div>
+
+                            @include('livewire.partials.rental-pay-split')
 
                             @if ($selectedPaymentMethod === 'thawani')
                                 <div class="pt-2 text-xs text-center text-gray-400">

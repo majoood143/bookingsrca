@@ -198,11 +198,20 @@ class EventBooking extends Component
                 }
             }
 
+            // A rental is one line for what is paid online now (the deposit, discount included).
+            if ($booking->isRental()) {
+                $products = [[
+                    'name' => __($booking->amountDueOnline() < (float) $booking->total_price ? 'booking.rental.deposit_line' : 'booking.rental.full_line', [], 'en'),
+                    'quantity' => 1,
+                    'unit_amount' => $thawani->toBasisa($booking->amountDueOnline()),
+                ]];
+            }
+
             // Thawani charges the sum of the product lines rather than
             // booking->total_price, so a promo discount has to be folded into
             // those lines to keep the amount charged in sync with the booking.
             $discountBasisa = $thawani->toBasisa((float) $booking->discount_amount);
-            if ($discountBasisa > 0) {
+            if ($discountBasisa > 0 && ! $booking->isRental()) {
                 $products = $this->applyDiscountToProductLines($products, $discountBasisa);
             }
 

@@ -330,7 +330,12 @@ class Event extends Model
             $existing = $this->timeSlots()->where('date', '>=', today()->format('Y-m-d'))
                 ->withCount(['bookings', 'rentalBookings'])->get();
 
+            $booked = [];
             foreach ($existing as $slot) {
+                if ($slot->bookings_count || $slot->rental_bookings_count) {
+                    $booked[] = [$slot->date->format('Y-m-d'), substr($slot->getRawOriginal('start_time'), 0, 5), substr($slot->getRawOriginal('end_time'), 0, 5)];
+                }
+
                 $key = $slot->date->format('Y-m-d').' '.substr($slot->getRawOriginal('start_time'), 0, 5).':00';
                 $fits = isset($wanted[$key]) && substr($slot->getRawOriginal('end_time'), 0, 5).':00' === $wanted[$key][2];
 
@@ -344,6 +349,12 @@ class Event extends Model
             }
 
             foreach ($wanted as [$date, $start, $end]) {
+                // A new grid (other slot length or hours) must not sell time a booked slot holds.
+                $clashes = collect($booked)->contains(fn ($b) => $b[0] === $date && substr($start, 0, 5) < $b[2] && $b[1] < substr($end, 0, 5));
+                if ($clashes) {
+                    continue;
+                }
+
                 $this->timeSlots()->create([
                     'date' => $date,
                     'start_time' => $start,
@@ -429,7 +440,8 @@ class Event extends Model
         $value = (float) $this->rental_deposit_value;
         $deposit = $this->rental_deposit_type === 'fixed' ? $value : $total * $value / 100;
 
-        return round(min($deposit, $total), 3);
+        // A 0 deposit can't be charged online; take the full amount instead of a dead checkout.
+        return round($deposit > 0 ? min($deposit, $total) : $total, 3);
     }
 
     // The one hidden "rate" every rental booking's attendee is sold on (never listed: inactive).

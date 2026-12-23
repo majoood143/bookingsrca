@@ -131,11 +131,13 @@ class SeatAllocationService
         bool $enforceCapacity = true,
         ?callable $afterSlotsLocked = null,
     ): array {
-        $event = Event::with('rentalPriceRules')->findOrFail($eventId);
         $ids = array_values(array_unique(array_map('intval', $timeSlotIds)));
 
-        // Locked in id order, the same order createForSlots() uses, so concurrent sales can't deadlock.
+        // The locking read comes first: under MySQL REPEATABLE READ an earlier plain read would
+        // freeze a snapshot that misses a booking committed while we waited for this lock.
+        // Id order is the order createForSlots() uses, so concurrent sales can't deadlock.
         $slots = TimeSlot::where('event_id', $eventId)->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+        $event = Event::with('rentalPriceRules')->findOrFail($eventId);
 
         if (! $event->isTimeRental() || $ids === [] || $slots->count() !== count($ids)) {
             throw new Exception(__('Time slot is no longer available.'));

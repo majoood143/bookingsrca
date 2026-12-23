@@ -558,7 +558,7 @@ class GeneralSettings extends Page implements HasForms
 
                                                 TextInput::make('rental_default_deposit_value')
                                                     ->label(__('general_settings.fields.rental_default_deposit_value'))
-                                                    ->numeric()->minValue(0)
+                                                    ->numeric()->rule('gt:0')
                                                     ->visible(fn (Get $get) => $get('rental_default_payment_mode') === Event::RENTAL_PAYMENT_DEPOSIT),
                                             ]),
                                     ]),

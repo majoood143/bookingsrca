@@ -278,6 +278,7 @@ return [
     ],
 
     'validation' => [
+        'rental_close_after_open' => 'Closing time must be after opening time (use 24:00 for midnight).',
         'rental_duration_multiple' => 'Each duration must be a multiple of the slot length.',
         'rental_rule_end_after_start' => 'A price rule must end after it starts.',
         'rental_rule_overlap' => 'Two price rules cover the same time on the same day.',

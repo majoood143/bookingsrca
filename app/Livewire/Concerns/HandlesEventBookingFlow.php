@@ -1072,7 +1072,7 @@ trait HandlesEventBookingFlow
                 ? app(SeatAllocationService::class)->lockAndPriceRental(
                     eventId: $this->event->id,
                     timeSlotIds: $rentalSlotIds,
-                    extraServiceCounts: array_filter(array_replace([], ...array_values($this->ticketTypeServices))),
+                    extraServiceCounts: array_filter($this->ticketTypeServices[array_key_first($this->ticketQuantities)] ?? []),
                     afterSlotsLocked: fn ($slots) => $slots->each($checkSlot),
                 )
                 : app(SeatAllocationService::class)->lockAndPrice(

@@ -278,9 +278,10 @@ class EventResource extends Resource
                                                     ->default(fn () => Event::rentalDefaults()['rental_deposit_type'])
                                                     ->visible(fn (Get $get) => $get('rental_payment_mode') === Event::RENTAL_PAYMENT_DEPOSIT),
 
+                                                // 0 would send customers to the gateway with nothing to charge.
                                                 TextInput::make('rental_deposit_value')
                                                     ->label(__('general_settings.fields.rental_default_deposit_value'))
-                                                    ->numeric()->minValue(0)
+                                                    ->numeric()->required()->rule('gt:0')
                                                     ->default(fn () => Event::rentalDefaults()['rental_deposit_value'])
                                                     ->visible(fn (Get $get) => $get('rental_payment_mode') === Event::RENTAL_PAYMENT_DEPOSIT),
                                             ]),
@@ -297,7 +298,13 @@ class EventResource extends Resource
                                                     ->label(__('event.fields.rental_close'))
                                                     ->placeholder('24:00')
                                                     ->regex(self::TIME_REGEX)
-                                                    ->requiredWith("rental_opening_hours.{$day}.open"),
+                                                    ->requiredWith("rental_opening_hours.{$day}.open")
+                                                    // Overnight hours (16:00–02:00) aren't supported: close by 24:00.
+                                                    ->rule(fn (Get $get) => function (string $attribute, $value, $fail) use ($get, $day) {
+                                                        if (filled($value) && $value <= (string) $get("rental_opening_hours.{$day}.open")) {
+                                                            $fail(__('event.validation.rental_close_after_open'));
+                                                        }
+                                                    }),
                                             ])->all()),
 
                                         Repeater::make('rentalPriceRules')

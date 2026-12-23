@@ -278,6 +278,7 @@ return [
     ],
 
     'validation' => [
+        'rental_close_after_open' => 'يجب أن يكون وقت الإغلاق بعد وقت الفتح (استخدم 24:00 لمنتصف الليل).',
         'rental_duration_multiple' => 'يجب أن تكون كل مدة من مضاعفات مدة الفترة.',
         'rental_rule_end_after_start' => 'يجب أن تنتهي قاعدة السعر بعد بدايتها.',
         'rental_rule_overlap' => 'قاعدتا سعر تغطيان نفس الوقت في نفس اليوم.',

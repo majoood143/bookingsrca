@@ -72,7 +72,9 @@ class TimeRentalSettingsTest extends TestCase
 
         Livewire::test(GeneralSettings::class)
             ->assertSet('data.rental_default_deposit_value', '30')
+            ->assertSet('data.rental_reminder_hours', '3')
             ->set('data.booking_type_time_rental_enabled', true)
+            ->set('data.rental_reminder_hours', '0')
             ->set('data.rental_default_deposit_value', '40')
             ->set('data.rental_default_durations', ['60', '90'])
             ->call('save')
@@ -81,5 +83,6 @@ class TimeRentalSettingsTest extends TestCase
         $this->assertContains(Event::BOOKING_TYPE_TIME_RENTAL, Event::enabledBookingTypes());
         $this->assertSame(40.0, Event::rentalDefaults()['rental_deposit_value']);
         $this->assertSame([60, 90], Event::rentalDefaults()['rental_durations']);
+        $this->assertSame(0, Event::rentalReminderHours());
     }
 }

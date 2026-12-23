@@ -71,6 +71,8 @@ return [
         'booking_type_time_rental_enabled_helper' => 'يحجز العميل الملعب بالساعة بدلاً من شراء التذاكر.',
         'rental_default_slot_minutes' => 'مدة الفترة الافتراضية',
         'rental_booking_horizon_days' => 'عدد الأيام المتاحة للحجز مسبقاً',
+        'rental_reminder_hours' => 'التذكير قبل حجز الملعب (بالساعات)',
+        'rental_reminder_hours_helper' => 'يُرسل عبر واتساب (أو رسالة نصية إذا كان واتساب متوقفاً) مع المبلغ المتبقي للدفع في الملعب. 0 يوقف التذكيرات.',
         'rental_default_durations' => 'المدد الافتراضية المتاحة للعميل',
         'rental_default_payment_mode' => 'طريقة الدفع الافتراضية',
         'rental_default_deposit_type' => 'نوع العربون',

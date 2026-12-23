@@ -122,6 +122,12 @@ class Event extends Model
         return (int) BookingSetting::get('rental_booking_horizon_days', 30);
     }
 
+    // Hours before a court booking that its reminder goes out; 0 = no reminders.
+    public static function rentalReminderHours(): int
+    {
+        return (int) BookingSetting::get('rental_reminder_hours', 3);
+    }
+
     // Whether a scan on the staff check-in page admits the ticket by itself.
     public function checksInAutomatically(): bool
     {

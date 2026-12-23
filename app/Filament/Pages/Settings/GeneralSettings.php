@@ -125,6 +125,7 @@ class GeneralSettings extends Page implements HasForms
             'rental_default_slot_minutes' => (string) Event::rentalDefaults()['rental_slot_minutes'],
             'rental_default_durations' => array_map('strval', Event::rentalDefaults()['rental_durations']),
             'rental_booking_horizon_days' => (string) Event::rentalBookingHorizonDays(),
+            'rental_reminder_hours' => (string) Event::rentalReminderHours(),
             'rental_default_payment_mode' => Event::rentalDefaults()['rental_payment_mode'],
             'rental_default_deposit_type' => Event::rentalDefaults()['rental_deposit_type'],
             'rental_default_deposit_value' => (string) (0 + Event::rentalDefaults()['rental_deposit_value']),
@@ -536,6 +537,11 @@ class GeneralSettings extends Page implements HasForms
                                                     ->label(__('general_settings.fields.rental_booking_horizon_days'))
                                                     ->numeric()->integer()->minValue(1)->maxValue(365)->required(),
 
+                                                TextInput::make('rental_reminder_hours')
+                                                    ->label(__('general_settings.fields.rental_reminder_hours'))
+                                                    ->helperText(__('general_settings.fields.rental_reminder_hours_helper'))
+                                                    ->numeric()->integer()->minValue(0)->maxValue(48)->required(),
+
                                                 CheckboxList::make('rental_default_durations')
                                                     ->label(__('general_settings.fields.rental_default_durations'))
                                                     ->options(self::minuteOptions([30, 60, 90, 120, 180]))
@@ -942,6 +948,7 @@ class GeneralSettings extends Page implements HasForms
         foreach ([
             'rental_default_slot_minutes',
             'rental_booking_horizon_days',
+            'rental_reminder_hours',
             'rental_default_payment_mode',
             'rental_default_deposit_type',
             'rental_default_deposit_value',

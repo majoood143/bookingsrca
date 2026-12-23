@@ -506,6 +506,9 @@ return [
     ],
 
     'rental' => [
+        'reminder' => 'تذكير: حجزك في :court يوم :date، :time.',
+        'reminder_balance' => 'المبلغ المتبقي للدفع في الملعب: :amount.',
+        'reminder_paid' => 'مدفوع بالكامل. نراك هناك!',
         'api_shape' => 'حجز تأجير الملعب يحتاج time_slot_ids وشخصاً واحداً فقط (صاحب الحجز).',
         'deposit_line' => 'عربون تأجير الملعب',
         'full_line' => 'تأجير الملعب',

@@ -4,6 +4,7 @@ use App\Console\Commands\CancelExpiredBookings;
 use App\Console\Commands\ExpireGameAttempts;
 use App\Console\Commands\PublishScheduledCmsContent;
 use App\Console\Commands\RecoverLatePayments;
+use App\Console\Commands\SendRentalReminders;
 use App\Console\Commands\SendScheduledEventReports;
 use App\Console\Commands\SyncRentalSlots;
 use Illuminate\Foundation\Inspiring;
@@ -15,6 +16,8 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 Schedule::command(SyncRentalSlots::class)->dailyAt('00:10')->withoutOverlapping();
+
+Schedule::command(SendRentalReminders::class)->everyFiveMinutes()->withoutOverlapping();
 
 Schedule::command(CancelExpiredBookings::class)->everyFiveMinutes()->withoutOverlapping();
 

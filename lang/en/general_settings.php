@@ -71,6 +71,8 @@ return [
         'booking_type_time_rental_enabled_helper' => 'Customers book a field by the hour instead of buying tickets.',
         'rental_default_slot_minutes' => 'Default slot length',
         'rental_booking_horizon_days' => 'Bookable days ahead',
+        'rental_reminder_hours' => 'Reminder before a court booking (hours)',
+        'rental_reminder_hours_helper' => 'Sent by WhatsApp (SMS if WhatsApp is off) with the balance to pay at the field. 0 turns reminders off.',
         'rental_default_durations' => 'Default durations customers can choose',
         'rental_default_payment_mode' => 'Default payment',
         'rental_default_deposit_type' => 'Deposit type',

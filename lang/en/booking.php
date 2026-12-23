@@ -506,6 +506,9 @@ return [
     ],
 
     'rental' => [
+        'reminder' => 'Reminder: your booking at :court on :date, :time.',
+        'reminder_balance' => 'Balance to pay at the field: :amount.',
+        'reminder_paid' => 'Paid in full. See you there!',
         'api_shape' => 'A rental booking needs time_slot_ids and exactly one attendee (the booker).',
         'deposit_line' => 'Field rental deposit',
         'full_line' => 'Field rental',

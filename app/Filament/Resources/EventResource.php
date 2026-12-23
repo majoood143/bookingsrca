@@ -25,6 +25,7 @@ use Filament\Actions\ViewAction;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
@@ -215,8 +216,121 @@ class EventResource extends Resource
                                     ->columns(1)
                                     ->collapsible(),
 
+                                Section::make(__('event.sections.booking_type'))
+                                    ->description(__('event.sections.booking_type_desc'))
+                                    ->schema([
+                                        Radio::make('booking_type')
+                                            ->label(__('event.fields.booking_type'))
+                                            ->options(fn (?Event $record) => self::bookingTypeOptions($record))
+                                            ->default(Event::BOOKING_TYPE_TICKETS)
+                                            ->required()
+                                            ->inline()
+                                            ->live()
+                                            ->disabled(fn (?Event $record) => (bool) $record?->hasUpcomingBookings())
+                                            ->helperText(fn (?Event $record) => $record?->hasUpcomingBookings() ? __('event.fields.booking_type_locked') : null),
+
+                                        Grid::make(3)
+                                            ->visible(fn (Get $get) => $get('booking_type') === Event::BOOKING_TYPE_TIME_RENTAL)
+                                            ->schema([
+                                                Select::make('rental_slot_minutes')
+                                                    ->label(__('event.fields.rental_slot_minutes'))
+                                                    ->options(self::minuteOptions([30, 60, 90, 120]))
+                                                    ->default(fn () => (string) Event::rentalDefaults()['rental_slot_minutes'])
+                                                    ->required()
+                                                    ->live(),
+
+                                                TextInput::make('rental_base_price_per_hour')
+                                                    ->label(__('event.fields.rental_base_price_per_hour'))
+                                                    ->numeric()->minValue(0)->required()
+                                                    ->prefix(fn () => BookingSetting::currencySymbol()),
+
+                                                CheckboxList::make('rental_durations')
+                                                    ->label(__('event.fields.rental_durations'))
+                                                    ->options(self::minuteOptions([30, 60, 90, 120, 180]))
+                                                    ->default(fn () => array_map('strval', Event::rentalDefaults()['rental_durations']))
+                                                    ->required()
+                                                    ->columns(5)
+                                                    ->rule(fn (Get $get) => function (string $attribute, $value, $fail) use ($get) {
+                                                        $length = (int) $get('rental_slot_minutes');
+                                                        if ($length > 0 && collect($value)->contains(fn ($m) => (int) $m % $length !== 0)) {
+                                                            $fail(__('event.validation.rental_duration_multiple'));
+                                                        }
+                                                    })
+                                                    ->dehydrateStateUsing(fn ($state) => array_map('intval', array_values($state ?? [])))
+                                                    ->columnSpanFull(),
+
+                                                Radio::make('rental_payment_mode')
+                                                    ->label(__('general_settings.fields.rental_default_payment_mode'))
+                                                    ->options([
+                                                        Event::RENTAL_PAYMENT_DEPOSIT => __('general_settings.options.rental_payment_deposit'),
+                                                        Event::RENTAL_PAYMENT_FULL => __('general_settings.options.rental_payment_full'),
+                                                    ])
+                                                    ->default(fn () => Event::rentalDefaults()['rental_payment_mode'])
+                                                    ->required()
+                                                    ->live(),
+
+                                                Radio::make('rental_deposit_type')
+                                                    ->label(__('general_settings.fields.rental_default_deposit_type'))
+                                                    ->options([
+                                                        'percent' => __('general_settings.options.deposit_percent'),
+                                                        'fixed' => __('general_settings.options.deposit_fixed'),
+                                                    ])
+                                                    ->default(fn () => Event::rentalDefaults()['rental_deposit_type'])
+                                                    ->visible(fn (Get $get) => $get('rental_payment_mode') === Event::RENTAL_PAYMENT_DEPOSIT),
+
+                                                TextInput::make('rental_deposit_value')
+                                                    ->label(__('general_settings.fields.rental_default_deposit_value'))
+                                                    ->numeric()->minValue(0)
+                                                    ->default(fn () => Event::rentalDefaults()['rental_deposit_value'])
+                                                    ->visible(fn (Get $get) => $get('rental_payment_mode') === Event::RENTAL_PAYMENT_DEPOSIT),
+                                            ]),
+
+                                        Fieldset::make(__('event.fields.rental_opening_hours'))
+                                            ->visible(fn (Get $get) => $get('booking_type') === Event::BOOKING_TYPE_TIME_RENTAL)
+                                            ->columns(2)
+                                            ->schema(collect(range(0, 6))->flatMap(fn (int $day) => [
+                                                TextInput::make("rental_opening_hours.{$day}.open")
+                                                    ->label(Carbon::now()->startOfWeek(Carbon::SUNDAY)->addDays($day)->translatedFormat('l').' · '.__('event.fields.rental_open'))
+                                                    ->placeholder(__('event.placeholders.rental_closed'))
+                                                    ->regex(self::TIME_REGEX),
+                                                TextInput::make("rental_opening_hours.{$day}.close")
+                                                    ->label(__('event.fields.rental_close'))
+                                                    ->placeholder('24:00')
+                                                    ->regex(self::TIME_REGEX)
+                                                    ->requiredWith("rental_opening_hours.{$day}.open"),
+                                            ])->all()),
+
+                                        Repeater::make('rentalPriceRules')
+                                            ->label(__('event.fields.rental_price_rules'))
+                                            ->helperText(__('event.fields.rental_price_rules_helper'))
+                                            ->relationship()
+                                            ->visible(fn (Get $get) => $get('booking_type') === Event::BOOKING_TYPE_TIME_RENTAL)
+                                            ->defaultItems(0)
+                                            ->columns(4)
+                                            ->rule(fn () => function (string $attribute, $value, $fail) {
+                                                if ($error = self::priceRuleError(array_values($value ?? []))) {
+                                                    $fail($error);
+                                                }
+                                            })
+                                            ->schema([
+                                                CheckboxList::make('days_of_week')
+                                                    ->label(__('event.fields.rental_rule_days'))
+                                                    ->helperText(__('event.fields.rental_rule_days_helper'))
+                                                    ->options(collect(range(0, 6))->mapWithKeys(fn (int $d) => [(string) $d => Carbon::now()->startOfWeek(Carbon::SUNDAY)->addDays($d)->translatedFormat('D')])->all())
+                                                    ->columns(7)
+                                                    ->columnSpanFull(),
+                                                TextInput::make('start_time')->label(__('event.fields.rental_rule_from'))->required()->regex(self::TIME_REGEX),
+                                                TextInput::make('end_time')->label(__('event.fields.rental_rule_to'))->required()->regex(self::TIME_REGEX),
+                                                TextInput::make('price_per_hour')->label(__('event.fields.rental_rule_price'))->numeric()->minValue(0)->required()
+                                                    ->prefix(fn () => BookingSetting::currencySymbol()),
+                                            ]),
+                                    ])
+                                    ->columns(1)
+                                    ->collapsible(),
+
                                 Section::make(__('event.sections.dates_only'))
                                     ->description(__('event.sections.dates_only_desc'))
+                                    ->hidden(fn (Get $get) => $get('booking_type') === Event::BOOKING_TYPE_TIME_RENTAL)
                                     ->schema([
                                         Toggle::make('dates_only')
                                             ->label(__('event.fields.dates_only'))
@@ -999,6 +1113,45 @@ class EventResource extends Resource
             ->emptyStateHeading(__('event.empty_state.heading'))
             ->emptyStateDescription(__('event.empty_state.description'))
             ->emptyStateIcon('heroicon-o-calendar-days');
+    }
+
+    // 'H:i' or '24:00' (midnight close).
+    private const TIME_REGEX = '/^(([01]\d|2[0-3]):[0-5]\d|24:00)$/';
+
+    // Booking types the admin may pick: those enabled in General Settings, plus the
+    // event's own type so turning a type off never changes an existing event.
+    public static function bookingTypeOptions(?Event $record): array
+    {
+        $types = array_unique(array_filter([...Event::enabledBookingTypes(), $record?->booking_type]));
+
+        return collect($types)->mapWithKeys(fn (string $type) => [$type => __("event.options.booking_type.{$type}")])->all();
+    }
+
+    private static function minuteOptions(array $minutes): array
+    {
+        return collect($minutes)->mapWithKeys(fn (int $m) => [(string) $m => __('general_settings.options.minutes', ['count' => $m])])->all();
+    }
+
+    // Each rule must end after it starts, and two rules sharing a weekday (no days = every
+    // day) must not cover the same time, or a slot's price would be ambiguous.
+    public static function priceRuleError(array $rules): ?string
+    {
+        $hm = fn ($t) => substr((string) $t, 0, 5);
+        foreach ($rules as $i => $rule) {
+            if ($hm($rule['end_time'] ?? '') <= $hm($rule['start_time'] ?? '')) {
+                return __('event.validation.rental_rule_end_after_start');
+            }
+            foreach (array_slice($rules, $i + 1) as $other) {
+                $days = array_map('intval', $rule['days_of_week'] ?? []);
+                $otherDays = array_map('intval', $other['days_of_week'] ?? []);
+                $shareDay = $days === [] || $otherDays === [] || array_intersect($days, $otherDays);
+                if ($shareDay && $hm($rule['start_time']) < $hm($other['end_time']) && $hm($other['start_time']) < $hm($rule['end_time'])) {
+                    return __('event.validation.rental_rule_overlap');
+                }
+            }
+        }
+
+        return null;
     }
 
     public static function getRelations(): array

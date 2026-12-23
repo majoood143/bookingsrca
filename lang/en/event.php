@@ -19,6 +19,8 @@ return [
     ],
 
     'sections' => [
+        'booking_type' => 'Booking type',
+        'booking_type_desc' => 'How customers book this event: tickets, or renting the field by the hour.',
         'information' => 'Event Information',
         'information_desc' => 'Enter the basic event details in both languages',
         'location_schedule' => 'Location & Schedule',
@@ -54,6 +56,21 @@ return [
     ],
 
     'fields' => [
+        'booking_type' => 'Booking type',
+        'booking_type_locked' => 'Locked while the event has upcoming bookings.',
+        'rental_slot_minutes' => 'Slot length',
+        'rental_base_price_per_hour' => 'Base price per hour',
+        'rental_durations' => 'Durations customers can choose',
+        'rental_opening_hours' => 'Opening hours (leave a day empty to close it)',
+        'rental_open' => 'Opens',
+        'rental_close' => 'Closes',
+        'rental_price_rules' => 'Peak / off-peak prices',
+        'rental_price_rules_helper' => 'An hour not covered by a rule uses the base price. A rule for specific days wins over an every-day rule.',
+        'rental_rule_days' => 'Days',
+        'rental_rule_days_helper' => 'None ticked = every day',
+        'rental_rule_from' => 'From',
+        'rental_rule_to' => 'To',
+        'rental_rule_price' => 'Price per hour',
         'title_en' => 'Title (English)',
         'title_ar' => 'Title (Arabic)',
         'slug' => 'Slug',
@@ -165,6 +182,7 @@ return [
     ],
 
     'placeholders' => [
+        'rental_closed' => 'Closed',
         'organizer_en' => 'Organization or person organizing the event',
         'organizer_ar' => 'الجهة أو الشخص المنظم للفعالية',
         'location_en' => 'e.g., Dubai World Trade Centre',
@@ -172,6 +190,10 @@ return [
     ],
 
     'options' => [
+        'booking_type' => [
+            'tickets' => 'Tickets',
+            'time_rental' => 'Time rental (field / court)',
+        ],
         'status' => [
             'draft' => 'Draft',
             'published' => 'Published',
@@ -255,4 +277,9 @@ return [
         'seconds' => 'seconds',
     ],
 
+    'validation' => [
+        'rental_duration_multiple' => 'Each duration must be a multiple of the slot length.',
+        'rental_rule_end_after_start' => 'A price rule must end after it starts.',
+        'rental_rule_overlap' => 'Two price rules cover the same time on the same day.',
+    ],
 ];

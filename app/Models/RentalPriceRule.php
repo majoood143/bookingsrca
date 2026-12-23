@@ -14,6 +14,13 @@ class RentalPriceRule extends Model
         'price_per_hour' => 'decimal:3',
     ];
 
+    // No days ticked in the form = every day.
+    public function setDaysOfWeekAttribute($value): void
+    {
+        $days = array_values(array_map('intval', (array) $value));
+        $this->attributes['days_of_week'] = $days === [] ? null : json_encode($days);
+    }
+
     public function event()
     {
         return $this->belongsTo(Event::class);

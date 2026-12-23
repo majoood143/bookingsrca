@@ -19,6 +19,8 @@ return [
     ],
 
     'sections' => [
+        'booking_type' => 'نوع الحجز',
+        'booking_type_desc' => 'كيف يحجز العملاء هذه الفعالية: تذاكر، أو تأجير الملعب بالساعة.',
         'information' => 'معلومات الفعالية',
         'information_desc' => 'أدخل التفاصيل الأساسية للفعالية بكلا اللغتين',
         'location_schedule' => 'الموقع والجدول الزمني',
@@ -54,6 +56,21 @@ return [
     ],
 
     'fields' => [
+        'booking_type' => 'نوع الحجز',
+        'booking_type_locked' => 'مقفل لوجود حجوزات قادمة.',
+        'rental_slot_minutes' => 'مدة الفترة',
+        'rental_base_price_per_hour' => 'السعر الأساسي للساعة',
+        'rental_durations' => 'المدد المتاحة للعميل',
+        'rental_opening_hours' => 'ساعات العمل (اترك اليوم فارغاً لإغلاقه)',
+        'rental_open' => 'يفتح',
+        'rental_close' => 'يغلق',
+        'rental_price_rules' => 'أسعار الذروة وخارجها',
+        'rental_price_rules_helper' => 'الساعة غير المشمولة بقاعدة تأخذ السعر الأساسي. قاعدة أيام محددة تتقدم على قاعدة كل الأيام.',
+        'rental_rule_days' => 'الأيام',
+        'rental_rule_days_helper' => 'بدون اختيار = كل الأيام',
+        'rental_rule_from' => 'من',
+        'rental_rule_to' => 'إلى',
+        'rental_rule_price' => 'السعر للساعة',
         'title_en' => 'العنوان (إنجليزي)',
         'title_ar' => 'العنوان (عربي)',
         'slug' => 'الرابط المختصر',
@@ -165,6 +182,7 @@ return [
     ],
 
     'placeholders' => [
+        'rental_closed' => 'مغلق',
         'organizer_en' => 'Organization or person organizing the event',
         'organizer_ar' => 'المنظمة أو الشخص المسؤول عن الفعالية',
         'location_en' => 'e.g., Dubai World Trade Centre',
@@ -172,6 +190,10 @@ return [
     ],
 
     'options' => [
+        'booking_type' => [
+            'tickets' => 'تذاكر',
+            'time_rental' => 'تأجير بالوقت (ملعب)',
+        ],
         'status' => [
             'draft' => 'مسودة',
             'published' => 'منشور',
@@ -255,4 +277,9 @@ return [
         'seconds' => 'ثانية',
     ],
 
+    'validation' => [
+        'rental_duration_multiple' => 'يجب أن تكون كل مدة من مضاعفات مدة الفترة.',
+        'rental_rule_end_after_start' => 'يجب أن تنتهي قاعدة السعر بعد بدايتها.',
+        'rental_rule_overlap' => 'قاعدتا سعر تغطيان نفس الوقت في نفس اليوم.',
+    ],
 ];

@@ -46,7 +46,23 @@ class Event extends Model
         'terms_url',
         'admission_policies',
         'promotional_video_url',
+        'booking_type',
+        'rental_slot_minutes',
+        'rental_durations',
+        'rental_opening_hours',
+        'rental_base_price_per_hour',
+        'rental_payment_mode',
+        'rental_deposit_type',
+        'rental_deposit_value',
     ];
+
+    public const BOOKING_TYPE_TICKETS = 'tickets';
+
+    public const BOOKING_TYPE_TIME_RENTAL = 'time_rental';
+
+    public const RENTAL_PAYMENT_FULL = 'full';
+
+    public const RENTAL_PAYMENT_DEPOSIT = 'deposit';
 
     protected $hidden = ['password', 'gate_token'];
 
@@ -64,7 +80,46 @@ class Event extends Model
         'faq' => 'array',
         'booking_cutoff_enabled' => 'boolean',
         'booking_cutoff_value' => 'integer',
+        'rental_slot_minutes' => 'integer',
+        'rental_durations' => 'array',
+        'rental_opening_hours' => 'array',
+        'rental_base_price_per_hour' => 'decimal:3',
+        'rental_deposit_value' => 'decimal:3',
     ];
+
+    public function isTimeRental(): bool
+    {
+        return $this->booking_type === self::BOOKING_TYPE_TIME_RENTAL;
+    }
+
+    // Booking types General Settings has turned on, in display order.
+    public static function enabledBookingTypes(): array
+    {
+        return array_values(array_filter([
+            filter_var(BookingSetting::get('booking_type_tickets_enabled', true), FILTER_VALIDATE_BOOL) ? self::BOOKING_TYPE_TICKETS : null,
+            filter_var(BookingSetting::get('booking_type_time_rental_enabled', false), FILTER_VALIDATE_BOOL) ? self::BOOKING_TYPE_TIME_RENTAL : null,
+        ]));
+    }
+
+    // Defaults a new rental event starts from (General Settings → Booking types).
+    public static function rentalDefaults(): array
+    {
+        $durations = BookingSetting::get('rental_default_durations');
+        $durations = is_string($durations) ? json_decode($durations, true) : $durations;
+
+        return [
+            'rental_slot_minutes' => (int) BookingSetting::get('rental_default_slot_minutes', 60),
+            'rental_durations' => array_map('intval', $durations ?: [60, 120]),
+            'rental_payment_mode' => BookingSetting::get('rental_default_payment_mode', self::RENTAL_PAYMENT_DEPOSIT),
+            'rental_deposit_type' => BookingSetting::get('rental_default_deposit_type', 'percent'),
+            'rental_deposit_value' => (float) BookingSetting::get('rental_default_deposit_value', 30),
+        ];
+    }
+
+    public static function rentalBookingHorizonDays(): int
+    {
+        return (int) BookingSetting::get('rental_booking_horizon_days', 30);
+    }
 
     // Whether a scan on the staff check-in page admits the ticket by itself.
     public function checksInAutomatically(): bool

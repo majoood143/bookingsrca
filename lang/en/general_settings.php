@@ -22,6 +22,8 @@ return [
     ],
 
     'sections' => [
+        'booking_types' => 'Booking types',
+        'booking_types_desc' => 'Choose which ways of booking events can use. Each event then picks one type.',
         'site_identity' => 'Site Identity',
         'site_identity_desc' => 'The name shown in the header, browser title, and communications.',
         'localization' => 'Localization',
@@ -64,6 +66,15 @@ return [
     ],
 
     'fields' => [
+        'booking_type_tickets_enabled' => 'Tickets',
+        'booking_type_time_rental_enabled' => 'Time rental (fields, courts)',
+        'booking_type_time_rental_enabled_helper' => 'Customers book a field by the hour instead of buying tickets.',
+        'rental_default_slot_minutes' => 'Default slot length',
+        'rental_booking_horizon_days' => 'Bookable days ahead',
+        'rental_default_durations' => 'Default durations customers can choose',
+        'rental_default_payment_mode' => 'Default payment',
+        'rental_default_deposit_type' => 'Deposit type',
+        'rental_default_deposit_value' => 'Deposit value',
         'site_name_en' => 'Site Name (English)',
         'site_name_ar' => 'Site Name (Arabic)',
         'timezone' => 'Timezone',
@@ -218,4 +229,11 @@ return [
 
     'bookings_closed_default' => 'Bookings are closed at the moment. Please check back later.',
 
+    'options' => [
+        'rental_payment_deposit' => 'Deposit online, rest at the field',
+        'rental_payment_full' => 'Pay everything online',
+        'deposit_percent' => 'Percentage of total',
+        'deposit_fixed' => 'Fixed amount',
+        'minutes' => ':count min',
+    ],
 ];

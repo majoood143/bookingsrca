@@ -3,13 +3,16 @@
 namespace App\Filament\Pages\Settings;
 
 use App\Models\BookingSetting;
+use App\Models\Event;
 use App\Services\Messaging\CustomerMessenger;
 use App\Services\Sms\SmsManager;
 use App\Support\MessagingSettings;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Actions\Action;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -116,6 +119,15 @@ class GeneralSettings extends Page implements HasForms
             'bookings_closed_message_en' => BookingSetting::get('bookings_closed_message_en', ''),
             'bookings_closed_message_ar' => BookingSetting::get('bookings_closed_message_ar', ''),
             'module_games_enabled' => (bool) BookingSetting::get('module_games_enabled', true),
+
+            'booking_type_tickets_enabled' => in_array(Event::BOOKING_TYPE_TICKETS, Event::enabledBookingTypes(), true),
+            'booking_type_time_rental_enabled' => in_array(Event::BOOKING_TYPE_TIME_RENTAL, Event::enabledBookingTypes(), true),
+            'rental_default_slot_minutes' => (string) Event::rentalDefaults()['rental_slot_minutes'],
+            'rental_default_durations' => array_map('strval', Event::rentalDefaults()['rental_durations']),
+            'rental_booking_horizon_days' => (string) Event::rentalBookingHorizonDays(),
+            'rental_default_payment_mode' => Event::rentalDefaults()['rental_payment_mode'],
+            'rental_default_deposit_type' => Event::rentalDefaults()['rental_deposit_type'],
+            'rental_default_deposit_value' => (string) (0 + Event::rentalDefaults()['rental_deposit_value']),
 
             'whatsapp_enabled' => MessagingSettings::whatsappEnabled(),
             'whatsapp_instance_id' => MessagingSettings::whatsappInstanceId(),
@@ -500,6 +512,56 @@ class GeneralSettings extends Page implements HasForms
                                             ->label(__('general_settings.fields.module_games_enabled'))
                                             ->helperText(__('general_settings.fields.module_games_enabled_helper')),
                                     ]),
+
+                                Section::make(__('general_settings.sections.booking_types'))
+                                    ->description(__('general_settings.sections.booking_types_desc'))
+                                    ->schema([
+                                        Toggle::make('booking_type_tickets_enabled')
+                                            ->label(__('general_settings.fields.booking_type_tickets_enabled')),
+
+                                        Toggle::make('booking_type_time_rental_enabled')
+                                            ->label(__('general_settings.fields.booking_type_time_rental_enabled'))
+                                            ->helperText(__('general_settings.fields.booking_type_time_rental_enabled_helper'))
+                                            ->live(),
+
+                                        Grid::make(2)
+                                            ->visible(fn (Get $get) => (bool) $get('booking_type_time_rental_enabled'))
+                                            ->schema([
+                                                Select::make('rental_default_slot_minutes')
+                                                    ->label(__('general_settings.fields.rental_default_slot_minutes'))
+                                                    ->options(self::minuteOptions([30, 60, 90, 120]))
+                                                    ->required(),
+
+                                                TextInput::make('rental_booking_horizon_days')
+                                                    ->label(__('general_settings.fields.rental_booking_horizon_days'))
+                                                    ->numeric()->integer()->minValue(1)->maxValue(365)->required(),
+
+                                                CheckboxList::make('rental_default_durations')
+                                                    ->label(__('general_settings.fields.rental_default_durations'))
+                                                    ->options(self::minuteOptions([30, 60, 90, 120, 180]))
+                                                    ->columns(5)->required()->columnSpanFull(),
+
+                                                Radio::make('rental_default_payment_mode')
+                                                    ->label(__('general_settings.fields.rental_default_payment_mode'))
+                                                    ->options([
+                                                        Event::RENTAL_PAYMENT_DEPOSIT => __('general_settings.options.rental_payment_deposit'),
+                                                        Event::RENTAL_PAYMENT_FULL => __('general_settings.options.rental_payment_full'),
+                                                    ])->required()->live(),
+
+                                                Radio::make('rental_default_deposit_type')
+                                                    ->label(__('general_settings.fields.rental_default_deposit_type'))
+                                                    ->options([
+                                                        'percent' => __('general_settings.options.deposit_percent'),
+                                                        'fixed' => __('general_settings.options.deposit_fixed'),
+                                                    ])
+                                                    ->visible(fn (Get $get) => $get('rental_default_payment_mode') === Event::RENTAL_PAYMENT_DEPOSIT),
+
+                                                TextInput::make('rental_default_deposit_value')
+                                                    ->label(__('general_settings.fields.rental_default_deposit_value'))
+                                                    ->numeric()->minValue(0)
+                                                    ->visible(fn (Get $get) => $get('rental_default_payment_mode') === Event::RENTAL_PAYMENT_DEPOSIT),
+                                            ]),
+                                    ]),
                             ]),
 
                         Tab::make(__('general_settings.tabs.social_media'))
@@ -876,6 +938,22 @@ class GeneralSettings extends Page implements HasForms
             BookingSetting::set($key, (string) ($state[$key] ?? ''));
         }
 
+        // Rental defaults keep their saved value when the rental section is hidden (type turned off).
+        foreach ([
+            'rental_default_slot_minutes',
+            'rental_booking_horizon_days',
+            'rental_default_payment_mode',
+            'rental_default_deposit_type',
+            'rental_default_deposit_value',
+        ] as $key) {
+            if (filled($state[$key] ?? null)) {
+                BookingSetting::set($key, (string) $state[$key]);
+            }
+        }
+        if (! empty($state['rental_default_durations'])) {
+            BookingSetting::set('rental_default_durations', json_encode(array_map('intval', array_values($state['rental_default_durations']))));
+        }
+
         // A blank password field keeps the saved one; a new one is stored encrypted.
         if (filled($state['sms_tamimah_password'] ?? null)) {
             BookingSetting::set('sms_tamimah_password', MessagingSettings::encryptSecret((string) $state['sms_tamimah_password']));
@@ -903,6 +981,8 @@ class GeneralSettings extends Page implements HasForms
             'module_pos_enabled',
             'module_pos_shop_enabled',
             'module_games_enabled',
+            'booking_type_tickets_enabled',
+            'booking_type_time_rental_enabled',
             'admin_login_captcha_enabled',
             'admin_2fa_required',
             'site_maintenance_enabled',
@@ -919,5 +999,11 @@ class GeneralSettings extends Page implements HasForms
             ->title(__('general_settings.notifications.updated'))
             ->success()
             ->send();
+    }
+
+    // [60 => '60 min', …] for the rental slot length / duration pickers.
+    private static function minuteOptions(array $minutes): array
+    {
+        return collect($minutes)->mapWithKeys(fn (int $m) => [(string) $m => __('general_settings.options.minutes', ['count' => $m])])->all();
     }
 }

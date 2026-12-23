@@ -22,6 +22,8 @@ return [
     ],
 
     'sections' => [
+        'booking_types' => 'أنواع الحجز',
+        'booking_types_desc' => 'اختر طرق الحجز المتاحة للفعاليات. كل فعالية تختار نوعاً واحداً.',
         'site_identity' => 'هوية الموقع',
         'site_identity_desc' => 'الاسم الظاهر في الترويسة وعنوان المتصفح والمراسلات.',
         'localization' => 'الإعدادات المحلية',
@@ -64,6 +66,15 @@ return [
     ],
 
     'fields' => [
+        'booking_type_tickets_enabled' => 'التذاكر',
+        'booking_type_time_rental_enabled' => 'تأجير بالوقت (ملاعب)',
+        'booking_type_time_rental_enabled_helper' => 'يحجز العميل الملعب بالساعة بدلاً من شراء التذاكر.',
+        'rental_default_slot_minutes' => 'مدة الفترة الافتراضية',
+        'rental_booking_horizon_days' => 'عدد الأيام المتاحة للحجز مسبقاً',
+        'rental_default_durations' => 'المدد الافتراضية المتاحة للعميل',
+        'rental_default_payment_mode' => 'طريقة الدفع الافتراضية',
+        'rental_default_deposit_type' => 'نوع العربون',
+        'rental_default_deposit_value' => 'قيمة العربون',
         'site_name_en' => 'اسم الموقع (إنجليزي)',
         'site_name_ar' => 'اسم الموقع (عربي)',
         'timezone' => 'المنطقة الزمنية',
@@ -218,4 +229,11 @@ return [
 
     'bookings_closed_default' => 'الحجوزات مغلقة حالياً. يرجى المحاولة لاحقاً.',
 
+    'options' => [
+        'rental_payment_deposit' => 'عربون إلكتروني والباقي في الملعب',
+        'rental_payment_full' => 'الدفع الكامل إلكترونياً',
+        'deposit_percent' => 'نسبة من الإجمالي',
+        'deposit_fixed' => 'مبلغ ثابت',
+        'minutes' => ':count دقيقة',
+    ],
 ];

@@ -76,7 +76,7 @@ class CCAvenueCallbackController extends Controller
 
         // Security check: never trust a "success" status unless the amount matches.
         $amountMatches = $amount !== null
-            && round((float) $amount, 2) === round((float) $booking->total_price, 2);
+            && round((float) $amount, 2) === round($booking->amountDueOnline(), 2);
 
         if ($status === 'success' && $amountMatches) {
             $reference = $data['tracking_id'] ?? $data['bank_ref_no'] ?? null;
@@ -97,7 +97,7 @@ class CCAvenueCallbackController extends Controller
         if ($status === 'success' && ! $amountMatches) {
             Log::warning('CCAvenue callback: amount mismatch, treating as failed', [
                 'booking_id' => $booking->id,
-                'expected' => $booking->total_price,
+                'expected' => $booking->amountDueOnline(),
                 'received' => $amount,
             ]);
         }

@@ -99,7 +99,7 @@ class NboService
         $attendee = $booking->attendees->first();
 
         [$paymentId, $paymentUrl] = $this->initiate($booking, route('payment.callback.nbo'), [
-            'amt' => number_format((float) $booking->total_price, 3, '.', ''),
+            'amt' => number_format($booking->amountDueOnline(), 3, '.', ''),
             'trackId' => $this->trackId($booking),
             'udf1' => str_replace('-', '', (string) $booking->booking_reference),
             'udf2' => preg_replace('/\D+/', '', (string) ($attendee?->phone ?? '')),

@@ -124,7 +124,7 @@ class NboCallbackController extends Controller
             // check standing between a forged POST and a "paid" booking.
             $amount = $data['amt'] ?? null;
             $amountMatches = $amount !== null
-                && round((float) $amount, 2) === round((float) $booking->total_price, 2);
+                && round((float) $amount, 2) === round($booking->amountDueOnline(), 2);
 
             if (($result === 'CAPTURED' || $result === 'APPROVED') && $amountMatches) {
                 // Locked settle: a repeated callback can't confirm twice, and a booking the
@@ -143,7 +143,7 @@ class NboCallbackController extends Controller
             if (($result === 'CAPTURED' || $result === 'APPROVED') && ! $amountMatches) {
                 Log::warning('NBO callback: amount mismatch, treating as failed', [
                     'booking_id' => $booking->id,
-                    'expected' => $booking->total_price,
+                    'expected' => $booking->amountDueOnline(),
                     'received' => $amount,
                 ]);
             }

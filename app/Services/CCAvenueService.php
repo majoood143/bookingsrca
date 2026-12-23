@@ -128,7 +128,7 @@ class CCAvenueService
         $plainData = [
             'merchant_id' => $this->merchantId,
             'order_id' => $orderId,
-            'amount' => number_format((float) $booking->total_price, 3, '.', ''),
+            'amount' => number_format($booking->amountDueOnline(), 3, '.', ''),
             'redirect_url' => $callbackUrl,
             'cancel_url' => $callbackUrl,
             'billing_name' => trim(($attendee?->first_name ?: 'Guest').' '.($attendee?->last_name ?: '')),

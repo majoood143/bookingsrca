@@ -231,8 +231,13 @@ class ThawaniService
                 case self::ACTION_ADMIN_CANCELLED:
                     // The money is in, but the booking can't be honoured. Mark it paid
                     // (still cancelled) so it shows up as "paid but cancelled" for a
-                    // manual refund, and so later sweeps skip it.
-                    $locked->update(['payment_status' => 'paid', 'payment_reference' => $reference]);
+                    // manual refund, and so later sweeps skip it. A rental deposit is
+                    // 'partial' plus its payment row, so the refund amount is on record.
+                    $status = $this->paidStatus($locked);
+                    $locked->update(['payment_status' => $status, 'payment_reference' => $reference]);
+                    if ($status === 'partial') {
+                        $this->recordPayment($locked, $reference, $gateway);
+                    }
 
                     PaymentGatewayLog::log($locked, $gateway, 'paid_needs_manual_action', ['session_id' => $locked->payment_session_id], ['reason' => $action, 'reference' => $reference]);
                     Log::critical('Payment captured for a cancelled booking that could not be revived — needs refund or manual confirmation', [

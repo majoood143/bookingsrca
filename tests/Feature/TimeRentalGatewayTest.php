@@ -7,6 +7,7 @@ use App\Models\BookingSetting;
 use App\Models\Event;
 use App\Services\CCAvenueService;
 use App\Services\NboService;
+use App\Services\ThawaniService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Mail;
@@ -121,5 +122,23 @@ class TimeRentalGatewayTest extends TestCase
         $this->nboCallback('10.500');
 
         $this->assertSame(Booking::STATUS_CONFIRMED, $this->booking->fresh()->status);
+    }
+
+    public function test_late_deposit_on_unrevivable_rental_records_the_deposit(): void
+    {
+        $this->booking->update(['status' => 'cancelled', 'cancelled_at' => now(), 'cancellation_source' => 'admin']);
+        $thawani = app(ThawaniService::class);
+
+        $this->assertSame(ThawaniService::ACTION_ADMIN_CANCELLED, $thawani->applyPaidSession($this->booking, ['invoice' => 'INV1']));
+
+        $booking = $this->booking->fresh();
+        $this->assertSame('cancelled', $booking->status);
+        $this->assertSame('partial', $booking->payment_status);
+        $this->assertSame(1, $booking->payments()->count());
+        $this->assertEquals(10.5, (float) $booking->payments()->first()->amount);
+        $this->assertSame('thawani', $booking->payments()->first()->payment_method);
+
+        $this->assertSame(ThawaniService::ACTION_NONE, $thawani->applyPaidSession($booking, ['invoice' => 'INV1']));
+        $this->assertSame(1, $booking->payments()->count());
     }
 }

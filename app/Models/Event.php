@@ -459,16 +459,25 @@ class Event extends Model
         // getRemainingCapacity() would run one booked-quantity query per slot
         // here (this method checks every future slot on every calendar
         // render) — batch it into a single grouped sum instead.
-        $bookedBySlot = Booking::whereIn('time_slot_id', $slots->pluck('id'))
-            ->where(function ($query) {
-                $query->where('status', 'confirmed')
-                    ->orWhere(function ($query) {
-                        $query->where('status', 'pending')->where('payment_status', '!=', 'failed');
-                    });
-            })
-            ->groupBy('time_slot_id')
-            ->selectRaw('time_slot_id, sum(quantity) as total_qty')
-            ->pluck('total_qty', 'time_slot_id');
+        // Rental bookings hold every slot through booking_time_slots, not time_slot_id.
+        $bookedBySlot = $this->isTimeRental()
+            ? DB::table('booking_time_slots')
+                ->join('bookings', 'bookings.id', '=', 'booking_time_slots.booking_id')
+                ->whereIn('booking_time_slots.time_slot_id', $slots->pluck('id'))
+                ->whereIn('bookings.id', Booking::holdingCapacity()->select('id'))
+                ->groupBy('booking_time_slots.time_slot_id')
+                ->selectRaw('booking_time_slots.time_slot_id, sum(bookings.quantity) as total_qty')
+                ->pluck('total_qty', 'time_slot_id')
+            : Booking::whereIn('time_slot_id', $slots->pluck('id'))
+                ->where(function ($query) {
+                    $query->where('status', 'confirmed')
+                        ->orWhere(function ($query) {
+                            $query->where('status', 'pending')->where('payment_status', '!=', 'failed');
+                        });
+                })
+                ->groupBy('time_slot_id')
+                ->selectRaw('time_slot_id, sum(quantity) as total_qty')
+                ->pluck('total_qty', 'time_slot_id');
 
         return $slots
             ->groupBy(fn ($slot) => $slot->date->format('Y-m-d'))

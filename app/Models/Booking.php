@@ -17,6 +17,7 @@ use Endroid\QrCode\Writer\PngWriter;
 use Exception;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -122,6 +123,17 @@ class Booking extends Model
     public function timeSlot()
     {
         return $this->belongsTo(TimeSlot::class);
+    }
+
+    public function isRental(): bool
+    {
+        return (bool) $this->event?->isTimeRental();
+    }
+
+    // The slots this booking takes capacity from: all rental slots, else its one slot.
+    public function heldSlots(): Collection
+    {
+        return $this->isRental() ? $this->timeSlots()->get() : collect([$this->timeSlot])->filter();
     }
 
     // All slots of a time-rental booking, in time order; empty for ticket bookings.
@@ -270,7 +282,7 @@ class Booking extends Model
     // in line without re-sending anything.
     public function applyConfirmationCounters(): void
     {
-        $this->timeSlot->increment('current_bookings', $this->quantity);
+        $this->heldSlots()->each->increment('current_bookings', $this->quantity);
         $this->adjustTicketTypeSold(1);
 
         foreach ($this->extraServices as $service) {
@@ -377,6 +389,10 @@ class Booking extends Model
                 throw new Exception(__('booking.reschedule.closed'));
             }
 
+            if ($booking->isRental()) {
+                throw new Exception(__('booking.reschedule.rental'));
+            }
+
             $slot = TimeSlot::where('event_id', $booking->event_id)->lockForUpdate()->find($timeSlotId);
 
             if (! $slot || $slot->id === $booking->time_slot_id || ! $slot->isAvailable($booking->quantity)) {
@@ -403,7 +419,7 @@ class Booking extends Model
     public function cancel(?string $source = null)
     {
         if ($this->status === 'confirmed') {
-            $this->timeSlot->decrement('current_bookings', $this->quantity);
+            $this->heldSlots()->each->decrement('current_bookings', $this->quantity);
             $this->adjustTicketTypeSold(-1);
 
             foreach ($this->extraServices as $service) {
@@ -432,7 +448,7 @@ class Booking extends Model
     public function refund(?string $reason = null): void
     {
         if ($this->status === 'confirmed') {
-            $this->timeSlot->decrement('current_bookings', $this->quantity);
+            $this->heldSlots()->each->decrement('current_bookings', $this->quantity);
             $this->adjustTicketTypeSold(-1);
 
             foreach ($this->extraServices as $service) {

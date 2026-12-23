@@ -333,6 +333,7 @@ return [
     ],
 
     'reschedule' => [
+        'rental' => 'Rental bookings cannot be rescheduled. Cancel and rebook instead.',
         'label' => 'Reschedule',
         'description' => 'Move to another time slot. Price and attendees stay the same.',
         'date' => 'New date',

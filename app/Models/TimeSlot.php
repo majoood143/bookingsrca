@@ -103,6 +103,11 @@ class TimeSlot extends Model
     // counter, which only updates on confirm()) so in-flight checkouts count too.
     public function getActiveBookedQuantity(): int
     {
+        // Rental bookings list every slot they hold (the first one too) in booking_time_slots.
+        if ($this->event?->isTimeRental()) {
+            return (int) $this->rentalBookings()->holdingCapacity()->sum('bookings.quantity');
+        }
+
         return (int) $this->bookings()->holdingCapacity()->sum('quantity');
     }
 

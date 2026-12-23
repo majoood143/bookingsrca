@@ -289,8 +289,10 @@ class ThawaniService
     // cancelled booking holds nothing, so anything sold in the meantime counts.
     private function hasCapacityFor(Booking $booking): bool
     {
-        if ($booking->timeSlot->getRemainingCapacity() < $booking->quantity) {
-            return false;
+        foreach ($booking->heldSlots() as $slot) {
+            if ($slot->getRemainingCapacity() < $booking->quantity) {
+                return false;
+            }
         }
 
         $perType = $booking->attendees->whereNotNull('ticket_type_id')->countBy('ticket_type_id');

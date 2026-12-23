@@ -1145,20 +1145,30 @@ class EventResource extends Resource
         return collect($minutes)->mapWithKeys(fn (int $m) => [(string) $m => __('general_settings.options.minutes', ['count' => $m])])->all();
     }
 
-    // Each rule must end after it starts, and two rules sharing a weekday (no days = every
-    // day) must not cover the same time, or a slot's price would be ambiguous.
+    // A rule's end must differ from its start (an earlier end runs past midnight). Two every-day
+    // rules, or two weekday rules sharing a day, must not cover the same time; a weekday rule
+    // over an every-day rule is fine, the weekday rule wins.
     public static function priceRuleError(array $rules): ?string
     {
-        $hm = fn ($t) => substr((string) $t, 0, 5);
+        $span = function (array $rule): array {
+            $toMinutes = fn ($t) => (int) substr((string) $t, 0, 2) * 60 + (int) substr((string) $t, 3, 2);
+            [$start, $end] = [$toMinutes($rule['start_time'] ?? ''), $toMinutes($rule['end_time'] ?? '')];
+
+            return [$start, $end <= $start ? $end + 1440 : $end];
+        };
+        // Both spans also compared a day later, so 22:00-02:00 meets 01:00-03:00.
+        $overlap = fn (array $a, array $b) => collect([[0, 0], [1440, 0], [0, 1440]])
+            ->contains(fn ($shift) => $a[0] + $shift[0] < $b[1] + $shift[1] && $b[0] + $shift[1] < $a[1] + $shift[0]);
+
         foreach ($rules as $i => $rule) {
-            if ($hm($rule['end_time'] ?? '') <= $hm($rule['start_time'] ?? '')) {
+            if (substr((string) ($rule['end_time'] ?? ''), 0, 5) === substr((string) ($rule['start_time'] ?? ''), 0, 5)) {
                 return __('event.validation.rental_rule_end_after_start');
             }
             foreach (array_slice($rules, $i + 1) as $other) {
                 $days = array_map('intval', $rule['days_of_week'] ?? []);
                 $otherDays = array_map('intval', $other['days_of_week'] ?? []);
-                $shareDay = $days === [] || $otherDays === [] || array_intersect($days, $otherDays);
-                if ($shareDay && $hm($rule['start_time']) < $hm($other['end_time']) && $hm($other['start_time']) < $hm($rule['end_time'])) {
+                $clash = ($days === [] && $otherDays === []) || array_intersect($days, $otherDays);
+                if ($clash && $overlap($span($rule), $span($other))) {
                     return __('event.validation.rental_rule_overlap');
                 }
             }

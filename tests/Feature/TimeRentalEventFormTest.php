@@ -82,16 +82,16 @@ class TimeRentalEventFormTest extends TestCase
         $this->edit()->fillForm($this->rentalForm())
             ->set('data.rentalPriceRules', [
                 ['days_of_week' => [], 'start_time' => '17:00', 'end_time' => '21:00', 'price_per_hour' => 20],
-                ['days_of_week' => ['5'], 'start_time' => '20:00', 'end_time' => '23:00', 'price_per_hour' => 25],
+                ['days_of_week' => [], 'start_time' => '20:00', 'end_time' => '23:00', 'price_per_hour' => 25],
             ])
             ->call('save')
             ->assertHasFormErrors(['rentalPriceRules']);
     }
 
-    public function test_rule_end_must_be_after_start(): void
+    public function test_rule_end_must_differ_from_start(): void
     {
         $this->edit()->fillForm($this->rentalForm())
-            ->set('data.rentalPriceRules', [['days_of_week' => [], 'start_time' => '21:00', 'end_time' => '17:00', 'price_per_hour' => 20]])
+            ->set('data.rentalPriceRules', [['days_of_week' => [], 'start_time' => '21:00', 'end_time' => '21:00', 'price_per_hour' => 20]])
             ->call('save')
             ->assertHasFormErrors(['rentalPriceRules']);
     }

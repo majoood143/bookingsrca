@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\EventResource;
 use App\Models\BookingSetting;
 use App\Models\Event;
 use App\Models\ExtraService;
@@ -10,6 +11,7 @@ use App\Models\TimeSlot;
 use App\Services\SeatAllocationService;
 use Exception;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Concerns\MakesRentalEvents;
 use Tests\TestCase;
@@ -149,5 +151,36 @@ class TimeRentalPricingTest extends TestCase
 
         $this->assertSame(2.0, (float) $r['servicesPrice']);
         $this->assertTrue($r['extraServices']->has($ball->id));
+    }
+
+    private function formRule(array $days, string $from, string $to): array
+    {
+        return ['days_of_week' => $days, 'start_time' => $from, 'end_time' => $to, 'price_per_hour' => 20];
+    }
+
+    public function test_weekday_rule_may_overlap_every_day_rule(): void
+    {
+        $day = (string) Carbon::parse($this->date)->dayOfWeek;
+        $this->assertNull(EventResource::priceRuleError([$this->formRule([], '16:00', '23:00'), $this->formRule([$day], '18:00', '22:00')]));
+
+        $this->event->rentalPriceRules()->create(['days_of_week' => [], 'start_time' => '16:00', 'end_time' => '23:00', 'price_per_hour' => 20]);
+        $this->event->rentalPriceRules()->create(['days_of_week' => [(int) $day], 'start_time' => '18:00', 'end_time' => '22:00', 'price_per_hour' => 25]);
+
+        $this->assertEquals(25.0, $this->event->fresh()->rentalSlotPrice($this->slot('19:00')));
+        $this->assertEquals(20.0, $this->event->fresh()->rentalSlotPrice($this->slot('16:00')));
+    }
+
+    public function test_same_specificity_rules_may_not_overlap(): void
+    {
+        $this->assertNotNull(EventResource::priceRuleError([$this->formRule([], '18:00', '22:00'), $this->formRule([], '20:00', '23:00')]));
+        $this->assertNotNull(EventResource::priceRuleError([$this->formRule(['5'], '18:00', '22:00'), $this->formRule(['4', '5'], '20:00', '23:00')]));
+        $this->assertNull(EventResource::priceRuleError([$this->formRule(['4'], '18:00', '22:00'), $this->formRule(['5'], '20:00', '23:00')]));
+    }
+
+    public function test_rule_crossing_midnight_is_valid_and_overlap_aware(): void
+    {
+        $this->assertNull(EventResource::priceRuleError([$this->formRule([], '22:00', '02:00')]));
+        $this->assertNotNull(EventResource::priceRuleError([$this->formRule([], '22:00', '02:00'), $this->formRule([], '01:00', '03:00')]));
+        $this->assertNotNull(EventResource::priceRuleError([$this->formRule([], '18:00', '18:00')]));
     }
 }

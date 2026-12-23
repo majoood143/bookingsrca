@@ -52,6 +52,7 @@ use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class EventResource extends Resource
@@ -879,6 +880,7 @@ class EventResource extends Resource
             ->columns([
                 ImageColumn::make('image')
                     ->label(__('event.columns.image'))
+                    ->disk('public')
                     ->circular()
                     ->defaultImageUrl(asset('storage/images/horizontalLogo-03.svg')),
 
@@ -1053,17 +1055,36 @@ class EventResource extends Resource
                         ->icon('heroicon-o-document-duplicate')
                         ->color('secondary')
                         ->action(function (Event $record) {
-                            $newEvent = $record->replicate();
-                            $newEvent->slug = $record->slug.'-copy-'.time();
-                            $newEvent->status = 'draft';
-                            $newEvent->gate_token = null;
-                            $newEvent->save();
+                            $newEvent = DB::transaction(function () use ($record) {
+                                // fresh(): drop table aggregates like bookings_count, which aren't real columns.
+                                $newEvent = $record->fresh()->replicate();
+                                $newEvent->slug = $record->slug.'-copy-'.time();
+                                $newEvent->status = 'draft';
+                                $newEvent->gate_token = null;
+                                $newEvent->save();
+
+                                // Copy what makes the event sellable, with sales counters reset.
+                                foreach ($record->ticketTypes as $ticket) {
+                                    $newEvent->ticketTypes()->save($ticket->replicate()->fill(['quantity_sold' => 0]));
+                                }
+                                foreach ($record->extraServices as $extra) {
+                                    $newEvent->extraServices()->save($extra->replicate()->fill(['quantity_used' => 0]));
+                                }
+                                // All-day slots of dates-only events are generated on save.
+                                foreach ($record->timeSlots()->where('is_all_day', false)->get() as $slot) {
+                                    $newEvent->timeSlots()->save($slot->replicate()->fill(['current_bookings' => 0]));
+                                }
+
+                                return $newEvent;
+                            });
 
                             Notification::make()
                                 ->success()
                                 ->title(__('event.notifications.duplicated'))
                                 ->body(__('event.notifications.duplicated_body'))
                                 ->send();
+
+                            return redirect(static::getUrl('edit', ['record' => $newEvent]));
                         })
                         ->requiresConfirmation(),
                 ])

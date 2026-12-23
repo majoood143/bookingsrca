@@ -3,8 +3,8 @@
 namespace App\Exports;
 
 use App\Models\BookingSetting;
-use pxlrbt\FilamentExcel\Exports\ExcelExport;
 use pxlrbt\FilamentExcel\Columns\Column;
+use pxlrbt\FilamentExcel\Exports\ExcelExport;
 
 class BookingAttendeesExport extends ExcelExport
 {
@@ -59,13 +59,13 @@ class BookingAttendeesExport extends ExcelExport
         if (BookingSetting::get('show_date_of_birth', true)) {
             $columns[] = Column::make('date_of_birth')
                 ->heading(__('booking_attendee.fields.date_of_birth'))
-                ->formatStateUsing(fn($state) => $state?->format('Y-m-d'));
+                ->formatStateUsing(fn ($state) => $state?->format('Y-m-d'));
         }
 
         if (BookingSetting::get('show_gender', true)) {
             $columns[] = Column::make('gender')
                 ->heading(__('booking_attendee.fields.gender'))
-                ->formatStateUsing(fn($state) => $state ? ucfirst($state) : '');
+                ->formatStateUsing(fn ($state) => $state ? ucfirst($state) : '');
         }
 
         if (BookingSetting::get('show_nationality', true)) {
@@ -86,7 +86,7 @@ class BookingAttendeesExport extends ExcelExport
         if ($this->isColumnVisible('ticketType.name')) {
             $columns[] = Column::make('ticket_type')
                 ->heading(__('booking_attendee.fields.ticket_type'))
-                ->getStateUsing(fn($record) => $record->ticketType
+                ->getStateUsing(fn ($record) => $record->ticketType
                     ? $record->ticketType->getTranslation('name', app()->getLocale())
                     : '');
         }
@@ -97,57 +97,57 @@ class BookingAttendeesExport extends ExcelExport
         if ($this->isColumnVisible('booking.booking_reference')) {
             $columns[] = Column::make('booking_reference')
                 ->heading(__('booking_attendee.fields.booking_reference'))
-                ->getStateUsing(fn($record) => $record->booking->booking_reference);
+                ->getStateUsing(fn ($record) => $record->booking->booking_reference);
         }
 
         if ($this->isColumnVisible('booking.event.title')) {
             $columns[] = Column::make('event')
                 ->heading(__('booking_attendee.fields.event'))
-                ->getStateUsing(fn($record) => $record->booking->event->getTranslation('title', app()->getLocale()));
+                ->getStateUsing(fn ($record) => $record->booking->event->getTranslation('title', app()->getLocale()));
         }
 
         if ($this->isColumnVisible('booking.event_date')) {
             $columns[] = Column::make('event_date')
                 ->heading(__('booking_attendee.fields.event_date'))
-                ->getStateUsing(fn($record) => $record->booking->event_date?->format('Y-m-d'));
+                ->getStateUsing(fn ($record) => $record->booking->event_date?->format('Y-m-d'));
         }
 
         if ($this->isColumnVisible('booking.timeSlot.time_range')) {
             $columns[] = Column::make('time_slot')
                 ->heading(__('booking_attendee.fields.time_slot'))
-                ->getStateUsing(fn($record) => $record->booking->timeSlot?->getTimeRange());
+                ->getStateUsing(fn ($record) => $record->booking->timeRangeLabel());
         }
 
         if ($this->isColumnVisible('booking.status')) {
             $columns[] = Column::make('booking_status')
                 ->heading(__('booking_attendee.fields.booking_status'))
-                ->getStateUsing(fn($record) => ucfirst(str_replace('_', ' ', $record->booking->status)));
+                ->getStateUsing(fn ($record) => ucfirst(str_replace('_', ' ', $record->booking->status)));
         }
 
         if ($this->isColumnVisible('email_sent')) {
             $columns[] = Column::make('email_sent')
                 ->heading(__('booking_attendee.fields.email_sent'))
-                ->formatStateUsing(fn($state) => $state ? 'Yes' : 'No');
+                ->formatStateUsing(fn ($state) => $state ? 'Yes' : 'No');
 
             $columns[] = Column::make('email_sent_at')
                 ->heading(__('booking_attendee.fields.email_sent_at'))
-                ->formatStateUsing(fn($state) => $state?->format('Y-m-d H:i'));
+                ->formatStateUsing(fn ($state) => $state?->format('Y-m-d H:i'));
         }
 
         if ($this->isColumnVisible('checked_in')) {
             $columns[] = Column::make('checked_in')
                 ->heading(__('booking_attendee.fields.checked_in'))
-                ->formatStateUsing(fn($state) => $state ? 'Yes' : 'No');
+                ->formatStateUsing(fn ($state) => $state ? 'Yes' : 'No');
 
             $columns[] = Column::make('checked_in_at')
                 ->heading(__('booking_attendee.fields.checked_in_at'))
-                ->formatStateUsing(fn($state) => $state?->format('Y-m-d H:i'));
+                ->formatStateUsing(fn ($state) => $state?->format('Y-m-d H:i'));
         }
 
         if ($this->isColumnVisible('created_at')) {
             $columns[] = Column::make('created_at')
                 ->heading(__('booking_attendee.columns.created_at'))
-                ->formatStateUsing(fn($state) => $state?->format('Y-m-d H:i'));
+                ->formatStateUsing(fn ($state) => $state?->format('Y-m-d H:i'));
         }
 
         $this->withColumns($columns);

@@ -67,7 +67,7 @@
                 <div class="flex justify-between items-center">
                     <span class="text-sm text-gray-500">{{ __('event_booking.success.time') }}</span>
                     <span class="text-sm font-semibold text-gray-900">
-                        {{ $booking->timeSlot->getTimeRange() }}
+                        {{ $booking->timeRangeLabel() }}
                     </span>
                 </div>
                 <div class="flex justify-between items-center">
@@ -85,6 +85,16 @@
                     <span class="text-base font-bold text-gray-900">{{ __('event_booking.success.total_paid') }}</span>
                     <span class="text-xl font-bold text-green-600">@include('partials.currency-amount', ['amount' => $booking->total_price, 'free' => true])</span>
                 </div>
+                @if ($booking->isRental() && $booking->balance_due > 0)
+                    <div class="flex justify-between items-center">
+                        <span class="text-sm text-gray-500">{{ __('event_booking.rental.paid_online') }}</span>
+                        <span class="text-sm font-semibold text-gray-900">@include('partials.currency-amount', ['amount' => $booking->total_paid])</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-sm font-bold text-gray-900">{{ __('event_booking.rental.pay_at_field') }}</span>
+                        <span class="text-base font-bold text-amber-600">@include('partials.currency-amount', ['amount' => $booking->balance_due])</span>
+                    </div>
+                @endif
             </div>
 
             @php $firstAttendee = $booking->attendees->first(); @endphp

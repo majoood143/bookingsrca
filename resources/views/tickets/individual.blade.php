@@ -425,7 +425,7 @@
                     <div class="header-kicker">{{ $t('attendee') }}</div>
                     <div class="attendee-name">{{ $attendee->getFullName() }}</div>
                     <div class="event-line">{{ $booking->event->getTranslation('title', 'ar') }} &nbsp;·&nbsp; {{ $dateFormatted }}</div>
-                    <div class="event-meta">{{ $t('time') }} <span dir="ltr">{{ $booking->timeSlot->getTimeRange($lang) }}</span> &nbsp;·&nbsp; {{ $t('location') }} {{ $booking->event->getTranslation('location', 'ar') }}</div>
+                    <div class="event-meta">{{ $t('time') }} <span dir="ltr">{{ $booking->timeRangeLabel($lang) }}</span> &nbsp;·&nbsp; {{ $t('location') }} {{ $booking->event->getTranslation('location', 'ar') }}</div>
                     <span class="ticket-badge" dir="ltr">{{ $attendee->ticket_number }}</span>
                     @if($booking->status === 'refunded')
                         <span class="refunded-badge">{{ strtoupper($t('refunded')) }}</span>
@@ -436,7 +436,7 @@
                     <div class="header-kicker">{{ $t('attendee') }}</div>
                     <div class="attendee-name">{{ $attendee->getFullName() }}</div>
                     <div class="event-line">{{ $booking->event->getTranslation('title', 'en') }} &nbsp;·&nbsp; {{ $dateFormatted }}</div>
-                    <div class="event-meta">{{ $t('time') }} {{ $booking->timeSlot->getTimeRange($lang) }} &nbsp;·&nbsp; {{ $t('location') }} {{ $booking->event->getTranslation('location', 'en') }}</div>
+                    <div class="event-meta">{{ $t('time') }} {{ $booking->timeRangeLabel($lang) }} &nbsp;·&nbsp; {{ $t('location') }} {{ $booking->event->getTranslation('location', 'en') }}</div>
                     <span class="ticket-badge">{{ $attendee->ticket_number }}</span>
                     @if($booking->status === 'refunded')
                         <span class="refunded-badge">{{ strtoupper($t('refunded')) }}</span>
@@ -491,7 +491,7 @@
                         </tr>
                         <tr>
                             <td class="info-key">{{ $t('time') }}</td>
-                            <td class="info-val">{{ $booking->timeSlot->getTimeRange($lang) }}</td>
+                            <td class="info-val">{{ $booking->timeRangeLabel($lang) }}</td>
                         </tr>
                         <tr>
                             <td class="info-key">{{ $t('location') }}</td>

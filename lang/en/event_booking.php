@@ -299,6 +299,7 @@ return [
     ],
 
     'rental' => [
+        'paid_online' => 'Paid online',
         'not_available' => 'That time is not available: one of the hours is taken or past closing. Please choose another start time or a shorter duration.',
         'duration' => 'Duration',
         'minutes' => ':count min',

@@ -46,6 +46,12 @@ Every change follows these five steps in order. No step is optional for a change
 | Money display | `partials/currency-amount` / `currency-label` | `number_format` in views |
 | AR target index → item (MindAR) | `ArZone::target_order` via `storeCompiledTargets()` / `scannerCards()` | mapping indexes from current item order |
 | Lucky draw (TV prize draw among a day's checked-in attendees) | `LuckyDraw::entries()` / `start()` / `stop()` (picks the winner under a row lock) / `removeWinner()`; TV `/draw/{public_token}` polls `screenPayload()` (masked phones only); remote = `RunLuckyDraw` page | picking a winner in the browser; full phones in the public feed |
+| Booking type of an event (tickets / time rental) | `events.booking_type` (`Event::BOOKING_TYPE_*`, `isTimeRental()`); types offered = `Event::enabledBookingTypes()` (General Settings) | branching on ticket-type names or `max_attendees` to guess a rental |
+| Rental slots (hourly grid from opening hours) | `Event::syncRentalSlots()` (on save + daily `rentals:sync-slots`); contiguous run from a start = `Event::rentalRunFrom()` | creating rental slots by hand; deleting booked slots |
+| Price + lock a time rental (web, kiosk, admin, API) | `SeatAllocationService::lockAndPriceRental()` (peak/off-peak via `Event::rentalPricePerHourAt()`); staff/API = `StaffBookingService::createRental()` | pricing hours in a component; `lockAndPrice()` per slot for a rental |
+| Slots a booking holds | `Booking::heldSlots()` (rental = `booking_time_slots` pivot, else `time_slot_id`); capacity still via `TimeSlot::getActiveBookedQuantity()` | counting rental capacity from `bookings.time_slot_id` |
+| Amount charged online (deposit) | `Booking::amountDueOnline()` (`online_amount_due` stored at booking, else total); deposit = `Event::rentalDepositFor()` | `total_price` in a gateway request or amount check |
+| A booking's time for display | `Booking::timeRangeLabel()` (full range for rentals) | `$booking->timeSlot->getTimeRange()` in views/exports |
 | Every outbound gateway call | logged to `PaymentGatewayLog` (bookings) / `PosOrderGatewayLog` (shop) | silent HTTP calls |
 
 Adding a new concern: put it in a Service (`app/Services`) if it spans models or calls outside, a model method if it changes one model's own state. Register it in this table in the same change.

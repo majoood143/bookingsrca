@@ -206,7 +206,7 @@ class BookingAttendeeResource extends Resource
 
                         TextEntry::make('booking.timeSlot.time_range')
                             ->label(__('booking_attendee.fields.time_slot'))
-                            ->getStateUsing(fn ($record) => $record->booking->timeSlot->getTimeRange())
+                            ->getStateUsing(fn ($record) => $record->booking->timeRangeLabel())
                             ->badge()
                             ->color('info'),
 
@@ -308,7 +308,7 @@ class BookingAttendeeResource extends Resource
 
                 TextColumn::make('booking.timeSlot.time_range')
                     ->label(__('booking_attendee.columns.time'))
-                    ->getStateUsing(fn ($record) => $record->booking->timeSlot?->getTimeRange())
+                    ->getStateUsing(fn ($record) => $record->booking->timeRangeLabel())
                     ->badge()
                     ->toggleable()
                     // ->searchable()

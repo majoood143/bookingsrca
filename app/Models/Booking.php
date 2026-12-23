@@ -138,6 +138,16 @@ class Booking extends Model
         return $this->isRental() ? $this->timeSlots()->get() : collect([$this->timeSlot])->filter();
     }
 
+    // The booked time: a rental's first start to last end, else its slot's range.
+    public function timeRangeLabel(?string $locale = null): string
+    {
+        if ($this->isRental() && ($slots = $this->timeSlots)->isNotEmpty()) {
+            return BookingSetting::formatTime($slots->first()->start_time).' - '.$slots->last()->getEndTimeLabel();
+        }
+
+        return (string) $this->timeSlot?->getTimeRange($locale);
+    }
+
     // All slots of a time-rental booking, in time order; empty for ticket bookings.
     public function timeSlots()
     {

@@ -114,7 +114,7 @@
                 </tr>
                 <tr>
                     <td class="label">{{ __('event_booking.email.time') }}:</td>
-                    <td>{{ $booking->timeSlot->getTimeRange() }}</td>
+                    <td>{{ $booking->timeRangeLabel() }}</td>
                 </tr>
                 <tr>
                     <td class="label">{{ __('event_booking.email.location') }}:</td>

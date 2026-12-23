@@ -153,7 +153,7 @@
     </div>
     <div class="info-row">
         <span class="info-key">{{ $t('time') }}</span>
-        <span class="info-val">{{ $booking->timeSlot->getTimeRange($locale) }}</span>
+        <span class="info-val">{{ $booking->timeRangeLabel($locale) }}</span>
     </div>
     <div class="info-row">
         <span class="info-key">{{ $t('location') }}</span>

@@ -501,7 +501,7 @@ class BookingResource extends Resource
 
                 TextColumn::make('timeSlot.time_range')
                     ->label(__('booking.columns.time'))
-                    ->getStateUsing(fn ($record) => $record->timeSlot->getTimeRange())
+                    ->getStateUsing(fn ($record) => $record->timeRangeLabel())
                     ->badge()
                     ->toggleable()
                     ->color('info'),

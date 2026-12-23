@@ -400,7 +400,7 @@
             </tr>
             <tr>
                 <td class="lbl">Time:</td>
-                <td class="val">{{ $booking->timeSlot->getTimeRange('en') }}</td>
+                <td class="val">{{ $booking->timeRangeLabel('en') }}</td>
                 <td class="lbl">Location:</td>
                 <td class="val">{{ $booking->event->getTranslation('location', 'en') }}</td>
             </tr>

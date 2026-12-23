@@ -84,7 +84,7 @@ class ReportsExport implements FromCollection, ShouldAutoSize, WithHeadings, Wit
             ->implode(', ');
 
         $timeSlotLabel = $booking->timeSlot
-            ? $booking->timeSlot->getTimeRange()
+            ? $booking->timeRangeLabel()
             : '';
 
         return [

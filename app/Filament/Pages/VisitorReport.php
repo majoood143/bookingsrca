@@ -193,7 +193,7 @@ class VisitorReport extends Page implements HasForms
                 if (! isset($timeSlotCounts[$tsKey])) {
                     $timeSlotCounts[$tsKey] = [
                         'label' => $booking->timeSlot
-                            ? $this->forceLtr($booking->timeSlot->getTimeRange($locale))
+                            ? $this->forceLtr($booking->timeRangeLabel($locale))
                             : __('visitor_report.columns.other', [], $locale),
                         'count' => 0,
                     ];

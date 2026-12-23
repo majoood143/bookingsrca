@@ -20,7 +20,7 @@
                         </div>
                         <div>
                             <span class="block text-gray-500 dark:text-gray-400">{{ __('booking.fields.event_date') }}</span>
-                            <span class="block text-gray-950 dark:text-white">{{ $booking->event_date->format('Y-m-d') }} &middot; {{ $booking->timeSlot->getTimeRange() }}</span>
+                            <span class="block text-gray-950 dark:text-white">{{ $booking->event_date->format('Y-m-d') }} &middot; {{ $booking->timeRangeLabel() }}</span>
                         </div>
                         <div>
                             <span class="block text-gray-500 dark:text-gray-400">{{ __('booking.columns.attendees') }}</span>

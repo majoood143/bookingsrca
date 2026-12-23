@@ -128,7 +128,7 @@
                 </div>
                 <div class="detail-row">
                     <span class="detail-label">{{ __('event_booking.email.time') }}</span>
-                    <span class="detail-value">{{ $booking->timeSlot->getTimeRange() }}</span>
+                    <span class="detail-value">{{ $booking->timeRangeLabel() }}</span>
                 </div>
                 <div class="detail-row">
                     <span class="detail-label">{{ __('event_booking.email.ticket_type') }}</span>
@@ -152,6 +152,16 @@
                     <span class="detail-label">{{ __('event_booking.email.total_amount') }}</span>
                     <span class="detail-value">@include('partials.currency-amount', ['amount' => $booking->total_price, 'free' => true])</span>
                 </div>
+                @if($booking->isRental() && $booking->balance_due > 0)
+                    <div class="detail-row">
+                        <span class="detail-label">{{ __('event_booking.rental.paid_online', [], $locale) }}</span>
+                        <span class="detail-value">@include('partials.currency-amount', ['amount' => $booking->total_paid])</span>
+                    </div>
+                    <div class="detail-row">
+                        <span class="detail-label">{{ __('event_booking.rental.pay_at_field', [], $locale) }}</span>
+                        <span class="detail-value">@include('partials.currency-amount', ['amount' => $booking->balance_due])</span>
+                    </div>
+                @endif
             </div>
 
             @if($primaryAttendee && $primaryAttendee->getQrCodeBase64())

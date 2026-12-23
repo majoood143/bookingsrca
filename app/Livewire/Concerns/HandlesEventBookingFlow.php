@@ -528,28 +528,13 @@ trait HandlesEventBookingFlow
     // (not an allowed duration, past closing, a slot taken, closed or past its cutoff).
     public function rentalSlotIdsFrom(TimeSlot $start): ?array
     {
-        $length = (int) $this->event->rental_slot_minutes;
-        if ($length <= 0 || ! in_array((int) $this->rentalDuration, array_map('intval', $this->event->rental_durations ?? []), true)) {
+        $slots = $this->event->rentalRunFrom($start, (int) $this->rentalDuration);
+
+        if (! $slots || $slots->contains(fn (TimeSlot $slot) => ! $this->isSlotBookable($slot) || ! $slot->isAvailable(1))) {
             return null;
         }
 
-        $count = intdiv((int) $this->rentalDuration, $length);
-        $slots = TimeSlot::where('event_id', $this->event->id)
-            ->where('date', $start->date->format('Y-m-d'))
-            ->where('start_time', '>=', $start->getRawOriginal('start_time'))
-            ->orderBy('start_time')
-            ->limit($count)
-            ->get();
-
-        foreach ($slots as $i => $slot) {
-            $previous = $slots[$i - 1] ?? null;
-            if (($previous && substr($previous->getRawOriginal('end_time'), 0, 5) !== substr($slot->getRawOriginal('start_time'), 0, 5))
-                || ! $this->isSlotBookable($slot) || ! $slot->isAvailable(1)) {
-                return null;
-            }
-        }
-
-        return $slots->count() === $count ? $slots->pluck('id')->all() : null;
+        return $slots->pluck('id')->all();
     }
 
     // The run the customer picked, re-derived from the database.

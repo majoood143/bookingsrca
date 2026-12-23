@@ -122,6 +122,12 @@ class BookingWizard extends Page implements HasForms
                                             $set('extra_time_slot_ids', []);
                                             $set('ticket_quantities', []);
                                             $set('attendees', []);
+                                            // A rental has one booker on the hidden rental rate.
+                                            if ($rental = self::rentalEvent($get('event_id'))) {
+                                                $set('rental_duration', min($rental->rental_durations ?: [0]) ?: null);
+                                                $set('ticket_quantities', [$rental->rentalTicketType()->id => 1]);
+                                                self::syncAttendeesFromQuantities($set, $get);
+                                            }
                                             self::autoSelectTimeSlot($set, $get);
                                             self::calculateTotal($set, $get);
                                         }),
@@ -171,13 +177,23 @@ class BookingWizard extends Page implements HasForms
                                         })
                                         ->extraInputAttributes(['class' => 'text-lg']),
 
+                                    Select::make('rental_duration')
+                                        ->label(__('event_booking.rental.duration'))
+                                        ->visible(fn (Get $get) => (bool) self::rentalEvent($get('event_id')))
+                                        ->options(fn (Get $get) => collect(self::rentalEvent($get('event_id'))?->rental_durations ?? [])
+                                            ->mapWithKeys(fn ($m) => [(int) $m => __('event_booking.rental.minutes', ['count' => (int) $m])])->all())
+                                        ->required(fn (Get $get) => (bool) self::rentalEvent($get('event_id')))
+                                        ->native(false)
+                                        ->live()
+                                        ->afterStateUpdated(fn (Set $set, Get $get) => self::calculateTotal($set, $get)),
+
                                     Select::make('extra_time_slot_ids')
                                         ->label(__('booking.wizard.extra_slots'))
                                         ->helperText(__('booking.wizard.extra_slots_helper'))
                                         ->multiple()
                                         ->searchable()
                                         ->optionsLimit(1000)
-                                        ->visible(fn (Get $get) => filled($get('event_id')))
+                                        ->visible(fn (Get $get) => filled($get('event_id')) && ! self::rentalEvent($get('event_id')))
                                         ->options(fn (Get $get) => Arr::except(self::extraSlotOptions($get('event_id')), (int) $get('time_slot_id')))
                                         ->live()
                                         ->afterStateUpdated(fn (Set $set, Get $get) => self::calculateTotal($set, $get))
@@ -186,7 +202,7 @@ class BookingWizard extends Page implements HasForms
                                 ->columns(2),
 
                             Section::make(__('booking.wizard.select_tickets'))
-                                ->visible(fn (Get $get) => filled($get('event_id')))
+                                ->visible(fn (Get $get) => filled($get('event_id')) && ! self::rentalEvent($get('event_id')))
                                 ->schema(function (Get $get) {
                                     $eventId = $get('event_id');
 
@@ -238,10 +254,12 @@ class BookingWizard extends Page implements HasForms
                                         $quantities = collect($get('ticket_quantities') ?? []);
 
                                         if ($eventId) {
-                                            $ticketTypes = TicketType::where('event_id', $eventId)
-                                                ->where('is_active', true)
-                                                ->orderBy('id')
-                                                ->get();
+                                            $ticketTypes = ($rental = self::rentalEvent($eventId))
+                                                ? collect([$rental->rentalTicketType()])
+                                                : TicketType::where('event_id', $eventId)
+                                                    ->where('is_active', true)
+                                                    ->orderBy('id')
+                                                    ->get();
 
                                             foreach ($ticketTypes as $ticketType) {
                                                 $qty = (int) ($quantities->get($ticketType->id) ?? 0);
@@ -545,7 +563,9 @@ class BookingWizard extends Page implements HasForms
                             ->placeholder(__('booking.placeholders.phone')),
                     ]),
 
+                // A field booker needs a name and phone only.
                 Grid::make(3)
+                    ->hidden(fn (Get $get) => (bool) self::rentalEvent($get('../../../event_id')))
                     ->schema([
                         DatePicker::make('date_of_birth')
                             ->label(__('booking.fields.date_of_birth'))
@@ -569,7 +589,7 @@ class BookingWizard extends Page implements HasForms
                     ]),
 
                 Grid::make(1)
-                    ->visible(fn () => (bool) BookingSetting::get('show_identity_number', true))
+                    ->visible(fn (Get $get) => (bool) BookingSetting::get('show_identity_number', true) && ! self::rentalEvent($get('../../../event_id')))
                     ->schema([
                         TextInput::make('identity_number')
                             ->label(__('booking.fields.identity_number'))
@@ -704,6 +724,22 @@ class BookingWizard extends Page implements HasForms
         $set($prefix.'attendees', $attendees);
     }
 
+    protected static function rentalEvent(int|string|null $eventId): ?Event
+    {
+        $event = $eventId ? Event::find($eventId) : null;
+
+        return $event?->isTimeRental() ? $event : null;
+    }
+
+    // The slots a rental covers from the picked start for the picked duration.
+    protected static function rentalSlotIds(Get|\Closure $get, string $prefix = ''): array
+    {
+        $event = self::rentalEvent($get($prefix.'event_id'));
+        $start = $event ? TimeSlot::where('event_id', $event->id)->find($get($prefix.'time_slot_id')) : null;
+
+        return $start ? ($event->rentalRunFrom($start, (int) $get($prefix.'rental_duration'))?->pluck('id')->all() ?? []) : [];
+    }
+
     protected static function calculateTotal(Set $set, Get $get, string $prefix = ''): void
     {
         $ticketPrice = 0;
@@ -726,10 +762,18 @@ class BookingWizard extends Page implements HasForms
             }
         }
 
-        // Every slot is a full-price booking of its own.
-        $slotCount = max(1, count(self::selectedSlotIds($get($prefix.'time_slot_id'), $get($prefix.'extra_time_slot_ids'))));
-        $ticketPrice *= $slotCount;
-        $servicesPrice *= $slotCount;
+        if ($rental = self::rentalEvent($get($prefix.'event_id'))) {
+            // Display only: createRental() prices again under lock.
+            $rental->load('rentalPriceRules');
+            $ticketPrice = TimeSlot::findMany(self::rentalSlotIds($get, $prefix))->sum(fn (TimeSlot $slot) => round(
+                $rental->rentalPricePerHourAt($slot->date, $slot->getRawOriginal('start_time')) * $rental->rental_slot_minutes / 60, 3
+            ));
+        } else {
+            // Every slot is a full-price booking of its own.
+            $slotCount = max(1, count(self::selectedSlotIds($get($prefix.'time_slot_id'), $get($prefix.'extra_time_slot_ids'))));
+            $ticketPrice *= $slotCount;
+            $servicesPrice *= $slotCount;
+        }
 
         $set($prefix.'ticket_price', number_format($ticketPrice, 3, '.', ''));
         $set($prefix.'services_price', number_format($servicesPrice, 3, '.', ''));
@@ -844,6 +888,19 @@ class BookingWizard extends Page implements HasForms
             ->values()
             ->all();
 
+        $payment = [
+            'payment_method' => $data['payment_method'] ?? 'cash',
+            'amount' => $data['payment_amount'] ?? 0,
+            'reference' => $data['payment_reference'] ?? null,
+            'notes' => $data['payment_notes'] ?? null,
+        ];
+
+        if (self::rentalEvent($data['event_id'] ?? null)) {
+            $this->createRentalBooking($data, $attendeesData[0] ?? null, $payment);
+
+            return;
+        }
+
         $quantity = count($attendeesData);
         $minQty = (int) BookingSetting::get('min_tickets_per_booking', 1);
 
@@ -882,12 +939,7 @@ class BookingWizard extends Page implements HasForms
             $bookings = app(StaffBookingService::class)->createForSlots(
                 slots: $slots,
                 attendees: $attendeesData,
-                payment: [
-                    'payment_method' => $data['payment_method'] ?? 'cash',
-                    'amount' => $data['payment_amount'] ?? 0,
-                    'reference' => $data['payment_reference'] ?? null,
-                    'notes' => $data['payment_notes'] ?? null,
-                ],
+                payment: $payment,
                 enforceCapacity: false,
             );
         } catch (QueryException $e) {
@@ -913,6 +965,43 @@ class BookingWizard extends Page implements HasForms
             ->success()
             ->title(__('booking.wizard.notifications.created'))
             ->body(__('booking.wizard.notifications.created_body', ['reference' => $this->createdBookings->pluck('booking_reference')->implode(', ')]))
+            ->send();
+    }
+
+    // A field can't be shared: rentals keep the capacity check even for staff.
+    protected function createRentalBooking(array $data, ?array $booker, array $payment): void
+    {
+        $slotIds = self::rentalSlotIds(fn (string $key) => $data[$key] ?? null);
+
+        if (! $booker || ! $slotIds) {
+            Notification::make()->danger()->title(__('event_booking.rental.not_available'))->send();
+
+            return;
+        }
+
+        try {
+            $booking = app(StaffBookingService::class)->createRental(
+                data: [
+                    'event_id' => $data['event_id'],
+                    'event_date' => $data['event_date'],
+                    'time_slot_ids' => $slotIds,
+                    'extra_service_counts' => array_count_values($booker['extra_service_ids'] ?? []),
+                ],
+                booker: $booker,
+                payment: $payment,
+            );
+        } catch (Exception $e) {
+            Notification::make()->danger()->title($e->getMessage())->send();
+
+            return;
+        }
+
+        $this->createdBookings = new Collection([$booking]);
+
+        Notification::make()
+            ->success()
+            ->title(__('booking.wizard.notifications.created'))
+            ->body(__('booking.wizard.notifications.created_body', ['reference' => $booking->booking_reference]))
             ->send();
     }
 

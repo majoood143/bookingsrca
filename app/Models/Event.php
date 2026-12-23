@@ -5,6 +5,7 @@ namespace App\Models;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Spatie\Activitylog\LogOptions;
@@ -389,6 +390,33 @@ class Event extends Model
             ->first();
 
         return (float) ($rule?->price_per_hour ?? $this->rental_base_price_per_hour ?? 0);
+    }
+
+    // The back-to-back slots covering $minutes from $start on its date, or null when the run
+    // isn't an allowed duration or runs past closing. Availability is the caller's check.
+    public function rentalRunFrom(TimeSlot $start, int $minutes): ?Collection
+    {
+        $length = (int) $this->rental_slot_minutes;
+        if ($length <= 0 || $start->event_id !== $this->id || ! in_array($minutes, array_map('intval', $this->rental_durations ?? []), true)) {
+            return null;
+        }
+
+        $count = intdiv($minutes, $length);
+        $slots = $this->timeSlots()
+            ->where('date', $start->date->format('Y-m-d'))
+            ->where('start_time', '>=', $start->getRawOriginal('start_time'))
+            ->orderBy('start_time')
+            ->limit($count)
+            ->get();
+
+        foreach ($slots as $i => $slot) {
+            $previous = $slots[$i - 1] ?? null;
+            if ($previous && substr($previous->getRawOriginal('end_time'), 0, 5) !== substr($slot->getRawOriginal('start_time'), 0, 5)) {
+                return null;
+            }
+        }
+
+        return $slots->count() === $count ? $slots : null;
     }
 
     // What a customer pays online for a rental of $total: the deposit, never more than the total.

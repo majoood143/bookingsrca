@@ -506,6 +506,7 @@ return [
     ],
 
     'rental' => [
+        'api_shape' => 'A rental booking needs time_slot_ids and exactly one attendee (the booker).',
         'deposit_line' => 'Field rental deposit',
         'full_line' => 'Field rental',
         'not_contiguous' => 'The selected times must follow each other on the same day.',

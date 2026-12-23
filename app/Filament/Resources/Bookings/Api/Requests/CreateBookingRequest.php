@@ -17,10 +17,13 @@ class CreateBookingRequest extends FormRequest
     {
         return [
             'event_id' => 'required|integer|exists:events,id',
-            'time_slot_id' => 'required|integer',
+            'time_slot_id' => 'required_without:time_slot_ids|integer',
+            // Time-rental events: the back-to-back slots booked, one booker in attendees.
+            'time_slot_ids' => 'nullable|array|min:1|max:48',
+            'time_slot_ids.*' => 'integer',
             'event_date' => 'required|date_format:Y-m-d',
             'attendees' => 'required|array|min:1|max:100',
-            'attendees.*.ticket_type_id' => 'required|integer',
+            'attendees.*.ticket_type_id' => 'required_without:time_slot_ids|nullable|integer',
             'attendees.*.first_name' => 'required|string|max:255',
             'attendees.*.last_name' => 'required|string|max:255',
             'attendees.*.email' => 'nullable|email|max:255',

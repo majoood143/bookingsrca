@@ -64,6 +64,78 @@ class StaffBookingService
         });
     }
 
+    /**
+     * One time-rental booking over back-to-back slots, booked by one person. Confirmed with
+     * whatever was received; the rest stays as balance due. A field can't be shared, so
+     * capacity is enforced unless the caller explicitly overrides it.
+     *
+     * @param  array{event_id: int, event_date: string, time_slot_ids: list<int>, extra_service_counts?: array<int,int>}  $data
+     * @param  array{first_name: string, last_name: string, phone?: ?string, email?: ?string}  $booker
+     *
+     * @throws \Exception when a slot is taken, not contiguous, not an allowed duration, or on another date/event
+     */
+    public function createRental(array $data, array $booker, array $payment = [], bool $enforceCapacity = true): Booking
+    {
+        return DB::transaction(function () use ($data, $booker, $payment, $enforceCapacity) {
+            $allocation = $this->allocation->lockAndPriceRental(
+                eventId: (int) $data['event_id'],
+                timeSlotIds: $data['time_slot_ids'],
+                extraServiceCounts: $data['extra_service_counts'] ?? [],
+                enforceCapacity: $enforceCapacity,
+                afterSlotsLocked: function ($slots) use ($data) {
+                    if ($slots->first()->date->format('Y-m-d') !== $data['event_date']) {
+                        throw new \Exception(__('Time slot is no longer available.'));
+                    }
+                },
+            );
+
+            $first = $allocation['timeSlots']->first();
+            $total = $allocation['ticketPrice'] + $allocation['servicesPrice'];
+
+            $booking = Booking::create([
+                'event_id' => $data['event_id'],
+                'time_slot_id' => $first->id,
+                'ticket_type_id' => $allocation['ticketType']->id,
+                'event_date' => $data['event_date'],
+                'quantity' => 1,
+                'ticket_price' => $allocation['ticketPrice'],
+                'services_price' => $allocation['servicesPrice'],
+                'total_price' => $total,
+                'locale' => app()->getLocale(),
+                'source' => 'admin',
+                'created_by' => auth()->id(),
+                'status' => Booking::STATUS_PENDING,
+                'ip_address' => request()->ip(),
+                'user_agent' => request()->userAgent(),
+            ]);
+
+            foreach ($allocation['slotPrices'] as $slotId => $price) {
+                $booking->timeSlots()->attach($slotId, ['price' => $price]);
+            }
+
+            BookingAttendee::create(array_merge(
+                array_intersect_key($booker, array_flip(self::ATTENDEE_FIELDS)),
+                [
+                    'booking_id' => $booking->id,
+                    'ticket_type_id' => $allocation['ticketType']->id,
+                    'ticket_price' => $allocation['ticketPrice'],
+                    'email' => $booker['email'] ?? '',
+                ],
+            ));
+
+            foreach ($data['extra_service_counts'] ?? [] as $serviceId => $count) {
+                if ($count > 0) {
+                    $booking->extraServices()->attach($serviceId, ['quantity' => $count, 'price' => $allocation['extraServices'][$serviceId]->price]);
+                }
+            }
+
+            $booking->recordPaymentAndConfirm($payment + ['payment_method' => 'cash']);
+            $booking->refreshPaymentStatus();
+
+            return $booking;
+        });
+    }
+
     private function createPending(array $data, array $attendees, bool $enforceCapacity): Booking
     {
         $ticketQuantities = collect($attendees)->countBy('ticket_type_id')->all();

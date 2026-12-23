@@ -144,7 +144,12 @@ class Booking extends Model
     public function timeRangeLabel(?string $locale = null): string
     {
         if ($this->isRental() && ($slots = $this->timeSlots)->isNotEmpty()) {
-            return BookingSetting::formatTime($slots->first()->start_time).' - '.$slots->last()->getEndTimeLabel();
+            // Said against the business day: "00:00 (after midnight)", "23:00 - 01:00 (next day)".
+            $first = $slots->first();
+            $start = BookingSetting::formatTime($first->start_time).($first->isAfterMidnight() ? ' '.__('time_slot.suffix.after_midnight') : '');
+            $rollsOver = ! $first->isAfterMidnight() && $slots->last()->getEndDateTime()->toDateString() > $first->date->toDateString();
+
+            return $start.' - '.BookingSetting::formatTime($slots->last()->end_time).($rollsOver ? ' '.__('time_slot.suffix.next_day') : '');
         }
 
         return (string) $this->timeSlot?->getTimeRange($locale);

@@ -188,4 +188,41 @@ class TimeRentalOvernightTest extends TestCase
         $form('07:00')->assertHasFormErrors(['rental_opening_hours.4.close']);
         $form('20:00')->assertHasFormErrors(['rental_opening_hours.4.close']);
     }
+
+    public function test_after_midnight_hours_stay_on_sale_after_midnight(): void
+    {
+        $this->travelTo(Carbon::parse($this->fri.' 00:30'));
+        app()->setLocale('en');
+
+        $this->assertContains($this->thu, $this->event->fresh()->getBookableDates());
+
+        Livewire::test(EventBooking::class, ['event' => $this->event->fresh()])
+            ->set('rentalDuration', 60)
+            ->call('selectDate', $this->thu)
+            ->assertViewHas('timeSlots', fn ($slots) => $slots->pluck('id')->all() === [$this->slotAt($this->fri, '01:00')->id])
+            ->call('selectSlot', $this->slotAt($this->fri, '01:00')->id)
+            ->assertSet('step', 5);
+    }
+
+    public function test_booking_time_says_after_midnight_and_next_day(): void
+    {
+        app()->setLocale('en');
+        $acrossMidnight = $this->rentalBooking($this->event, [$this->slotAt($this->thu, '23:00'), $this->slotAt($this->fri, '00:00')]);
+        $afterMidnight = $this->rentalBooking($this->event, [$this->slotAt($this->fri, '00:00'), $this->slotAt($this->fri, '01:00')], ['event_date' => $this->thu]);
+
+        $this->assertStringEndsWith('(next day)', $acrossMidnight->fresh()->timeRangeLabel());
+        $this->assertStringContainsString('(after midnight)', $afterMidnight->fresh()->timeRangeLabel());
+        $this->assertStringNotContainsString('(next day)', $afterMidnight->fresh()->timeRangeLabel());
+    }
+
+    public function test_sync_replaces_a_stray_slot_past_the_horizon_instead_of_failing(): void
+    {
+        // An unbooked slot kept past a shortened horizon, sitting on an hour the new grid wants.
+        $this->slotAt($this->fri, '00:00')->update(['business_date' => $this->fri]);
+        BookingSetting::set('rental_booking_horizon_days', '0');
+
+        $this->event->fresh()->syncRentalSlots();
+
+        $this->assertSame($this->thu, $this->slotAt($this->fri, '00:00')->business_date->format('Y-m-d'));
+    }
 }

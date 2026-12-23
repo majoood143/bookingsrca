@@ -354,7 +354,8 @@ class Event extends Model
                     unset($wanted[$key]);
                 } elseif ($held) {
                     $slot->update(['is_active' => false]);
-                } elseif ($slot->business_date->format('Y-m-d') <= $horizon) {
+                } elseif ($slot->business_date->format('Y-m-d') <= $horizon || isset($wanted[$key])) {
+                    // Past the horizon too when the new grid wants its hour: the unique index would refuse both.
                     $slot->delete();
                 }
             }
@@ -547,7 +548,14 @@ class Event extends Model
             ->map(fn ($slot) => $slot->business_date->format('Y-m-d'))
             ->unique();
 
-        return array_values(array_intersect($this->getAvailableDates(), $slotDates->all()));
+        $dates = $this->getAvailableDates();
+        // Last night's after-midnight court hours are still sold under yesterday until they start.
+        $yesterday = today()->subDay()->format('Y-m-d');
+        if ($this->isTimeRental() && $this->start_date && $this->start_date->format('Y-m-d') <= $yesterday) {
+            array_unshift($dates, $yesterday);
+        }
+
+        return array_values(array_intersect($dates, $slotDates->all()));
     }
 
     // Dates whose active, still-bookable (future, cutoff not reached) time

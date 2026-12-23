@@ -450,7 +450,7 @@ class KioskBooking extends Component
             ? collect($this->event->getSoldOutDates())
             : collect();
         $timeSlots = ($this->selectedDate && isset($this->event))
-            ? $this->event->timeSlots()->where('is_active', true)->where('date', $this->selectedDate)->get()->filter(fn ($slot) => $this->isSlotBookable($slot))->values()
+            ? $this->event->timeSlots()->where('is_active', true)->where('business_date', $this->selectedDate)->orderBy('date')->orderBy('start_time')->get()->filter(fn ($slot) => $this->isSlotBookable($slot))->values()
             : collect();
 
         return view('livewire.kiosk.kiosk-booking', [

@@ -93,13 +93,13 @@ class TimeRentalReviewFixesTest extends TestCase
             ->assertHasFormErrors(['rental_deposit_value']);
     }
 
-    public function test_overnight_hours_are_rejected_on_the_form(): void
+    public function test_overnight_close_after_six_is_rejected_on_the_form(): void
     {
         Gate::before(fn () => true);
         $this->actingAs(User::factory()->create(['is_active' => true]));
 
         Livewire::test(EditEvent::class, ['record' => $this->event->getRouteKey()])
-            ->fillForm(['rental_opening_hours' => ['0' => ['open' => '16:00', 'close' => '02:00']]])
+            ->fillForm(['rental_opening_hours' => ['0' => ['open' => '16:00', 'close' => '07:00']]])
             ->call('save')
             ->assertHasFormErrors(['rental_opening_hours.0.close']);
     }

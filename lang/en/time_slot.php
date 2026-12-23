@@ -170,6 +170,7 @@ return [
         'people' => 'people',
         'booked' => 'booked',
         'next_day' => '(next day)',
+        'after_midnight' => '(after midnight)',
     ],
 
 ];

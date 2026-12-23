@@ -2,14 +2,22 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Resources\EventResource\Pages\EditEvent;
+use App\Livewire\EventBooking;
 use App\Models\Booking;
 use App\Models\BookingSetting;
 use App\Models\Event;
 use App\Models\TimeSlot;
+use App\Models\User;
 use App\Services\SeatAllocationService;
+use App\Services\StaffBookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Livewire\Livewire;
 use Tests\Feature\Concerns\MakesRentalEvents;
 use Tests\TestCase;
 
@@ -108,5 +116,76 @@ class TimeRentalOvernightTest extends TestCase
         $booking = $booking->fresh();
         $this->assertSame([$evening->id, $late->id], $booking->timeSlots->pluck('id')->all());
         $this->assertStringStartsWith(BookingSetting::formatTime($evening->start_time), $booking->timeRangeLabel());
+    }
+
+    public function test_web_flow_books_across_midnight_under_the_evening(): void
+    {
+        Mail::fake();
+        $this->withoutVite();
+        app()->setLocale('en');
+        BookingSetting::set('thawani.secret_key', 'sk_test');
+        BookingSetting::set('thawani.publishable_key', 'pk_test');
+        BookingSetting::set('thawani.test_mode', '1');
+        BookingSetting::set('enabled_gateways', json_encode(['thawani']));
+        Http::fake(['*checkout/session' => Http::response(['success' => true, 'data' => ['session_id' => 'SESS1']])]);
+
+        Livewire::test(EventBooking::class, ['event' => $this->event])
+            ->set('rentalDuration', 120)
+            ->call('selectDate', $this->thu)
+            ->assertViewHas('timeSlots', fn ($slots) => $slots->pluck('id')->contains($this->slotAt($this->fri, '01:00')->id)
+                && $slots->first()->start_time->format('H:i') === '20:00')
+            ->assertSee('(after midnight)')
+            ->call('selectSlot', $this->slotAt($this->thu, '23:00')->id)
+            ->assertSet('step', 5)
+            ->assertSet('totalPrice', 30.0)
+            ->set('attendees.0.first_name', 'Sara')
+            ->set('attendees.0.last_name', 'Ali')
+            ->set('attendees.0.phone', '+96899999999')
+            ->call('goToPaymentStep')->assertHasNoErrors()
+            ->call('submitBooking');
+
+        $booking = Booking::sole();
+        $this->assertSame($this->thu, $booking->event_date->format('Y-m-d'));
+        $this->assertSame([$this->slotAt($this->thu, '23:00')->id, $this->slotAt($this->fri, '00:00')->id], $booking->timeSlots->pluck('id')->all());
+    }
+
+    public function test_bookable_dates_use_the_business_date(): void
+    {
+        $dates = $this->event->getBookableDates();
+
+        $this->assertContains($this->thu, $dates);
+        $this->assertNotContains($this->fri, $dates);
+    }
+
+    public function test_staff_rental_accepts_after_midnight_slots_for_the_evening(): void
+    {
+        $this->actingAs(User::factory()->create(['is_active' => true]));
+
+        $booking = app(StaffBookingService::class)->createRental(
+            ['event_id' => $this->event->id, 'event_date' => $this->thu, 'time_slot_ids' => [$this->slotAt($this->thu, '23:00')->id, $this->slotAt($this->fri, '00:00')->id]],
+            ['first_name' => 'Sara', 'last_name' => 'Ali', 'phone' => '+96899999999'],
+        );
+
+        $this->assertSame(2, $booking->timeSlots()->count());
+
+        $late = app(StaffBookingService::class)->createRental(
+            ['event_id' => $this->event->id, 'event_date' => $this->thu, 'time_slot_ids' => [$this->slotAt($this->fri, '01:00')->id]],
+            ['first_name' => 'Ali', 'last_name' => 'Said', 'phone' => '+96898888888'],
+        );
+        $this->assertSame($this->thu, $late->event_date->format('Y-m-d'));
+    }
+
+    public function test_event_form_accepts_overnight_close_up_to_six(): void
+    {
+        Gate::before(fn () => true);
+        $this->actingAs(User::factory()->create(['is_active' => true]));
+        $form = fn (string $close) => Livewire::test(EditEvent::class, ['record' => $this->event->getRouteKey()])
+            ->fillForm(['rental_opening_hours' => ['4' => ['open' => '20:00', 'close' => $close]]])
+            ->call('save');
+
+        $form('02:00')->assertHasNoFormErrors();
+        $form('06:00')->assertHasNoFormErrors();
+        $form('07:00')->assertHasFormErrors(['rental_opening_hours.4.close']);
+        $form('20:00')->assertHasFormErrors(['rental_opening_hours.4.close']);
     }
 }

@@ -538,7 +538,7 @@ class Event extends Model
             ->filter(function ($slot) use ($now) {
                 return $slot->getSalesEndDateTime()->gt($now) && ! $this->isBookingCutoffPassed($slot);
             })
-            ->map(fn ($slot) => $slot->date->format('Y-m-d'))
+            ->map(fn ($slot) => $slot->business_date->format('Y-m-d'))
             ->unique();
 
         return array_values(array_intersect($this->getAvailableDates(), $slotDates->all()));
@@ -586,7 +586,7 @@ class Event extends Model
                 ->pluck('total_qty', 'time_slot_id');
 
         return $slots
-            ->groupBy(fn ($slot) => $slot->date->format('Y-m-d'))
+            ->groupBy(fn ($slot) => $slot->business_date->format('Y-m-d'))
             ->filter(fn ($slotsForDate) => $slotsForDate->every(
                 fn ($slot) => max(0, $slot->max_attendees - (int) ($bookedBySlot[$slot->id] ?? 0)) < 1
             ))

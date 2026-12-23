@@ -156,7 +156,8 @@ class BookingWizard extends Page implements HasForms
 
                                             return TimeSlot::where('event_id', $get('event_id'))
                                                 ->sellable()
-                                                ->where('date', $get('event_date'))
+                                                ->where('business_date', $get('event_date'))
+                                                ->orderBy('date')->orderBy('start_time')
                                                 ->get()
                                                 ->mapWithKeys(function ($slot) use ($get) {
                                                     $label = $slot->getTimeRange().' ('.$slot->getRemainingCapacity().' '.__('booking.wizard.available').')';
@@ -435,7 +436,7 @@ class BookingWizard extends Page implements HasForms
 
         $slots = TimeSlot::where('event_id', $eventId)
             ->sellable()
-            ->where('date', $eventDate)
+            ->where('business_date', $eventDate)
             ->get();
 
         if ($slots->count() === 1) {

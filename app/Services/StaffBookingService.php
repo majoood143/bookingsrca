@@ -83,7 +83,7 @@ class StaffBookingService
                 extraServiceCounts: $data['extra_service_counts'] ?? [],
                 enforceCapacity: $enforceCapacity,
                 afterSlotsLocked: function ($slots) use ($data) {
-                    if ($slots->first()->date->format('Y-m-d') !== $data['event_date']) {
+                    if ($slots->first()->business_date->format('Y-m-d') !== $data['event_date']) {
                         throw new \Exception(__('Time slot is no longer available.'));
                     }
                 },

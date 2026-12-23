@@ -127,6 +127,9 @@
                                 <span>
                                     <span
                                         class="text-xl font-bold text-gray-900"><span dir="ltr">{{ $showSlotEndTime ? $slot->getTimeRange() : $slot->getStartTimeLabel() }}</span></span>
+                                    @if ($slot->isAfterMidnight())
+                                        <span class="block text-xs font-medium text-gray-500">{{ __('time_slot.suffix.after_midnight') }}</span>
+                                    @endif
                                     @if ($kioskMode ?? false ? $slot->showsLabelAtKiosk() : $slot->showsLabelOnline())
                                         <span
                                             class="block text-sm font-medium text-gray-500">{{ $slot->getTranslation('label', app()->getLocale()) }}</span>

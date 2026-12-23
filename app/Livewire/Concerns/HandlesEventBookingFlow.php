@@ -453,7 +453,7 @@ trait HandlesEventBookingFlow
 
         // Sold per day: there is no time to choose, so take the day's slot and go to tickets.
         if ($this->event->dates_only) {
-            $this->selectSlot($this->event->timeSlots()->sellable()->where('date', $date)->value('id'));
+            $this->selectSlot($this->event->timeSlots()->sellable()->where('business_date', $date)->value('id'));
 
             return;
         }
@@ -464,7 +464,7 @@ trait HandlesEventBookingFlow
     public function selectSlot($slotId)
     {
         $slot = TimeSlot::where('event_id', $this->event->id)
-            ->where('date', $this->selectedDate)
+            ->where('business_date', $this->selectedDate)
             ->find($slotId);
 
         if ($slot && $slot->is_active && $this->isBookingCutoffPassed($slot)) {
@@ -540,7 +540,7 @@ trait HandlesEventBookingFlow
     // The run the customer picked, re-derived from the database.
     protected function rentalSlotIds(): array
     {
-        $start = TimeSlot::where('event_id', $this->event->id)->where('date', $this->selectedDate)->find($this->selectedSlot);
+        $start = TimeSlot::where('event_id', $this->event->id)->where('business_date', $this->selectedDate)->find($this->selectedSlot);
 
         return ($start ? $this->rentalSlotIdsFrom($start) : null)
             ?? throw new Exception(__('event_booking.rental.not_available'));

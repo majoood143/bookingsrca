@@ -299,10 +299,16 @@ class EventResource extends Resource
                                                     ->placeholder('24:00')
                                                     ->regex(self::TIME_REGEX)
                                                     ->requiredWith("rental_opening_hours.{$day}.open")
-                                                    // Overnight hours (16:00–02:00) aren't supported: close by 24:00.
+                                                    // A close before the open is the next day (16:00–02:00), up to 06:00.
                                                     ->rule(fn (Get $get) => function (string $attribute, $value, $fail) use ($get, $day) {
-                                                        if (filled($value) && $value <= (string) $get("rental_opening_hours.{$day}.open")) {
+                                                        $open = (string) $get("rental_opening_hours.{$day}.open");
+                                                        if (blank($value)) {
+                                                            return;
+                                                        }
+                                                        if ($value === $open) {
                                                             $fail(__('event.validation.rental_close_after_open'));
+                                                        } elseif ($value < $open && $value > '06:00') {
+                                                            $fail(__('event.validation.rental_close_overnight_limit'));
                                                         }
                                                     }),
                                             ])->all()),

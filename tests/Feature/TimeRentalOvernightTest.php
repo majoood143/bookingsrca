@@ -225,4 +225,14 @@ class TimeRentalOvernightTest extends TestCase
 
         $this->assertSame($this->thu, $this->slotAt($this->fri, '00:00')->business_date->format('Y-m-d'));
     }
+
+    public function test_a_hand_made_court_slot_still_sells_one_booking(): void
+    {
+        // e.g. from the Time Slots admin page, which knows nothing about courts.
+        $slot = $this->event->timeSlots()->create(['date' => $this->fri, 'start_time' => '10:00', 'end_time' => '11:00', 'max_attendees' => 50, 'is_active' => true]);
+        $this->assertSame(1, $slot->fresh()->max_attendees);
+
+        $slot->update(['max_attendees' => 20]);
+        $this->assertSame(1, $slot->fresh()->max_attendees);
+    }
 }

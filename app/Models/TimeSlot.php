@@ -74,6 +74,11 @@ class TimeSlot extends Model
             if ($slot->business_date === null || ($slot->isDirty('date') && ! $slot->isDirty('business_date'))) {
                 $slot->business_date = $slot->date;
             }
+
+            // A court hour is one booking, however the slot was made (admin page, copy, API).
+            if ((int) $slot->max_attendees !== 1 && $slot->event?->isTimeRental()) {
+                $slot->max_attendees = 1;
+            }
         });
     }
 

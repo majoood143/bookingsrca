@@ -101,7 +101,8 @@ class BookingResource extends Resource
 
                                 return TimeSlot::where('event_id', $get('event_id'))
                                     ->where('is_active', true)
-                                    ->where('date', $get('event_date'))
+                                    ->where('business_date', $get('event_date'))
+                                    ->orderBy('date')->orderBy('start_time')
                                     ->get()
                                     ->mapWithKeys(fn ($slot) => [
                                         $slot->id => $slot->getTimeRange().' ('.$slot->getRemainingCapacity().' available)',

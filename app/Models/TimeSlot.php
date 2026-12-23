@@ -3,8 +3,10 @@
 namespace App\Models;
 
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 use Spatie\Translatable\HasTranslations;
@@ -67,6 +69,9 @@ class TimeSlot extends Model
         $this->attributes['business_date'] = $value ? Carbon::parse($value)->format('Y-m-d') : $value;
     }
 
+    // Set by Event::syncRentalSlots(), which already never creates overlapping court slots.
+    public static bool $gridSync = false;
+
     protected static function booted(): void
     {
         // Every slot not sold under the evening before is sold under its own date.
@@ -79,7 +84,34 @@ class TimeSlot extends Model
             if ((int) $slot->max_attendees !== 1 && $slot->event?->isTimeRental()) {
                 $slot->max_attendees = 1;
             }
+
+            // Two court slots covering the same minute would sell that time twice.
+            if (! static::$gridSync && $slot->isDirty(['date', 'start_time', 'end_time']) && $slot->event?->isTimeRental() && $slot->overlapsAnotherSlot()) {
+                throw ValidationException::withMessages(['data.start_time' => __('time_slot.validation.court_overlap')]);
+            }
         });
+    }
+
+    // Whether another slot of the same event covers any of this slot's real time.
+    public function overlapsAnotherSlot(): bool
+    {
+        $from = $this->getStartDateTime();
+        $until = $this->getEndDateTime();
+
+        return static::where('event_id', $this->event_id)
+            ->when($this->exists, fn ($q) => $q->whereKeyNot($this->id))
+            ->whereBetween('date', [$this->date->copy()->subDay()->format('Y-m-d'), $this->date->copy()->addDay()->format('Y-m-d')])
+            ->get()
+            ->contains(fn (TimeSlot $other) => $from->lt($other->getEndDateTime()) && $other->getStartDateTime()->lt($until));
+    }
+
+    // Events the Time Slots page may add slots to: not dates-only events (their day slot is
+    // automatic) nor courts (hours come from opening hours), except the slot's own event.
+    public static function offerableEvents(?TimeSlot $record): Builder
+    {
+        return Event::query()->where(fn (Builder $q) => $q
+            ->where(fn (Builder $q) => $q->where('dates_only', false)->where('booking_type', '!=', Event::BOOKING_TYPE_TIME_RENTAL))
+            ->orWhere('id', $record?->event_id));
     }
 
     // A court's hour past midnight, sold under the evening before.

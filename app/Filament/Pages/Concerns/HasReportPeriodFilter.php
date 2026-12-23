@@ -38,10 +38,11 @@ trait HasReportPeriodFilter
             return [];
         }
 
+        // By business date: a court's after-midnight hours belong to the evening before.
         return TimeSlot::where('event_id', $eventId)
-            ->orderBy('date')
+            ->orderBy('business_date')
             ->distinct()
-            ->pluck('date')
+            ->pluck('business_date')
             ->mapWithKeys(fn($date) => [$date->format('Y-m-d') => $date->format('Y-m-d')])
             ->all();
     }
@@ -86,7 +87,8 @@ trait HasReportPeriodFilter
         }
 
         return TimeSlot::where('event_id', $eventId)
-            ->where('date', $eventDate)
+            ->where('business_date', $eventDate)
+            ->orderBy('date')->orderBy('start_time')
             ->get()
             ->mapWithKeys(fn($slot) => [$slot->id => $slot->getTimeRange()])
             ->all();

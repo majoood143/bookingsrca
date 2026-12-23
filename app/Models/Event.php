@@ -338,12 +338,9 @@ class Event extends Model
             $existing = $this->timeSlots()->where('business_date', '>=', today()->format('Y-m-d'))
                 ->withCount(['bookings', 'rentalBookings'])->get();
 
-            $booked = [];
+            $kept = [];
             foreach ($existing as $slot) {
                 $held = $slot->bookings_count || $slot->rental_bookings_count;
-                if ($held) {
-                    $booked[] = [$slot->getStartDateTime(), $slot->getEndDateTime()];
-                }
 
                 $key = $slot->date->format('Y-m-d').' '.substr($slot->getRawOriginal('start_time'), 0, 5).':00';
                 $fits = isset($wanted[$key])
@@ -357,7 +354,10 @@ class Event extends Model
                 } elseif ($slot->business_date->format('Y-m-d') <= $horizon || isset($wanted[$key])) {
                     // Past the horizon too when the new grid wants its hour: the unique index would refuse both.
                     $slot->delete();
+
+                    continue;
                 }
+                $kept[] = [$slot->getStartDateTime(), $slot->getEndDateTime()];
             }
 
             foreach ($wanted as [$business, $day, $start, $end]) {
@@ -367,20 +367,25 @@ class Event extends Model
                     $until->addDay();
                 }
 
-                // A new grid (other slot length or hours) must not sell time a booked slot holds.
-                if (collect($booked)->contains(fn ($b) => $from->lt($b[1]) && $b[0]->lt($until))) {
+                // A new grid (other slot length or hours) must not sell time a remaining slot covers.
+                if (collect($kept)->contains(fn ($b) => $from->lt($b[1]) && $b[0]->lt($until))) {
                     continue;
                 }
 
-                $this->timeSlots()->create([
-                    'date' => $day,
-                    'business_date' => $business,
-                    'start_time' => $start,
-                    'end_time' => $end,
-                    'max_attendees' => 1,
-                    'is_active' => true,
-                    'booking_channel' => 'both',
-                ]);
+                TimeSlot::$gridSync = true;
+                try {
+                    $this->timeSlots()->make([
+                        'date' => $day,
+                        'business_date' => $business,
+                        'start_time' => $start,
+                        'end_time' => $end,
+                        'max_attendees' => 1,
+                        'is_active' => true,
+                        'booking_channel' => 'both',
+                    ])->setRelation('event', $this)->save();
+                } finally {
+                    TimeSlot::$gridSync = false;
+                }
             }
         });
     }
@@ -416,6 +421,21 @@ class Event extends Model
         }
 
         return $times;
+    }
+
+    // Whether the slot is one the current opening hours would make (not left over from an older grid).
+    public function isOnRentalGrid(TimeSlot $slot): bool
+    {
+        $length = (int) $this->rental_slot_minutes;
+        if ($length <= 0) {
+            return true;
+        }
+        $grid = $this->rentalSlotTimesFor($slot->business_date, $length);
+        $hm = fn (string $t) => substr($t, 0, 5);
+
+        return collect($grid)->contains(fn ($t) => $t[0] === $slot->date->format('Y-m-d')
+            && $hm($t[1]) === $hm($slot->getRawOriginal('start_time'))
+            && $hm($t[2]) === $hm($slot->getRawOriginal('end_time')));
     }
 
     public function rentalPriceRules()

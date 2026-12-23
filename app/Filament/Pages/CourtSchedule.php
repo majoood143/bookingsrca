@@ -33,7 +33,20 @@ class CourtSchedule extends Page
 
     public function mount(): void
     {
-        $this->date = today()->format('Y-m-d');
+        $this->date = $this->defaultDate();
+    }
+
+    // Today, or last night while its after-midnight hours are still being played.
+    public function defaultDate(): string
+    {
+        $yesterday = today()->subDay()->format('Y-m-d');
+        $lastNight = TimeSlot::where('business_date', $yesterday)
+            ->where('date', today()->format('Y-m-d'))
+            ->whereHas('event', fn ($q) => $q->where('booking_type', Event::BOOKING_TYPE_TIME_RENTAL))
+            ->get()
+            ->contains(fn (TimeSlot $slot) => $slot->getEndDateTime()->isFuture());
+
+        return $lastNight ? $yesterday : today()->format('Y-m-d');
     }
 
     public function getTitle(): string
@@ -65,8 +78,14 @@ class CourtSchedule extends Page
                 ->with('firstAttendee')->withSum('payments', 'amount')])
             ->get();
 
+        $courtsById = $courts->keyBy('id');
         $rows = [];
         foreach ($slots as $slot) {
+            $booking = $slot->rentalBookings->first();
+            // A switched-off slot from an older grid is neither free nor blocked: leave it out.
+            if (! $booking && ! $slot->is_active && ! $courtsById[$slot->event_id]->isOnRentalGrid($slot)) {
+                continue;
+            }
             $key = $slot->date->format('Y-m-d').' '.$slot->start_time->format('H:i');
             $rows[$key] ??= [
                 'time' => $slot->start_time->format('H:i'),
@@ -74,7 +93,6 @@ class CourtSchedule extends Page
                 'after_midnight' => $slot->isAfterMidnight(),
                 'cells' => [],
             ];
-            $booking = $slot->rentalBookings->first();
             $rows[$key]['cells'][$slot->event_id] = [
                 'state' => $booking ? 'booked' : ($slot->is_active ? 'free' : 'blocked'),
                 'booking' => $booking,
@@ -117,6 +135,8 @@ class CourtSchedule extends Page
             foreach ($slots->sortBy(fn (TimeSlot $s) => $s->getStartDateTime()) as $slot) {
                 if (in_array($slot->id, $held)) {
                     $skipped[] = $slot->getStartTimeLabel();
+                } elseif (! $block && ! $court->isOnRentalGrid($slot)) {
+                    continue; // left over from an older grid: the next sync removes it
                 } elseif ($slot->is_active === $block) {
                     $slot->update(['is_active' => ! $block]);
                     $changed++;

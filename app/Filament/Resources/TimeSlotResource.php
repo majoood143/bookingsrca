@@ -80,9 +80,7 @@ class TimeSlotResource extends Resource
                     ->schema([
                         Select::make('event_id')
                             ->label(__('time_slot.fields.event'))
-                            ->relationship('event', 'title', fn (Builder $query, ?TimeSlot $record) => $query->where(
-                                fn (Builder $query) => $query->where('dates_only', false)->orWhere('id', $record?->event_id)
-                            ))
+                            ->relationship('event', 'title', fn (Builder $query, ?TimeSlot $record) => $query->whereIn('id', TimeSlot::offerableEvents($record)->select('id')))
                             ->disabled(fn (?TimeSlot $record) => (bool) $record?->is_all_day)
                             ->getOptionLabelFromRecordUsing(fn ($record) => $record->getTranslation('title', 'en'))
                             ->searchable(['title->en', 'title->ar'])

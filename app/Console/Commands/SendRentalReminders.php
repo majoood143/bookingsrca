@@ -51,6 +51,9 @@ class SendRentalReminders extends Command
             app()->setLocale($booking->locale ?: config('app.locale'));
             try {
                 $messenger->send($phone, $this->message($booking), 'booking_reminder');
+            } catch (\Throwable $e) {
+                // One bad number or a gateway hiccup must not hold back the other reminders.
+                report($e);
             } finally {
                 app()->setLocale($locale);
             }

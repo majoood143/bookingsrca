@@ -173,4 +173,7 @@ return [
         'after_midnight' => '(after midnight)',
     ],
 
+    'validation' => [
+        'court_overlap' => 'Another slot of this court already covers this time.',
+    ],
 ];

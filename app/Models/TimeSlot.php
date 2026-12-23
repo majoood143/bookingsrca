@@ -71,6 +71,12 @@ class TimeSlot extends Model
         return $this->hasMany(Booking::class);
     }
 
+    // Time-rental bookings holding this slot (each also lists its first slot here).
+    public function rentalBookings()
+    {
+        return $this->belongsToMany(Booking::class, 'booking_time_slots')->withPivot('price')->withTimestamps();
+    }
+
     // Active slots of the kind the event currently sells: its all-day slots when
     // it is "dates only", its timed ones otherwise. The other kind is kept but dormant.
     public function scopeSellable($query)

@@ -23,6 +23,7 @@ class TicketType extends Model
         'sale_start_date',
         'sale_end_date',
         'is_active',
+        'is_system',
     ];
 
     protected $translatable = ['name', 'description', 'admission_policies'];

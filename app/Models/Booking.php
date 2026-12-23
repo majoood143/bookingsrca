@@ -124,6 +124,12 @@ class Booking extends Model
         return $this->belongsTo(TimeSlot::class);
     }
 
+    // All slots of a time-rental booking, in time order; empty for ticket bookings.
+    public function timeSlots()
+    {
+        return $this->belongsToMany(TimeSlot::class, 'booking_time_slots')->withPivot('price')->withTimestamps()->orderBy('start_time');
+    }
+
     public function ticketType()
     {
         return $this->belongsTo(TicketType::class);

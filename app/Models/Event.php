@@ -157,6 +157,12 @@ class Event extends Model
             ]))) {
                 $event->syncAllDaySlots((int) $event->getRawOriginal('daily_capacity'));
             }
+
+            if ($event->isTimeRental() && ($event->wasRecentlyCreated || $event->wasChanged([
+                'booking_type', 'rental_slot_minutes', 'rental_opening_hours', 'start_date', 'end_date', 'is_recurring', 'recurring_days',
+            ]))) {
+                $event->syncRentalSlots();
+            }
         });
     }
 
@@ -295,6 +301,89 @@ class Event extends Model
                 ]);
             }
         });
+    }
+
+    // Keeps one capacity-1 slot per rental_slot_minutes within opening hours, from today
+    // to the booking horizon. Booked slots are never deleted, only deactivated.
+    public function syncRentalSlots(): void
+    {
+        $length = (int) $this->rental_slot_minutes;
+        if ($length <= 0) {
+            return;
+        }
+
+        DB::transaction(function () use ($length) {
+            static::whereKey($this->id)->lockForUpdate()->first();
+
+            $horizon = today()->addDays(static::rentalBookingHorizonDays())->format('Y-m-d');
+            $wanted = [];
+            foreach ($this->getAvailableDates() as $date) {
+                if ($date > $horizon) {
+                    break;
+                }
+                foreach ($this->rentalSlotTimesFor(Carbon::parse($date), $length) as [$start, $end]) {
+                    $wanted["{$date} {$start}"] = [$date, $start, $end];
+                }
+            }
+
+            $existing = $this->timeSlots()->where('date', '>=', today()->format('Y-m-d'))
+                ->withCount(['bookings', 'rentalBookings'])->get();
+
+            foreach ($existing as $slot) {
+                $key = $slot->date->format('Y-m-d').' '.substr($slot->getRawOriginal('start_time'), 0, 5).':00';
+                $fits = isset($wanted[$key]) && substr($slot->getRawOriginal('end_time'), 0, 5).':00' === $wanted[$key][2];
+
+                if ($fits) {
+                    unset($wanted[$key]);
+                } elseif ($slot->bookings_count || $slot->rental_bookings_count) {
+                    $slot->update(['is_active' => false]);
+                } elseif ($slot->date->format('Y-m-d') <= $horizon) {
+                    $slot->delete();
+                }
+            }
+
+            foreach ($wanted as [$date, $start, $end]) {
+                $this->timeSlots()->create([
+                    'date' => $date,
+                    'start_time' => $start,
+                    'end_time' => $end,
+                    'max_attendees' => 1,
+                    'is_active' => true,
+                    'booking_channel' => 'both',
+                ]);
+            }
+        });
+    }
+
+    // [[start 'H:i:s', end 'H:i:s'], …] for one date; close '24:00' = midnight.
+    protected function rentalSlotTimesFor(Carbon $date, int $length): array
+    {
+        $hours = ($this->rental_opening_hours ?? [])[(string) $date->dayOfWeek] ?? null;
+        if (empty($hours['open']) || empty($hours['close'])) {
+            return [];
+        }
+
+        $toMinutes = fn (string $t) => (int) substr($t, 0, 2) * 60 + (int) substr($t, 3, 2);
+        $toTime = fn (int $m) => sprintf('%02d:%02d:00', intdiv($m, 60), $m % 60);
+
+        $times = [];
+        for ($m = $toMinutes($hours['open']); $m + $length <= $toMinutes($hours['close']); $m += $length) {
+            $times[] = [$toTime($m), $toTime($m + $length)];
+        }
+
+        return $times;
+    }
+
+    // The one hidden "rate" every rental booking's attendee is sold on (never listed: inactive).
+    public function rentalTicketType(): TicketType
+    {
+        return $this->ticketTypes()->firstOrCreate(['is_system' => true], [
+            'name' => ['en' => 'Field rental', 'ar' => 'تأجير الملعب'],
+            'description' => ['en' => '', 'ar' => ''],
+            'price' => 0,
+            'quantity_available' => 1000000,
+            'is_active' => false,
+        ]);
     }
 
     // Switching between timed and dates-only would strand these customers' seats

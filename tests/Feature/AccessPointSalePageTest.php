@@ -591,4 +591,110 @@ class AccessPointSalePageTest extends TestCase
 
         $this->recent()->call('chooseAccessPoint', $second->id)->assertSee($booking->booking_reference);
     }
+
+    private function sharing(): Testable
+    {
+        return $this->page()->call('openShare');
+    }
+
+    private function messengerReturns(MessageResult $result, int $times): void
+    {
+        $this->mock(CustomerMessenger::class, function ($mock) use ($result, $times) {
+            $mock->shouldReceive('canSend')->andReturn(true);
+            $mock->shouldReceive('send')->times($times)
+                ->withArgs(fn ($to, $text, $type) => $to === '96891234567' && $type === 'booking_link'
+                    && str_contains($text, 'Fort Night') && str_contains($text, route('event.booking', $this->event->slug)))
+                ->andReturn($result);
+        });
+    }
+
+    public function test_the_booking_link_is_shared_without_booking_anything(): void
+    {
+        $this->messengerReturns(new MessageResult(true, MessageResult::WHATSAPP), 1);
+
+        $this->page()->assertSee(__('access_point.sale.share'))->assertDontSee('data-share', false)
+            ->set('customer.phone', '9123 4567')
+            ->call('openShare')
+            ->assertSee('data-share', false)->assertSee('data:image/png;base64', false)
+            ->assertSee(route('event.booking', $this->event->slug))
+            ->assertSee(__('access_point.sale.share_hint'))
+            ->assertSet('sharePhone', '9123 4567')
+            ->call('sendLink')
+            ->assertHasNoErrors()->assertSee(__('access_point.sale.sent', ['to' => '96891234567']));
+
+        $this->assertSame(0, Booking::count());
+    }
+
+    public function test_a_link_that_did_not_go_is_not_called_sent(): void
+    {
+        $this->messengerReturns(MessageResult::failed('offline'), 1);
+        $this->sharing()->set('sharePhone', '91234567')->call('sendLink')
+            ->assertSee(__('access_point.sale.link_failed', ['to' => '96891234567']))->assertDontSee(__('access_point.sale.sent', ['to' => '96891234567']));
+
+        $this->messengerReturns(new MessageResult(true, MessageResult::SMS, null, true), 1);
+        $this->sharing()->set('sharePhone', '91234567')->call('sendLink')
+            ->assertSee(__('access_point.sale.link_demo'))->assertDontSee(__('access_point.sale.sent', ['to' => '96891234567']));
+    }
+
+    public function test_a_number_cannot_be_flooded_with_links(): void
+    {
+        $this->messengerReturns(new MessageResult(true, MessageResult::SMS), 3);
+        $page = $this->sharing()->set('sharePhone', '91234567');
+
+        for ($i = 0; $i < 3; $i++) {
+            $page->call('sendLink')->assertHasNoErrors();
+        }
+        // Written another way, it is still the same number.
+        $page->set('sharePhone', '+968 9123 4567')->call('sendLink')
+            ->assertHasErrors('sharePhone')->assertDontSee(__('access_point.sale.sent', ['to' => '96891234567']));
+    }
+
+    public function test_a_wrong_number_is_refused(): void
+    {
+        $this->messengerReturns(new MessageResult(true, MessageResult::SMS), 0);
+
+        $this->sharing()->set('sharePhone', '12')->call('sendLink')->assertHasErrors('sharePhone');
+    }
+
+    public function test_without_messaging_the_qr_code_still_works(): void
+    {
+        BookingSetting::set('otp_sms_fallback_enabled', '0');
+        BookingSetting::set('whatsapp_enabled', '0');
+
+        $this->sharing()->assertSee('data-share', false)->assertDontSee('wire:submit="sendLink"', false);
+    }
+
+    /** @return array<string, array{array<string, mixed>, array<string, mixed>}> */
+    public static function notOnSaleOnline(): array
+    {
+        return [
+            'sold only at the gate' => [['booking_channel' => 'kiosk'], []],
+            'full' => [['max_attendees' => 0], []],
+            'past the online cutoff' => [[], ['booking_cutoff_enabled' => true, 'booking_cutoff_value' => 2, 'booking_cutoff_unit' => 'hours']],
+        ];
+    }
+
+    #[DataProvider('notOnSaleOnline')]
+    public function test_no_link_when_nothing_is_on_sale_online(array $slot, array $event): void
+    {
+        $this->slot->update($slot);
+        $this->event->update($event);
+        $this->mock(CustomerMessenger::class, fn ($mock) => $mock->shouldReceive('send')->never());
+
+        $this->sharing()->assertSet('eventId', $this->event->id)
+            ->assertDontSee(__('access_point.sale.share'))->assertDontSee('data-share', false)
+            ->set('sharePhone', '91234567')->call('sendLink');
+    }
+
+    public function test_sharing_is_cleared_for_the_next_customer_and_event(): void
+    {
+        $other = $this->makeSaleEvent('Winter Fair');
+        $this->makeSlot($other);
+
+        $page = $this->page()->call('chooseEvent', $this->event->id)->call('openShare')->set('sharePhone', '91234567');
+        $page->call('chooseEvent', $other->id)->assertSet('sharing', false)->assertSet('sharePhone', '');
+
+        $page->call('openShare')->set('sharePhone', '91234567')
+            ->call('nextCustomer')->assertSet('sharing', false)->assertSet('sharePhone', '');
+    }
 }

@@ -9,6 +9,7 @@ use App\Models\BookingAttendee;
 use App\Models\BookingSetting;
 use App\Models\Event;
 use App\Models\TimeSlot;
+use App\Services\Messaging\CustomerMessenger;
 use App\Services\Printing\ThermalPrintService;
 use App\Services\StaffBookingService;
 use App\Services\StaffCollections;
@@ -23,6 +24,7 @@ use Filament\Pages\Page;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
@@ -118,6 +120,15 @@ class AccessPointSale extends Page
 
     #[Locked]
     public bool $canSellAnyway = false;
+
+    // The panel that gives the customer the event's public booking page.
+    public bool $sharing = false;
+
+    public string $sharePhone = '';
+
+    /** @var array{status: string, to: string}|null how the last link went: 'sent', 'link_failed' or 'link_demo' */
+    #[Locked]
+    public ?array $linkResult = null;
 
     private bool $choicesGone = false;
 
@@ -254,6 +265,7 @@ class AccessPointSale extends Page
     {
         $this->eventId = $this->events->contains('id', $id) ? $id : null;
         $this->quantities = $this->services = $this->personal = [];
+        $this->closeShare();
         unset($this->event, $this->ticketTypes, $this->extraServices);
         $this->chooseDate(today()->format('Y-m-d'));
 
@@ -621,12 +633,78 @@ class AccessPointSale extends Page
     {
         $this->reset('quantities', 'services', 'customer', 'personal', 'method', 'cashPart', 'cashReceived', 'reference', 'channels', 'bookingId', 'results', 'problem', 'canSellAnyway');
         $this->resetValidation();
+        $this->closeShare();
         $this->saleToken = (string) Str::uuid();
         unset($this->booking);
 
         if (! $this->slots->contains('id', $this->slotId)) {
             $this->chooseDate($this->date);
         }
+    }
+
+    // ── Booking link ────────────────────────────────────────────────────────
+
+    /** The event's public booking page, or null when nothing is on sale there. */
+    #[Computed]
+    public function shareUrl(): ?string
+    {
+        return $this->event?->sellsOnline() ? route('event.booking', $this->event->slug) : null;
+    }
+
+    public function canSendLink(): bool
+    {
+        return app(CustomerMessenger::class)->canSend();
+    }
+
+    public function openShare(): void
+    {
+        $this->sharing = true;
+        $this->sharePhone = (string) ($this->customer['phone'] ?? '');
+    }
+
+    public function closeShare(): void
+    {
+        $this->reset('sharing', 'sharePhone', 'linkResult');
+        $this->resetValidation('sharePhone');
+    }
+
+    public function sendLink(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $this->linkResult = null;
+        $this->resetValidation('sharePhone');
+
+        if (! $this->shareUrl) {
+            return;
+        }
+
+        if (! ($phone = PhoneNumber::normalize($this->sharePhone))) {
+            $this->addError('sharePhone', __('access_point.sale.phone_invalid'));
+
+            return;
+        }
+
+        // Counted before sending, so quick repeated taps count too.
+        foreach (["booking-link-to:{$phone}" => 3, 'booking-link-by:'.auth()->id() => 30] as $key => $max) {
+            if (RateLimiter::tooManyAttempts($key, $max)) {
+                $this->addError('sharePhone', __('access_point.sale.link_limit'));
+
+                return;
+            }
+            RateLimiter::hit($key, 600);
+        }
+
+        $result = app(CustomerMessenger::class)->send($phone, __('access_point.sale.link_message', [
+            'event' => $this->event->title,
+            'link' => $this->shareUrl,
+        ]), 'booking_link');
+
+        $this->linkResult = ['to' => $phone, 'status' => match (true) {
+            ! $result->ok => 'link_failed',
+            $result->demo => 'link_demo',
+            default => 'sent',
+        }];
     }
 
     // ── Recent sales ────────────────────────────────────────────────────────

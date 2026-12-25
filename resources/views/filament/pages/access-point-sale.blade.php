@@ -72,6 +72,9 @@
                             </button>
                         @endforeach
                     </div>
+                    @if ($this->shareUrl)
+                        @include('filament.pages.access-point-sale.share')
+                    @endif
                 </section>
 
                 @if ($this->event)

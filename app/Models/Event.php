@@ -578,6 +578,25 @@ class Event extends Model
         return array_values(array_intersect($dates, $slotDates->all()));
     }
 
+    // Whether the public booking page has a time with places to sell right now.
+    // Read in small batches: the first times nearly always answer it.
+    public function sellsOnline(): bool
+    {
+        $dates = $this->getAvailableDates();
+
+        return $this->status === 'published' && $this->timeSlots()
+            ->sellable()
+            ->whereIn('booking_channel', ['both', 'online'])
+            ->where('date', '>=', today()->subDay()->format('Y-m-d'))
+            ->withSum(['bookings as held_quantity' => fn ($query) => $query->holdingCapacity()], 'quantity')
+            ->orderBy('date')->orderBy('start_time')->orderBy('id')
+            ->lazy(50)
+            ->contains(fn (TimeSlot $slot) => $slot->max_attendees > (int) $slot->held_quantity
+                && $slot->getSalesEndDateTime()->isFuture()
+                && ! $this->isBookingCutoffPassed($slot)
+                && in_array($slot->business_date->format('Y-m-d'), $dates, true));
+    }
+
     // Dates whose active, still-bookable (future, cutoff not reached) time
     // slots exist but are all fully booked (zero remaining capacity) — the
     // date still shows on the calendar, but there is nothing left to sell for it.

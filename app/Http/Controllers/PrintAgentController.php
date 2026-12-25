@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AccessPoint;
 use App\Models\BookingSetting;
 use App\Models\PrintJob;
 use Illuminate\Http\JsonResponse;
@@ -19,14 +20,16 @@ class PrintAgentController extends Controller
 
     public function next(Request $request): JsonResponse
     {
-        $this->authorizeAgent($request);
+        $accessPoint = $this->authorizeAgent($request);
 
-        $job = DB::transaction(function () {
-            $job = PrintJob::where('status', 'pending')
-                ->orWhere(function ($query) {
-                    $query->where('status', 'claimed')
-                        ->where('claimed_at', '<', now()->subMinutes(2));
-                })
+        $job = DB::transaction(function () use ($accessPoint) {
+            $job = PrintJob::where('access_point_id', $accessPoint?->id)
+                // Grouped, or the "or" would hand out other printers' jobs.
+                ->where(fn ($query) => $query
+                    ->where('status', 'pending')
+                    ->orWhere(fn ($query) => $query
+                        ->where('status', 'claimed')
+                        ->where('claimed_at', '<', now()->subMinutes(2))))
                 ->oldest()
                 ->lockForUpdate()
                 ->first();
@@ -44,7 +47,9 @@ class PrintAgentController extends Controller
             return $job;
         });
 
-        BookingSetting::set('printer.agent_last_seen_at', now()->toDateTimeString());
+        if (! $accessPoint) {
+            BookingSetting::set('printer.agent_last_seen_at', now()->toDateTimeString());
+        }
 
         if (!$job) {
             return response()->json(null, 204);
@@ -59,7 +64,8 @@ class PrintAgentController extends Controller
 
     public function ack(Request $request, PrintJob $job): JsonResponse
     {
-        $this->authorizeAgent($request);
+        $accessPoint = $this->authorizeAgent($request);
+        abort_unless($job->access_point_id === $accessPoint?->id, 404);
 
         $data = $request->validate([
             'status' => 'required|in:printed,failed',
@@ -84,13 +90,18 @@ class PrintAgentController extends Controller
         return response()->json(['ok' => true]);
     }
 
-    private function authorizeAgent(Request $request): void
+    // The access point whose agent is calling, or null for the global agent.
+    private function authorizeAgent(Request $request): ?AccessPoint
     {
         $token = (string) BookingSetting::get('printer.agent_token', '');
         $provided = (string) $request->bearerToken();
 
-        if ($token === '' || !hash_equals($token, $provided)) {
-            abort(401, 'Invalid or missing agent token.');
+        if ($token !== '' && hash_equals($token, $provided)) {
+            return null;
         }
+
+        $accessPoint = $provided === '' ? null : AccessPoint::active()->where('has_printer', true)->firstWhere('print_token', $provided);
+
+        return $accessPoint ?? abort(401, 'Invalid or missing agent token.');
     }
 }

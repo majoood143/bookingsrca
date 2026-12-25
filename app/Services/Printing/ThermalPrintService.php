@@ -59,9 +59,9 @@ class ThermalPrintService
     /**
      * Render one ticket per attendee and queue the raw ESC/POS bytes for the
      * on-site print agent to deliver, cutting between each ticket and fully
-     * cutting after the last one.
+     * cutting after the last one. With an access point, its own printer gets them.
      */
-    public function enqueueAttendeeTickets(Booking $booking): PrintJob
+    public function enqueueAttendeeTickets(Booking $booking, ?int $accessPointId = null): PrintJob
     {
         if (!$this->enabled) {
             throw new RuntimeException('Thermal printing is currently disabled in Printer Settings.');
@@ -122,7 +122,7 @@ class ThermalPrintService
             $printer->close();
         }
 
-        return $this->queue($booking, 'attendee_tickets', $bytes);
+        return $this->queue($booking, 'attendee_tickets', $bytes, accessPointId: $accessPointId);
     }
 
     /**
@@ -202,7 +202,7 @@ class ThermalPrintService
         return $this->queue(null, 'test_print', $bytes);
     }
 
-    private function queue(?Booking $booking, string $type, string $bytes, ?PosTransaction $posTransaction = null): PrintJob
+    private function queue(?Booking $booking, string $type, string $bytes, ?PosTransaction $posTransaction = null, ?int $accessPointId = null): PrintJob
     {
         Storage::disk('local')->makeDirectory('print-jobs');
 
@@ -212,6 +212,7 @@ class ThermalPrintService
         return PrintJob::create([
             'booking_id'         => $booking?->id,
             'pos_transaction_id' => $posTransaction?->id,
+            'access_point_id'    => $accessPointId,
             'type'               => $type,
             'status'             => 'pending',
             'payload_path'       => $relativePath,

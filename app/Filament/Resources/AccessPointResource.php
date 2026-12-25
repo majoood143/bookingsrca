@@ -75,6 +75,19 @@ class AccessPointResource extends Resource
                         Toggle::make('has_printer')
                             ->label(__('access_point.fields.has_printer'))
                             ->helperText(__('access_point.fields.has_printer_helper')),
+
+                        TextInput::make('print_token')
+                            ->label(__('access_point.fields.print_token'))
+                            ->helperText(__('access_point.fields.print_token_helper'))
+                            // Hidden on the model, so the form has to read it itself.
+                            ->formatStateUsing(fn (?AccessPoint $record) => $record?->print_token)
+                            ->password()
+                            ->revealable()
+                            ->copyable()
+                            ->readOnly()
+                            ->dehydrated(false)
+                            ->visible(fn (?AccessPoint $record) => (bool) $record?->has_printer)
+                            ->columnSpanFull(),
                     ])
                     ->columns(2),
             ])

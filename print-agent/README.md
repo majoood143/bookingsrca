@@ -45,6 +45,18 @@ folder you copy onto the PC.
    Printer Settings page). You should see the job claimed and printed
    within one poll interval, both in the console and in `agent.log`.
 
+## One printer per access point
+
+Tickets sold on the access point screen print at that access point. Run one agent there:
+
+1. In **Admin → Access points**, open the access point and switch on "Has its own ticket
+   printer". Save, open it again and copy its **print agent token**.
+2. Put that token in `API_TOKEN` in the `config.ini` of the agent at that access point, and set
+   `POLL_INTERVAL_SECONDS = 2` so customers do not wait.
+
+An agent with an access point's token prints only that access point's tickets. The agent with the
+token from Printer Settings prints everything else, as before.
+
 ## Running it continuously
 
 Once the manual test in `run.bat` prints correctly, double-click

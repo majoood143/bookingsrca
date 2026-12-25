@@ -9,6 +9,7 @@ class PrintJob extends Model
     protected $fillable = [
         'booking_id',
         'pos_transaction_id',
+        'access_point_id',
         'type',
         'status',
         'payload_path',

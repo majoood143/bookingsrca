@@ -17,6 +17,8 @@ return [
         'is_active_helper' => 'Staff cannot sell at an inactive access point.',
         'has_printer' => 'Has its own ticket printer',
         'has_printer_helper' => 'Tickets sold here print on the printer at this access point.',
+        'print_token' => 'Print agent token',
+        'print_token_helper' => 'Put this in API_TOKEN in the config.ini of the print agent at this access point.',
         'bookings' => 'Bookings',
         'all_events' => 'All events',
     ],

@@ -165,6 +165,15 @@ class StaffBookingService
 
         try {
             return DB::transaction(function () use ($point, $data, $attendees, $payment, $expectedTotal, $saleToken, $channels, $oversell) {
+                // Lock before any plain read. MySQL freezes what a transaction sees at its first one,
+                // so the places left would be counted from before another gate's sale.
+                TimeSlot::lockForUpdate()->find($data['time_slot_id']);
+
+                // The first request may have saved this sale while its repeat waited for the lock.
+                if ($booking = Booking::firstWhere('sale_token', $saleToken)) {
+                    return $booking;
+                }
+
                 $this->assertOnSale($point, $data, $attendees);
 
                 try {

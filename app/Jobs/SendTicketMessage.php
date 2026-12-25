@@ -26,6 +26,8 @@ class SendTicketMessage implements ShouldQueue
         $phone = $booking?->attendees->first()?->phone;
 
         if (! MessagingSettings::ticketMessagesEnabled() || blank($phone) || $booking->status !== Booking::STATUS_CONFIRMED) {
+            $booking?->recordTicketSend('message', false);
+
             return;
         }
 
@@ -43,6 +45,8 @@ class SendTicketMessage implements ShouldQueue
         } finally {
             app()->setLocale($locale);
         }
+
+        $booking->recordTicketSend('message', $result->ok);
 
         if ($result->ok && $result->channel === MessageResult::WHATSAPP) {
             $booking->attendees->each(fn ($attendee) => SendWhatsAppTicket::dispatch($attendee->id, $phone));

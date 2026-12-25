@@ -119,6 +119,8 @@ class AccessPointSale extends Page
     #[Locked]
     public bool $canSellAnyway = false;
 
+    private bool $choicesGone = false;
+
     public static function getNavigationGroup(): ?string
     {
         return __('booking.navigation.group');
@@ -142,6 +144,24 @@ class AccessPointSale extends Page
 
         if ($point) {
             $this->chooseAccessPoint($point->id);
+        }
+    }
+
+    // Something chosen may have gone off sale since the last request. Say so, instead of
+    // letting it vanish from the order.
+    public function hydrate(): void
+    {
+        if (! $this->eventId || ! $this->point || $this->bookingId) {
+            return;
+        }
+
+        $gone = ! $this->event
+            || array_diff_key(array_filter($this->quantities), $this->ticketTypes->keyBy('id')->all())
+            || array_diff_key(array_filter($this->services), $this->extraServices->keyBy('id')->all());
+
+        if ($gone) {
+            $this->choicesGone = true;
+            $this->refuse(new SaleException('event_unavailable'));
         }
     }
 
@@ -352,9 +372,22 @@ class AccessPointSale extends Page
     {
         return match ($this->method) {
             'visa' => 0.0,
-            'split' => round((float) $this->cashPart, 3),
+            'split' => self::amount($this->cashPart) ?? 0.0,
             default => $this->total(),
         };
+    }
+
+    public function change(): float
+    {
+        return max(0, round((self::amount($this->cashReceived) ?? $this->cashDue()) - $this->cashDue(), 3));
+    }
+
+    // "7.5", "7,500" and "٧٫٥" are the same money; null when it is not an amount.
+    private static function amount(string $typed): ?float
+    {
+        $plain = strtr(trim((string) PhoneNumber::toAscii($typed)), [',' => '.', '٫' => '.', '،' => '.']);
+
+        return preg_match('/^\d{1,6}(\.\d{1,3})?$/', $plain) ? (float) $plain : null;
     }
 
     // The first thing that stops this sale, or null. The button says it.
@@ -367,8 +400,10 @@ class AccessPointSale extends Page
             ! $this->eventId => 'event',
             ! $this->slotId => 'time',
             $this->ticketCount() === 0 => 'ticket',
+            $paid && $this->method === 'split' && filled($this->cashPart) && self::amount($this->cashPart) === null,
+            $paid && $this->method !== 'visa' && filled($this->cashReceived) && self::amount($this->cashReceived) === null => 'amount',
             $paid && $this->method === 'split' && ($this->cashDue() <= 0 || $this->cashDue() >= $total) => 'split',
-            $paid && $this->method !== 'visa' && filled($this->cashReceived) && round((float) $this->cashReceived, 3) < $this->cashDue() => 'cash_received',
+            $paid && $this->method !== 'visa' && filled($this->cashReceived) && self::amount($this->cashReceived) < $this->cashDue() => 'cash_received',
             $paid && $this->method !== 'cash' && blank($this->reference) => 'reference',
             blank($this->customer['phone'] ?? '') && (in_array('message', $this->chosenChannels(), true) || $this->requires('phone')) => 'phone',
             blank($this->customer['email'] ?? '') && (in_array('email', $this->chosenChannels(), true) || $this->requires('email')) => 'email',
@@ -397,7 +432,7 @@ class AccessPointSale extends Page
     {
         abort_unless(static::canAccess(), 403);
 
-        if ($this->bookingId) {
+        if ($this->bookingId || $this->choicesGone) {
             return;
         }
 
@@ -422,7 +457,7 @@ class AccessPointSale extends Page
                 point: $this->point,
                 data: ['event_id' => $this->eventId, 'time_slot_id' => $this->slotId, 'event_date' => $this->date],
                 attendees: $this->attendees(),
-                payment: ['method' => $this->method, 'cash_part' => (float) $this->cashPart, 'reference' => $this->reference],
+                payment: ['method' => $this->method, 'cash_part' => $this->cashDue(), 'reference' => $this->reference],
                 expectedTotal: $this->shownTotal,
                 saleToken: $this->saleToken,
                 channels: $this->chosenChannels(),
@@ -566,11 +601,18 @@ class AccessPointSale extends Page
 
     public function checkInAttendee(int $attendeeId): void
     {
-        $attendee = $this->booking?->attendees->firstWhere('id', $attendeeId);
-
-        if ($attendee && ! $attendee->checked_in && $this->booking->event_date->isToday()) {
-            $attendee->enter();
+        if ($this->booking) {
+            $this->admitOne($this->booking, $attendeeId);
             unset($this->booking);
+        }
+    }
+
+    private function admitOne(Booking $booking, int $attendeeId): void
+    {
+        $attendee = $booking->attendees->firstWhere('id', $attendeeId);
+
+        if ($attendee && ! $attendee->checked_in && $booking->event_date->isToday()) {
+            $attendee->enter();
         }
     }
 
@@ -594,7 +636,7 @@ class AccessPointSale extends Page
         return auth()->user()->can('Refund:Booking');
     }
 
-    // Today's sales this person may see and act on: their own, or for a supervisor everyone's at this access point.
+    // Today's sales this person may see and act on: their own, and for a supervisor everyone's at this access point.
     private function salesInReach(): Builder
     {
         return Booking::query()
@@ -602,7 +644,7 @@ class AccessPointSale extends Page
             ->where('created_at', '>=', today())
             ->when(
                 $this->mayRefund(),
-                fn (Builder $query) => $query->where('access_point_id', $this->accessPointId),
+                fn (Builder $query) => $query->where(fn (Builder $query) => $query->where('access_point_id', $this->accessPointId)->orWhere('created_by', auth()->id())),
                 fn (Builder $query) => $query->where('created_by', auth()->id()),
             );
     }
@@ -619,6 +661,11 @@ class AccessPointSale extends Page
         abort_unless(static::canAccess(), 403);
 
         return $this->salesInReach()->where('status', Booking::STATUS_CONFIRMED)->with('attendees')->find($bookingId) ?? abort(404);
+    }
+
+    public function admit(int $bookingId, int $attendeeId): void
+    {
+        $this->admitOne($this->openSale($bookingId), $attendeeId);
     }
 
     public function reprint(int $bookingId): void
@@ -641,6 +688,7 @@ class AccessPointSale extends Page
 
         if ($channels !== []) {
             $sale->sendConfirmationNotifications($channels);
+            unset($this->booking);
             $this->say('resent');
         }
     }
@@ -668,9 +716,10 @@ class AccessPointSale extends Page
             ->schema([Textarea::make('reason')->label(__('booking.modals.refund_reason'))->rows(2)->maxLength(255)])
             ->visible(fn () => $this->mayRefund())
             ->action(function (array $data, array $arguments) {
-                $this->openSale((int) ($arguments['booking'] ?? 0))->refund($data['reason'] ?? null);
+                $sale = $this->salesInReach()->find((int) ($arguments['booking'] ?? 0)) ?? abort(404);
+                $refunded = $sale->status === Booking::STATUS_CONFIRMED && $sale->refund($data['reason'] ?? null);
                 unset($this->myMoney, $this->slots);
-                $this->say('refunded');
+                $this->say($refunded ? 'refunded' : 'already_refunded', $refunded);
             });
     }
 

@@ -11,12 +11,6 @@
                 @foreach ($sold->payments as $payment)
                     <li>{{ __('access_point.sale.paid', ['method' => __('access_point.sale.'.($payment->payment_method === 'cash' ? 'cash' : 'visa'))]) }}<b dir="ltr">@include('partials.currency-amount', ['amount' => $payment->amount])</b></li>
                 @endforeach
-                @if (in_array('message', $this->chosenChannels(), true))
-                    <li>{{ __('access_point.sale.message') }}<b><bdi>{{ $sold->attendees->first()->phone }}</bdi></b></li>
-                @endif
-                @if (in_array('email', $this->chosenChannels(), true))
-                    <li>{{ __('access_point.sale.email') }}<b><bdi>{{ $sold->attendees->first()->email }}</bdi></b></li>
-                @endif
                 @foreach ($sold->attendees as $attendee)
                     <li wire:key="who-{{ $attendee->id }}"><span>{{ $attendee->ticketType?->name }}</span>
                         @if ($attendee->checked_in)
@@ -30,6 +24,7 @@
                     <li>{{ __('access_point.sale.printing') }}</li>
                 @endif
             </ul>
+            @include('filament.pages.access-point-sale.sends', ['sale' => $sold])
             @if (($results['check_in'] ?? null) === 'failed')
                 <p class="note" role="alert">{{ __('access_point.sale.check_in_failed') }}</p>
             @endif
@@ -114,7 +109,7 @@
                     <label class="f">{{ __('access_point.sale.cash_part') }}<input id="cash-part" type="text" inputmode="decimal" dir="ltr" autocomplete="off" wire:model.live.debounce.400ms="cashPart"></label>
                 @endif
                 @if ($method !== 'visa')
-                    <div wire:key="cash-{{ $this->cashDue() }}" x-data="{ due: {{ $this->cashDue() }} }">
+                    <div>
                         <label class="f">{{ __('access_point.sale.cash_received') }}<input id="cash-received" type="text" inputmode="decimal" dir="ltr" autocomplete="off" wire:model.live.debounce.400ms="cashReceived"></label>
                         <div class="quick">
                             <button type="button" wire:click="$set('cashReceived', '')">{{ __('access_point.sale.exact') }}</button>
@@ -122,7 +117,7 @@
                                 <button type="button" class="num" wire:click="$set('cashReceived', '{{ $note }}')">{{ $note }}</button>
                             @endforeach
                         </div>
-                        <div class="change"><span>{{ __('access_point.sale.change') }}</span><span class="num" dir="ltr" x-text="Math.max(0, (parseFloat($wire.cashReceived) || due) - due).toFixed(3)"></span></div>
+                        <div class="change"><span>{{ __('access_point.sale.change') }}</span><span class="num" dir="ltr">{{ number_format($this->change(), 3) }}</span></div>
                     </div>
                 @endif
                 @if ($method !== 'cash')

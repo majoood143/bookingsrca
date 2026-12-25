@@ -14,16 +14,15 @@ class SendBookingTickets implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
-    public function __construct(public int $bookingId)
-    {
-    }
+    public function __construct(public int $bookingId) {}
 
     public function handle(): void
     {
         $booking = Booking::find($this->bookingId);
 
-        if ($booking && MessagingSettings::ticketEmailsEnabled()) {
-            $booking->sendAllTickets();
+        // Once queued, AllTickets itself reports how the send went.
+        if ($booking && ! (MessagingSettings::ticketEmailsEnabled() && $booking->sendAllTickets())) {
+            $booking->recordTicketSend('email', false);
         }
     }
 }

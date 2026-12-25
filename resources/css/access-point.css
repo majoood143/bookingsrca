@@ -120,6 +120,8 @@ legend{font-weight:800;font-size:15px}
 .sum{text-align:end;font-size:18px}.sum small{display:block;font-size:14px;color:var(--soft)}
 .act{display:flex;flex-wrap:wrap;gap:6px;width:100%}.act button{margin:0}.act .bad{color:var(--bad)}
 .fix{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;width:100%;align-items:start}
+.sends{width:100%}.sends p{margin:0}
+details.act{display:block}details.act summary{cursor:pointer;min-height:44px;line-height:44px;font-weight:700}
 .save{background:var(--brand);color:#fff;height:48px;margin-top:26px}
 [x-cloak]{display:none}
 .who{display:flex;align-items:center;gap:8px;flex-wrap:wrap}

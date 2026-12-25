@@ -33,6 +33,16 @@
                                 <button type="button" class="bad" wire:click="mountAction('refund', { booking: {{ $id }} })">{{ __('access_point.sale.refund') }}</button>
                             @endif
                         </div>
+                        @php $outside = $sale->event_date->isToday() ? $sale->attendees->where('checked_in', false) : collect(); @endphp
+                        @if ($outside->isNotEmpty())
+                            <details class="act">
+                                <summary>{{ __('access_point.sale.waiting', ['count' => $outside->count()]) }}</summary>
+                                @foreach ($outside as $ticket)
+                                    <button type="button" wire:key="admit-{{ $ticket->id }}" wire:click="admit({{ $id }}, {{ $ticket->id }})" wire:loading.attr="disabled">{{ __('access_point.sale.check_in_one') }}, {{ $ticket->ticketType?->name }}</button>
+                                @endforeach
+                            </details>
+                        @endif
+                        <div class="sends">@include('filament.pages.access-point-sale.sends')</div>
                         <form class="fix" x-show="fix" x-cloak x-on:submit.prevent="$wire.updateCustomer({{ $id }}, form).then(saved => { if (saved) fix = false })">
                             @foreach (['name' => 'text', 'phone' => 'tel', 'email' => 'email'] as $field => $type)
                                 <label class="f">{{ __("access_point.sale.fields.{$field}") }}<input type="{{ $type }}" autocomplete="off" maxlength="255" @if ($field !== 'name') dir="ltr" @endif x-model="form.{{ $field }}">

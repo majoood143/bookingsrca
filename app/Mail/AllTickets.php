@@ -8,6 +8,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Storage;
+use Throwable;
 
 class AllTickets extends Mailable implements ShouldQueue
 {
@@ -20,6 +21,20 @@ class AllTickets extends Mailable implements ShouldQueue
         $this->booking = $booking;
         // Set here, not in build(): Laravel applies the locale before build() runs.
         $this->locale($booking->locale ?? 'en');
+    }
+
+    public function send($mailer)
+    {
+        $sent = parent::send($mailer);
+        $this->booking->recordTicketSend('email', true);
+
+        return $sent;
+    }
+
+    // Called by the queue when every try failed.
+    public function failed(Throwable $e): void
+    {
+        $this->booking->recordTicketSend('email', false);
     }
 
     public function build()

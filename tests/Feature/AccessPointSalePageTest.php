@@ -4,7 +4,9 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\AccessPointSale;
 use App\Jobs\GenerateAttendeeTicketAssets;
+use App\Jobs\SendBookingTickets;
 use App\Jobs\SendTicketMessage;
+use App\Mail\AllTickets;
 use App\Models\AccessPoint;
 use App\Models\Booking;
 use App\Models\BookingSetting;
@@ -12,9 +14,13 @@ use App\Models\EventFieldVisibilitySetting;
 use App\Models\PrintJob;
 use App\Models\TicketEntry;
 use App\Models\User;
+use App\Services\Messaging\CustomerMessenger;
+use App\Services\Messaging\MessageResult;
 use App\Services\Printing\ThermalPrintService;
 use Filament\Facades\Filament;
+use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -463,5 +469,126 @@ class AccessPointSalePageTest extends TestCase
         $this->assertSame(['Ill', $this->ahmed->id], [$fresh->refund_reason, $fresh->refunded_by]);
         $this->assertTrue($fresh->refunded_at->equalTo($first->refunded_at));
         $this->assertSame(Booking::STATUS_REFUNDED, $stale->status);
+    }
+
+    // ── From the final review ───────────────────────────────────────────────
+
+    #[DataProvider('typedAmounts')]
+    public function test_amounts_are_read_as_they_are_written(string $typed): void
+    {
+        $this->pageWithTicket()->set('method', 'split')->set('reference', 'R1')->set('cashPart', $typed)->set('cashReceived', '١٠')
+            ->assertSee('2.500')->call('confirm');
+
+        $this->assertSame(['cash' => '7.500', 'credit_debit' => '7.500'], Booking::sole()->payments->pluck('amount', 'payment_method')->all());
+    }
+
+    public static function typedAmounts(): array
+    {
+        return [['7.5'], ['7,500'], ['٧٫٥'], ['٧.٥'], ['۷٫۵۰۰']];
+    }
+
+    public function test_an_amount_that_cannot_be_read_is_not_guessed(): void
+    {
+        $page = $this->pageWithTicket()->set('method', 'split')->set('reference', 'R1')->set('cashPart', '7.5.0');
+        $this->assertSame('amount', $page->instance()->missing());
+        $page->set('cashPart', '7.5')->set('cashReceived', '10 OMR');
+        $this->assertSame('amount', $page->instance()->missing());
+        $page->call('confirm');
+        $this->assertSame(0, Booking::count());
+    }
+
+    #[DataProvider('goneChoices')]
+    public function test_a_choice_that_went_off_sale_is_explained(string $what, string $call): void
+    {
+        $page = $this->pageWithTicket()->call('changeService', $this->guide->id, 1);
+        match ($what) {
+            'event' => $this->event->update(['status' => 'draft']),
+            'ticket' => $this->adult->update(['is_active' => false]),
+            'service' => $this->guide->update(['is_active' => false]),
+            'last day' => $this->travelTo($this->event->end_date->copy()->addDays(2)),
+        };
+
+        $call === 'confirm' ? $page->call('confirm') : $page->set('customer.name', 'Salim');
+
+        $page->assertSee(__('access_point.errors.event_unavailable'));
+        $this->assertSame(0, Booking::count());
+    }
+
+    public static function goneChoices(): array
+    {
+        return [['event', 'confirm'], ['ticket', 'confirm'], ['service', 'confirm'], ['last day', 'confirm'], ['ticket', 'typing']];
+    }
+
+    public function test_a_failed_send_is_shown_and_can_be_retried(): void
+    {
+        $page = $this->pageWithTicket()->set('customer.phone', '91234567')->call('confirm')->assertSee(__('access_point.sale.sending', ['to' => '']));
+        $booking = Booking::sole();
+        $this->assertSame([Booking::SEND_SENDING, null], [$booking->ticket_message_status, $booking->ticket_email_status]);
+
+        $send = fn (MessageResult $result) => (new SendTicketMessage($booking->id))->handle(
+            $this->mock(CustomerMessenger::class, fn ($mock) => $mock->shouldReceive('send')->andReturn($result)));
+
+        $send(MessageResult::failed('offline'));
+        $page->call('$refresh')->assertSee(__('access_point.sale.send_failed', ['to' => '96891234567']));
+        $this->recent()->assertSee(__('access_point.sale.send_failed', ['to' => '96891234567']));
+
+        $page->call('resend', $booking->id, ['message']);
+        $this->assertSame(Booking::SEND_SENDING, $booking->fresh()->ticket_message_status);
+        $send(new MessageResult(true, MessageResult::SMS));
+        $page->call('$refresh')->assertSee(__('access_point.sale.sent', ['to' => '96891234567']));
+    }
+
+    public function test_a_failed_email_is_recorded(): void
+    {
+        BookingSetting::set('ticket_email_enabled', 'true');
+        $booking = $this->soldBy($this->ahmed, ['email' => 'salim@example.com']);
+        $this->assertSame(Booking::SEND_SENDING, $booking->ticket_email_status);
+
+        (new SendBookingTickets($booking->id))->handle();
+        $this->assertSame(Booking::SEND_SENDING, $booking->fresh()->ticket_email_status);
+        (new AllTickets($booking))->failed(new RuntimeException('bounced'));
+        $this->assertSame(Booking::SEND_FAILED, $booking->fresh()->ticket_email_status);
+        (new AllTickets($booking))->send($this->mock(Mailer::class, fn ($mock) => $mock->shouldReceive('send')->once()));
+        $this->assertSame(Booking::SEND_SENT, $booking->fresh()->ticket_email_status);
+
+        Mail::shouldReceive('to')->andThrow(new RuntimeException('smtp down'));
+        (new SendBookingTickets($booking->id))->handle();
+        $this->assertSame(Booking::SEND_FAILED, $booking->fresh()->ticket_email_status);
+    }
+
+    public function test_checking_in_the_rest_from_recent_sales(): void
+    {
+        $this->pageWithTicket()->call('changeQuantity', $this->adult->id, 1)->set('checkIn', false)->call('confirm');
+        $booking = Booking::sole();
+        $stranger = $this->soldBy($this->staff('Sara', 'View:AccessPointSale'));
+        $this->actingAs($this->ahmed);
+
+        $page = $this->recent()->call('admit', $booking->id, $booking->attendees[1]->id);
+        $page->call('admit', $booking->id, $booking->attendees[1]->id);
+        $page->call('admit', $booking->id, $stranger->attendees[0]->id);
+        $this->assertSame([$booking->attendees[1]->id], TicketEntry::pluck('booking_attendee_id')->all());
+
+        $page->call('admit', $stranger->id, $stranger->attendees[0]->id)->assertNotFound();
+        $this->assertSame(1, TicketEntry::count());
+    }
+
+    public function test_the_second_person_to_refund_is_told(): void
+    {
+        $booking = $this->soldBy($this->ahmed);
+        $this->actingAs($this->staff('Boss', 'View:AccessPointSale', 'Refund:Booking'));
+        $page = $this->recent()->mountAction('refund', ['booking' => $booking->id]);
+        $this->assertTrue($booking->refund());
+        $this->assertFalse(Booking::find($booking->id)->refund());
+
+        $page->callMountedAction()->assertNotified(__('access_point.sale.already_refunded'));
+    }
+
+    public function test_supervisor_keeps_their_own_sales_after_moving(): void
+    {
+        $boss = $this->staff('Boss', 'View:AccessPointSale', 'Refund:Booking');
+        $booking = $this->soldBy($boss);
+        $second = AccessPoint::create(['name' => ['en' => 'Gate 2', 'ar' => 'البوابة 2']]);
+
+        $this->recent()->call('chooseAccessPoint', $second->id)->assertSee($booking->booking_reference);
     }
 }

@@ -50,6 +50,13 @@ class Booking extends Model
 
     public const SOURCE_ACCESS_POINT = 'access_point';
 
+    // ticket_message_status / ticket_email_status
+    public const SEND_SENDING = 'sending';
+
+    public const SEND_SENT = 'sent';
+
+    public const SEND_FAILED = 'failed';
+
     protected $fillable = [
         'booking_reference',
         'event_id',
@@ -357,6 +364,11 @@ class Booking extends Model
         $email = in_array('email', $channels ?? ['email'], true);
         $message = in_array('message', $channels ?? ['message'], true);
 
+        // Staff asked for these and are waiting to hear how it went.
+        foreach ($channels ?? [] as $channel) {
+            $this->forceFill(["ticket_{$channel}_status" => self::SEND_SENDING])->save();
+        }
+
         // Send booking confirmation to the primary attendee. A mail failure must
         // not undo the confirmation (the payment has already been taken).
         $primary = $this->attendees->first();
@@ -380,7 +392,20 @@ class Booking extends Model
             ->when($message, fn ($jobs) => $jobs->push(new SendTicketMessage($this->id)))
             ->all();
 
-        DB::afterCommit(fn () => Bus::chain($jobs)->dispatch());
+        $id = $this->id;
+        DB::afterCommit(fn () => Bus::chain($jobs)->catch(static function () use ($id) {
+            // A step broke before the send could report: whatever still waits did not go out.
+            foreach (['message', 'email'] as $channel) {
+                static::whereKey($id)->where("ticket_{$channel}_status", self::SEND_SENDING)->update(["ticket_{$channel}_status" => self::SEND_FAILED]);
+            }
+        })->dispatch());
+    }
+
+    // Only a send that staff asked for is followed; the others leave no trace here.
+    public function recordTicketSend(string $channel, bool $sent): void
+    {
+        static::whereKey($this->id)->whereNotNull("ticket_{$channel}_status")
+            ->update(["ticket_{$channel}_status" => $sent ? self::SEND_SENT : self::SEND_FAILED]);
     }
 
     // Send every attendee's PDF ticket and QR code in a single email to the
@@ -485,9 +510,10 @@ class Booking extends Model
             && in_array($this->cancellation_source, ['customer', 'expired', 'gateway'], true);
     }
 
-    public function refund(?string $reason = null): void
+    // False when it was refunded already: nobody should hand the money back twice.
+    public function refund(?string $reason = null): bool
     {
-        DB::transaction(function () use ($reason) {
+        return DB::transaction(function () use ($reason) {
             $booking = static::lockForUpdate()->findOrFail($this->id);
 
             if ($booking->status === self::STATUS_CONFIRMED) {
@@ -500,7 +526,8 @@ class Booking extends Model
             }
 
             // Refunded already: keep who did it and when, the collections report counts on it.
-            if ($booking->status !== self::STATUS_REFUNDED) {
+            $refunds = $booking->status !== self::STATUS_REFUNDED;
+            if ($refunds) {
                 $booking->update([
                     'status' => self::STATUS_REFUNDED,
                     'refunded_at' => now(),
@@ -510,6 +537,8 @@ class Booking extends Model
             }
 
             $this->setRawAttributes($booking->getAttributes(), true);
+
+            return $refunds;
         });
     }
 

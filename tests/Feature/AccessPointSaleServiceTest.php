@@ -9,6 +9,7 @@ use App\Models\BookingPayment;
 use App\Models\User;
 use App\Services\StaffBookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Concerns\MakesAccessPointSales;
@@ -200,5 +201,41 @@ class AccessPointSaleServiceTest extends TestCase
         $this->assertSame($visa->id, StaffBookingService::bookingWithReference(' 482913 ')?->id);
         $this->assertNull(StaffBookingService::bookingWithReference('NOTE'));
         $this->assertNull(StaffBookingService::bookingWithReference(''));
+    }
+
+    // MySQL freezes what a transaction sees at its first plain read. Reading anything before the
+    // lock would count the places left from before another gate's sale. SQLite cannot show that.
+    public function test_the_time_is_locked_before_anything_is_read(): void
+    {
+        $queries = [];
+        DB::listen(function ($query) use (&$queries) {
+            if (DB::transactionLevel() > 1) {
+                $queries[] = $query->sql;
+            }
+        });
+
+        $this->sell();
+
+        $this->assertStringContainsString('from "time_slots"', $queries[0]);
+        $this->assertStringContainsString('"sale_token"', $queries[1]);
+    }
+
+    // The first request took the last places while its repeat waited for the lock.
+    public function test_a_repeat_that_waited_gets_the_saved_sale(): void
+    {
+        $token = (string) Str::uuid();
+        $this->slot->update(['max_attendees' => 2]);
+        $first = null;
+        DB::listen(function ($query) use (&$first, $token) {
+            if ($first === null && DB::transactionLevel() === 1 && str_contains($query->sql, '"sale_token"')) {
+                $first = false;
+                $first = $this->sell(token: $token);
+            }
+        });
+
+        $repeat = $this->sell(token: $token);
+
+        $this->assertTrue($repeat->is($first));
+        $this->assertSame(1, Booking::count());
     }
 }

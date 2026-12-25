@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Pages\Settings\GeneralSettings;
 use App\Jobs\SendBookingAlert;
 use App\Mail\AllTickets;
+use App\Mail\BookingConfirmation;
 use App\Models\Booking;
 use App\Models\BookingSetting;
 use App\Models\MessageLog;
@@ -157,6 +158,57 @@ class BookingAlertsTest extends TestCase
     public static function ticketEmailSwitch(): array
     {
         return ['never set' => [null, 1], 'off' => ['false', 0]];
+    }
+
+    public function test_only_chosen_channels_are_sent(): void
+    {
+        Mail::fake();
+        BookingSetting::set('ticket_message_enabled', 'true');
+
+        $this->pendingBooking()->confirm(channels: ['message']);
+        $this->assertSame(1, MessageLog::where('type', 'tickets')->count());
+        Mail::assertNothingQueued();
+        Mail::assertNothingSent();
+
+        $this->pendingBooking()->confirm(channels: ['email']);
+        $this->assertSame(1, MessageLog::where('type', 'tickets')->count());
+        Mail::assertQueued(BookingConfirmation::class, 1);
+        Mail::assertQueued(AllTickets::class, 1);
+
+        $this->pendingBooking()->confirm(channels: []);
+        $this->assertSame(1, MessageLog::where('type', 'tickets')->count());
+        Mail::assertQueuedCount(2);
+    }
+
+    public function test_admin_alert_is_sent_whatever_the_ticket_channels(): void
+    {
+        Queue::fake([SendBookingAlert::class]);
+        $this->enableAlerts();
+
+        $this->pendingBooking()->confirm(channels: []);
+
+        Queue::assertPushed(SendBookingAlert::class, 3);
+    }
+
+    #[DataProvider('ticketChannelSettings')]
+    public function test_ticket_channels_follow_the_settings(string $messages, string $sms, string $emails, array $expected): void
+    {
+        BookingSetting::set('ticket_message_enabled', $messages);
+        BookingSetting::set('otp_sms_fallback_enabled', $sms);
+        BookingSetting::set('ticket_email_enabled', $emails);
+
+        $this->assertSame($expected, MessagingSettings::ticketChannels());
+    }
+
+    public static function ticketChannelSettings(): array
+    {
+        return [
+            'both' => ['true', 'true', 'true', ['message', 'email']],
+            'message only' => ['true', 'true', 'false', ['message']],
+            'email only' => ['false', 'true', 'true', ['email']],
+            'neither' => ['false', 'true', 'false', []],
+            'no way to send messages' => ['true', '0', 'true', ['email']],
+        ];
     }
 
     private function openSettingsAs(string $roleName)

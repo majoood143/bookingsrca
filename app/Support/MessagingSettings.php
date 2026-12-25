@@ -69,6 +69,15 @@ final class MessagingSettings
         return filter_var(BookingSetting::get('ticket_message_enabled', false), FILTER_VALIDATE_BOOL);
     }
 
+    /** @return list<string> the ways staff can send tickets now: 'message' (WhatsApp / SMS), 'email' */
+    public static function ticketChannels(): array
+    {
+        return array_keys(array_filter([
+            'message' => self::ticketMessagesEnabled() && (self::whatsappEnabled() || self::smsFallbackEnabled()),
+            'email' => self::ticketEmailsEnabled(),
+        ]));
+    }
+
     private static function list(string $key, array $default): array
     {
         $stored = json_decode((string) BookingSetting::get($key, ''), true);

@@ -297,8 +297,8 @@ class Booking extends Model
     }
 
     // $notify = false confirms without emailing the customer (used when repairing
-    // old bookings whose event may already be over).
-    public function confirm(bool $notify = true)
+    // old bookings whose event may already be over). $channels: see sendConfirmationNotifications().
+    public function confirm(bool $notify = true, ?array $channels = null)
     {
         $this->update([
             'status' => 'confirmed',
@@ -308,7 +308,7 @@ class Booking extends Model
         $this->applyConfirmationCounters();
 
         if ($notify) {
-            $this->sendConfirmationNotifications();
+            $this->sendConfirmationNotifications($channels);
             // Here, not in sendConfirmationNotifications(): that also runs when a booking is moved.
             DB::afterCommit(fn () => rescue(fn () => SendBookingAlert::dispatchFor($this)));
         }
@@ -351,12 +351,16 @@ class Booking extends Model
         }
     }
 
-    public function sendConfirmationNotifications(): void
+    // $channels limits it to 'message' (WhatsApp / SMS) and/or 'email'; null sends every enabled one.
+    public function sendConfirmationNotifications(?array $channels = null): void
     {
+        $email = in_array('email', $channels ?? ['email'], true);
+        $message = in_array('message', $channels ?? ['message'], true);
+
         // Send booking confirmation to the primary attendee. A mail failure must
         // not undo the confirmation (the payment has already been taken).
         $primary = $this->attendees->first();
-        if ($primary && ! empty($primary->email)) {
+        if ($email && $primary && ! empty($primary->email)) {
             try {
                 Mail::to($primary->email)->send(new BookingConfirmation($this));
             } catch (Exception $e) {
@@ -372,8 +376,8 @@ class Booking extends Model
         // each generation step is a no-op if its asset already exists.
         $jobs = $this->attendees
             ->map(fn (BookingAttendee $attendee) => new GenerateAttendeeTicketAssets($attendee->id))
-            ->push(new SendBookingTickets($this->id))
-            ->push(new SendTicketMessage($this->id))
+            ->when($email, fn ($jobs) => $jobs->push(new SendBookingTickets($this->id)))
+            ->when($message, fn ($jobs) => $jobs->push(new SendTicketMessage($this->id)))
             ->all();
 
         DB::afterCommit(fn () => Bus::chain($jobs)->dispatch());

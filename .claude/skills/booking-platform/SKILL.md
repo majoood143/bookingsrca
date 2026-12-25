@@ -54,6 +54,8 @@ Every change follows these five steps in order. No step is optional for a change
 | A booking's time for display | `Booking::timeRangeLabel()` (full range for rentals) | `$booking->timeSlot->getTimeRange()` in views/exports |
 | Day a slot is sold under (overnight court hours) | `time_slots.business_date` (= `date` except after-midnight hours, filled on save); slots of a chosen day = `where('business_date', …)`, ordered by `date`, `start_time` | `where('date', …)` to list a customer's or staff's day; comparing bare `start_time` across midnight |
 | Court day schedule, block / unblock court time | `Filament\Pages\CourtSchedule::grid()` / `blockRange()` (slot row locks, booked slots skipped) | toggling rental slots' `is_active` from elsewhere |
+| Admin alert for a confirmed booking | `SendBookingAlert::dispatchFor()`, called by `Booking::confirm()`; recipients in `MessagingSettings` (super admin only) | alerting from a controller, page or component |
+| Tickets to the customer | `Booking::sendConfirmationNotifications()` (email job + `SendTicketMessage` for WhatsApp / SMS) | sending tickets from elsewhere |
 | Every outbound gateway call | logged to `PaymentGatewayLog` (bookings) / `PosOrderGatewayLog` (shop) | silent HTTP calls |
 
 Adding a new concern: put it in a Service (`app/Services`) if it spans models or calls outside, a model method if it changes one model's own state. Register it in this table in the same change.

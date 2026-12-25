@@ -63,6 +63,10 @@ return [
         'whatsapp_desc' => 'Customer messages (game sign-up codes, winner vouchers) go by WhatsApp through the Evolution API. Connect a number under WhatsApp → Instances first; the API address and key are set in the server .env (EVOLUTION_URL, EVOLUTION_API_KEY).',
         'sms' => 'SMS Fallback',
         'sms_desc' => 'When WhatsApp is off or cannot deliver a one-time code, send it by SMS instead.',
+        'booking_alerts' => 'Booking alerts for admins',
+        'booking_alerts_desc' => 'Sends the booking details the moment a booking is confirmed. Only super admins see this section.',
+        'customer_tickets' => 'Tickets to customers',
+        'customer_tickets_desc' => 'How customers receive their tickets once the booking is confirmed. Only super admins see this section.',
     ],
 
     'fields' => [
@@ -218,6 +222,17 @@ return [
         'sms_tamimah_success_codes' => 'Success status codes (optional)',
         'sms_tamimah_success_codes_helper' => 'Comma separated. Leave empty to treat any processed message as sent.',
         'sms_tamimah_priority' => 'Priority',
+        'booking_alerts_enabled' => 'Send booking alerts',
+        'booking_alert_whatsapp' => 'WhatsApp numbers',
+        'booking_alert_whatsapp_helper' => 'Press Enter after each number. Needs WhatsApp switched on above; uses SMS instead when the SMS fallback is on.',
+        'booking_alert_sms' => 'SMS numbers',
+        'booking_alert_sms_helper' => 'Press Enter after each number. Needs the SMS gateway set up above. Shorter text, without the email and link.',
+        'booking_alert_email' => 'Email addresses',
+        'booking_alert_sources' => 'Alert me about bookings from',
+        'booking_alert_phone_invalid' => ':number is not a valid phone number.',
+        'ticket_email_enabled' => 'Send tickets by email',
+        'ticket_message_enabled' => 'Send tickets to the customer\'s phone',
+        'ticket_message_enabled_helper' => 'By WhatsApp: a link and the PDF tickets. By SMS (when the fallback is used): the link only.',
     ],
 
     'notifications' => [

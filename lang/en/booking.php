@@ -87,6 +87,7 @@ return [
             'online' => 'Online',
             'admin' => 'Admin',
             'kiosk' => 'Kiosk',
+            'pos' => 'Counter',
         ],
         'gender' => [
             'male' => 'Male',
@@ -515,4 +516,21 @@ return [
         'not_contiguous' => 'The selected times must follow each other on the same day.',
         'duration_not_allowed' => 'Please choose one of the allowed durations.',
     ],
+
+    'alert' => [
+        'title' => 'New confirmed booking :reference',
+        'event' => 'Event',
+        'date' => 'Date',
+        'time' => 'Time',
+        'tickets' => 'Tickets',
+        'customer' => 'Customer',
+        'phone' => 'Phone',
+        'email' => 'Email',
+        'total' => 'Total',
+        'balance' => 'Balance due',
+        'source' => 'Source',
+        'link' => 'Open',
+    ],
+
+    'ticket_message' => "Your booking :reference is confirmed.\n:event\n:date, :time\nYour tickets: :link",
 ];

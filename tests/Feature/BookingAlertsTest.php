@@ -1,0 +1,213 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Pages\Settings\GeneralSettings;
+use App\Jobs\SendBookingAlert;
+use App\Mail\AllTickets;
+use App\Models\Booking;
+use App\Models\BookingSetting;
+use App\Models\MessageLog;
+use App\Models\User;
+use App\Support\MessagingSettings;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
+use Tests\Feature\Concerns\MakesRentalEvents;
+use Tests\TestCase;
+use WallaceMartinss\FilamentEvolution\Models\WhatsappInstance;
+
+// General Settings → Messaging: admin alerts and customer tickets for confirmed bookings.
+class BookingAlertsTest extends TestCase
+{
+    use MakesRentalEvents, RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Storage::fake('public');
+        app()->setLocale('en');
+        BookingSetting::clearCache();
+        BookingSetting::set('otp_sms_fallback_enabled', 'true');
+        BookingSetting::set('sms_driver', 'log');
+    }
+
+    private function enableAlerts(array $sources = MessagingSettings::ALERT_SOURCES): void
+    {
+        BookingSetting::set('booking_alerts_enabled', 'true');
+        BookingSetting::set('booking_alert_sources', json_encode($sources));
+        BookingSetting::set('booking_alert_whatsapp', json_encode(['96891111111']));
+        BookingSetting::set('booking_alert_sms', json_encode(['96892222222']));
+        BookingSetting::set('booking_alert_email', json_encode(['boss@example.com']));
+    }
+
+    private function pendingBooking(string $source = 'online'): Booking
+    {
+        $event = $this->makeRentalEvent();
+        $booking = $this->rentalBooking($event, [$this->rentalSlot($event, today()->addDay()->format('Y-m-d'), '18:00')], ['source' => $source, 'locale' => 'en']);
+        $booking->attendees()->create(['ticket_type_id' => $event->rentalTicketType()->id, 'first_name' => 'Sara', 'last_name' => 'Ali', 'email' => 'sara@example.com', 'phone' => '91234567']);
+
+        return $booking->fresh();
+    }
+
+    private function connectWhatsApp(): void
+    {
+        config(['filament-evolution.api.base_url' => 'https://evolution.test', 'filament-evolution.api.api_key' => 'key']);
+        BookingSetting::set('whatsapp_enabled', 'true');
+        WhatsappInstance::create(['name' => 'main', 'number' => '96890000000', 'status' => 'open']);
+        Http::fake(['evolution.test/*' => Http::response(['key' => ['id' => 'MSG1', 'remoteJid' => 'x']])]);
+    }
+
+    public function test_every_recipient_gets_the_details_when_a_booking_is_confirmed(): void
+    {
+        $this->enableAlerts();
+        $booking = $this->pendingBooking();
+        $this->assertSame(0, MessageLog::count());
+
+        $booking->confirm();
+
+        $logs = MessageLog::where('type', 'booking_alert')->get()->keyBy('recipient');
+        $this->assertEqualsCanonicalizing(['96891111111', '96892222222'], $logs->keys()->all());
+        foreach ([$booking->booking_reference, 'Padel Court 1', 'Sara Ali', '91234567', '15.000'] as $detail) {
+            $this->assertStringContainsString($detail, $logs['96892222222']->message);
+        }
+        $this->assertStringContainsString('/admin/bookings/'.$booking->id, $logs['96891111111']->message);
+        $this->assertStringNotContainsString('/admin/', $logs['96892222222']->message);
+
+        $emails = collect(app('mailer')->getSymfonyTransport()->messages())->map->getOriginalMessage()
+            ->filter(fn ($mail) => $mail->getTo()[0]->getAddress() === 'boss@example.com');
+        $this->assertCount(1, $emails);
+        $this->assertStringContainsString($booking->booking_reference, $emails->first()->getTextBody());
+    }
+
+    public function test_no_alert_when_off_silent_or_from_an_unchosen_source(): void
+    {
+        Queue::fake([SendBookingAlert::class]);
+
+        $this->pendingBooking()->confirm();
+
+        $this->enableAlerts(['online']);
+        $this->pendingBooking('kiosk')->confirm();
+        $this->pendingBooking()->confirm(notify: false);
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_moving_a_booking_does_not_alert_again(): void
+    {
+        $this->enableAlerts();
+        $booking = $this->pendingBooking();
+        $booking->confirm();
+        $before = MessageLog::where('type', 'booking_alert')->count();
+
+        $booking->sendConfirmationNotifications();
+
+        $this->assertSame($before, MessageLog::where('type', 'booking_alert')->count());
+    }
+
+    public function test_customer_gets_the_ticket_link_by_sms_only_when_switched_on(): void
+    {
+        $this->pendingBooking()->confirm();
+        $this->assertSame(0, MessageLog::where('type', 'tickets')->count());
+
+        BookingSetting::set('ticket_message_enabled', 'true');
+        $booking = $this->pendingBooking();
+        $booking->confirm();
+
+        $log = MessageLog::where('type', 'tickets')->sole();
+        $this->assertSame(['sms', '96891234567'], [$log->channel, $log->recipient]);
+        $this->assertStringContainsString(route('booking.success', $booking->booking_reference), $log->message);
+    }
+
+    public function test_customer_gets_the_pdf_ticket_on_whatsapp(): void
+    {
+        $this->connectWhatsApp();
+        BookingSetting::set('ticket_message_enabled', 'true');
+
+        $this->pendingBooking()->confirm();
+
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/message/sendText/main') && $request['number'] === '96891234567');
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/message/sendMedia/main')
+            && $request['mediatype'] === 'document'
+            && str_ends_with($request['fileName'], '.pdf')
+            && str_starts_with(base64_decode($request['media']), '%PDF'));
+        $this->assertSame(2, MessageLog::where(['type' => 'tickets', 'channel' => 'whatsapp', 'status' => 'sent'])->count());
+    }
+
+    #[DataProvider('ticketEmailSwitch')]
+    public function test_ticket_email_follows_its_switch(?string $value, int $sent): void
+    {
+        Mail::fake();
+        if ($value !== null) {
+            BookingSetting::set('ticket_email_enabled', $value);
+        }
+
+        $this->pendingBooking()->confirm();
+
+        Mail::assertQueued(AllTickets::class, $sent);
+    }
+
+    public static function ticketEmailSwitch(): array
+    {
+        return ['never set' => [null, 1], 'off' => ['false', 0]];
+    }
+
+    private function openSettingsAs(string $roleName)
+    {
+        $role = Role::findOrCreate($roleName, 'web');
+        $role->givePermissionTo(Permission::findOrCreate('View:GeneralSettings', 'web'));
+        $this->actingAs(User::factory()->create()->assignRole($role));
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+
+        return Livewire::test(GeneralSettings::class);
+    }
+
+    public function test_super_admin_saves_recipients_and_bad_ones_are_rejected(): void
+    {
+        $page = $this->openSettingsAs('super_admin')
+            ->set('data.booking_alerts_enabled', true)
+            ->set('data.booking_alert_whatsapp', ['123'])
+            ->set('data.booking_alert_email', ['nope'])
+            ->call('save')
+            ->assertHasErrors(['data.booking_alert_whatsapp.0', 'data.booking_alert_email.0']);
+
+        $page->set('data.booking_alert_whatsapp', ['9111 1111', '+96891111111'])
+            ->set('data.booking_alert_email', ['boss@example.com'])
+            ->set('data.booking_alert_sources', ['online'])
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertTrue(MessagingSettings::bookingAlertsEnabled());
+        $this->assertSame(['96891111111'], MessagingSettings::bookingAlertRecipients('whatsapp'));
+        $this->assertSame(['boss@example.com'], MessagingSettings::bookingAlertRecipients('email'));
+        $this->assertSame(['online'], MessagingSettings::bookingAlertSources());
+
+        // Switching alerts off keeps the lists for next time.
+        $page->set('data.booking_alerts_enabled', false)->call('save')->assertHasNoErrors();
+        $this->assertFalse(MessagingSettings::bookingAlertsEnabled());
+        $this->assertSame(['96891111111'], MessagingSettings::bookingAlertRecipients('whatsapp'));
+    }
+
+    public function test_other_roles_neither_see_nor_change_alerts(): void
+    {
+        $this->enableAlerts();
+
+        $this->openSettingsAs('settings_test')
+            ->assertDontSee(__('general_settings.sections.booking_alerts'))
+            ->assertSet('data.booking_alert_email', [])
+            ->assertDontSee('boss@example.com')
+            ->set('data.booking_alert_email', ['intruder@example.com'])
+            ->call('save')
+            ->assertHasNoErrors();
+
+        $this->assertSame(['boss@example.com'], MessagingSettings::bookingAlertRecipients('email'));
+        $this->assertTrue(MessagingSettings::bookingAlertsEnabled());
+    }
+}

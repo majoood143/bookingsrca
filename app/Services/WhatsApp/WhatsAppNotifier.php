@@ -12,7 +12,7 @@ use WallaceMartinss\FilamentEvolution\Models\WhatsappMessage;
 use WallaceMartinss\FilamentEvolution\Services\EvolutionClient;
 
 /**
- * Sends one WhatsApp text through the Evolution API (the filament-whatsapp-conector plugin) and
+ * Sends one WhatsApp text (or file) through the Evolution API (the filament-whatsapp-conector plugin) and
  * writes the attempt to message_logs (channel "whatsapp"), like SMS. Never throws. A sent text is
  * also kept in the plugin's whatsapp_messages (admin → WhatsApp messages), where the
  * MESSAGES_UPDATE webhooks then move it to delivered / read.
@@ -42,8 +42,9 @@ class WhatsAppNotifier
     /**
      * @param  string  $type  what the message is for (otp, game_award, test...), for the log
      * @param  bool  $sensitive  keep the text out of the log (one-time codes)
+     * @param  array{name: string, content: string}|null  $document  a file to send, with $message as its caption
      */
-    public function send(string $to, string $message, string $type, bool $sensitive = false): MessageLog
+    public function send(string $to, string $message, string $type, bool $sensitive = false, ?array $document = null): MessageLog
     {
         $phone = PhoneNumber::normalize($to);
         $instance = null;
@@ -61,8 +62,11 @@ class WhatsAppNotifier
             };
 
             if ($error === null) {
-                $response = $this->client->sendText($instance->name, $phone, $message);
-                $this->record($instance, $phone, $sensitive ? null : $message, $response);
+                // Files go as base64, so the Evolution server never has to reach this site.
+                $response = $document
+                    ? $this->client->sendDocument($instance->name, $phone, base64_encode($document['content']), $document['name'], $message)
+                    : $this->client->sendText($instance->name, $phone, $message);
+                $this->record($instance, $phone, $sensitive ? null : $message, $response, $document ? 'document' : 'text');
             }
         } catch (Throwable $e) {
             $error = 'WhatsApp error: ' . $e->getMessage();
@@ -81,7 +85,7 @@ class WhatsAppNotifier
     }
 
     /** Never lets a bookkeeping error turn a sent message into a failed one. */
-    private function record(WhatsappInstance $instance, string $phone, ?string $message, array $response): void
+    private function record(WhatsappInstance $instance, string $phone, ?string $message, array $response, string $type): void
     {
         try {
             WhatsappMessage::create([
@@ -90,7 +94,7 @@ class WhatsAppNotifier
                 'remote_jid' => $response['key']['remoteJid'] ?? $phone . '@s.whatsapp.net',
                 'phone' => $phone,
                 'direction' => 'outgoing',
-                'type' => 'text',
+                'type' => $type,
                 'content' => ['text' => $message],
                 'status' => 'sent',
                 'raw_payload' => $message === null ? null : $response,

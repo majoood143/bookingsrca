@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\Booking;
+use App\Support\MessagingSettings;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -21,7 +22,7 @@ class SendBookingTickets implements ShouldQueue
     {
         $booking = Booking::find($this->bookingId);
 
-        if ($booking) {
+        if ($booking && MessagingSettings::ticketEmailsEnabled()) {
             $booking->sendAllTickets();
         }
     }

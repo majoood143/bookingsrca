@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use App\Jobs\GenerateAttendeeTicketAssets;
+use App\Jobs\SendBookingAlert;
 use App\Jobs\SendBookingTickets;
+use App\Jobs\SendTicketMessage;
 use App\Mail\AllTickets;
 use App\Mail\BookingConfirmation;
 use App\Services\PromoCodeService;
@@ -298,6 +300,8 @@ class Booking extends Model
 
         if ($notify) {
             $this->sendConfirmationNotifications();
+            // Here, not in sendConfirmationNotifications(): that also runs when a booking is moved.
+            DB::afterCommit(fn () => rescue(fn () => SendBookingAlert::dispatchFor($this)));
         }
     }
 
@@ -360,6 +364,7 @@ class Booking extends Model
         $jobs = $this->attendees
             ->map(fn (BookingAttendee $attendee) => new GenerateAttendeeTicketAssets($attendee->id))
             ->push(new SendBookingTickets($this->id))
+            ->push(new SendTicketMessage($this->id))
             ->all();
 
         DB::afterCommit(fn () => Bus::chain($jobs)->dispatch());

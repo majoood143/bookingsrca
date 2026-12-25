@@ -87,6 +87,7 @@ return [
             'online' => 'عبر الإنترنت',
             'admin' => 'الإدارة',
             'kiosk' => 'كشك',
+            'pos' => 'نقطة البيع',
         ],
         'gender' => [
             'male' => 'ذكر',
@@ -515,4 +516,21 @@ return [
         'not_contiguous' => 'يجب أن تكون الأوقات المختارة متتالية في نفس اليوم.',
         'duration_not_allowed' => 'يرجى اختيار إحدى المدد المتاحة.',
     ],
+
+    'alert' => [
+        'title' => 'حجز مؤكد جديد :reference',
+        'event' => 'الفعالية',
+        'date' => 'التاريخ',
+        'time' => 'الوقت',
+        'tickets' => 'التذاكر',
+        'customer' => 'العميل',
+        'phone' => 'الهاتف',
+        'email' => 'البريد الإلكتروني',
+        'total' => 'الإجمالي',
+        'balance' => 'المبلغ المتبقي',
+        'source' => 'المصدر',
+        'link' => 'فتح الحجز',
+    ],
+
+    'ticket_message' => "تم تأكيد حجزك :reference.\n:event\n:date، :time\nتذاكرك: :link",
 ];

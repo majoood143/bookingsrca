@@ -12,6 +12,10 @@ use Illuminate\Support\Facades\Crypt;
  */
 final class MessagingSettings
 {
+    public const ALERT_CHANNELS = ['whatsapp', 'sms', 'email'];
+
+    public const ALERT_SOURCES = ['online', 'kiosk', 'pos', 'admin'];
+
     public static function whatsappEnabled(): bool
     {
         return (bool) BookingSetting::get('whatsapp_enabled', false);
@@ -33,6 +37,43 @@ final class MessagingSettings
     public static function smsDriver(): string
     {
         return (string) BookingSetting::get('sms_driver', '');
+    }
+
+    /** Whether admins are told about each confirmed booking. */
+    public static function bookingAlertsEnabled(): bool
+    {
+        return filter_var(BookingSetting::get('booking_alerts_enabled', false), FILTER_VALIDATE_BOOL);
+    }
+
+    /** @return list<string> who gets booking alerts on a channel (one of ALERT_CHANNELS) */
+    public static function bookingAlertRecipients(string $channel): array
+    {
+        return self::list("booking_alert_{$channel}", []);
+    }
+
+    /** @return list<string> the booking sources that trigger an alert; all until chosen */
+    public static function bookingAlertSources(): array
+    {
+        return self::list('booking_alert_sources', self::ALERT_SOURCES);
+    }
+
+    /** Whether customers get their tickets by email once confirmed. */
+    public static function ticketEmailsEnabled(): bool
+    {
+        return filter_var(BookingSetting::get('ticket_email_enabled', true), FILTER_VALIDATE_BOOL);
+    }
+
+    /** Whether customers get their tickets on their phone (WhatsApp, else SMS) once confirmed. */
+    public static function ticketMessagesEnabled(): bool
+    {
+        return filter_var(BookingSetting::get('ticket_message_enabled', false), FILTER_VALIDATE_BOOL);
+    }
+
+    private static function list(string $key, array $default): array
+    {
+        $stored = json_decode((string) BookingSetting::get($key, ''), true);
+
+        return is_array($stored) ? array_values($stored) : $default;
     }
 
     public static function get(string $key, mixed $default = ''): mixed

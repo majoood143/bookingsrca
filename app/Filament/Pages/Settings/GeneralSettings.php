@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Services\Messaging\CustomerMessenger;
 use App\Services\Sms\SmsManager;
 use App\Support\MessagingSettings;
+use App\Support\PhoneNumber;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
@@ -15,6 +16,7 @@ use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\RichEditor;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\TagsInput;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -159,6 +161,17 @@ class GeneralSettings extends Page implements HasForms
             'success_page_message_en' => BookingSetting::get('success_page_message_en', ''),
             'success_page_message_ar' => BookingSetting::get('success_page_message_ar', ''),
             'success_page_message_color' => BookingSetting::get('success_page_message_color', 'blue'),
+
+            // Left out for everyone else: form state is readable in the browser.
+            ...(self::canManageBookingAlerts() ? [
+                'booking_alerts_enabled' => MessagingSettings::bookingAlertsEnabled(),
+                'booking_alert_sources' => MessagingSettings::bookingAlertSources(),
+                'booking_alert_whatsapp' => MessagingSettings::bookingAlertRecipients('whatsapp'),
+                'booking_alert_sms' => MessagingSettings::bookingAlertRecipients('sms'),
+                'booking_alert_email' => MessagingSettings::bookingAlertRecipients('email'),
+                'ticket_email_enabled' => MessagingSettings::ticketEmailsEnabled(),
+                'ticket_message_enabled' => MessagingSettings::ticketMessagesEnabled(),
+            ] : []),
         ]);
     }
 
@@ -757,6 +770,51 @@ class GeneralSettings extends Page implements HasForms
                                                     ->maxValue(9),
                                             ]),
                                     ]),
+
+                                Section::make(__('general_settings.sections.booking_alerts'))
+                                    ->description(__('general_settings.sections.booking_alerts_desc'))
+                                    ->visible(fn () => self::canManageBookingAlerts())
+                                    ->schema([
+                                        Toggle::make('booking_alerts_enabled')
+                                            ->label(__('general_settings.fields.booking_alerts_enabled'))
+                                            ->live(),
+
+                                        // Hidden with CSS, so switching alerts off keeps the saved lists.
+                                        Grid::make(1)
+                                            ->extraAttributes(fn (Get $get) => $get('booking_alerts_enabled') ? [] : ['style' => 'display: none'])
+                                            ->schema([
+                                                TagsInput::make('booking_alert_whatsapp')
+                                                    ->label(__('general_settings.fields.booking_alert_whatsapp'))
+                                                    ->helperText(__('general_settings.fields.booking_alert_whatsapp_helper'))
+                                                    ->placeholder('9XXXXXXX')
+                                                    ->nestedRecursiveRules([self::phoneRule()]),
+                                                TagsInput::make('booking_alert_sms')
+                                                    ->label(__('general_settings.fields.booking_alert_sms'))
+                                                    ->helperText(__('general_settings.fields.booking_alert_sms_helper'))
+                                                    ->placeholder('9XXXXXXX')
+                                                    ->nestedRecursiveRules([self::phoneRule()]),
+                                                TagsInput::make('booking_alert_email')
+                                                    ->label(__('general_settings.fields.booking_alert_email'))
+                                                    ->placeholder('name@example.com')
+                                                    ->nestedRecursiveRules(['email']),
+                                                CheckboxList::make('booking_alert_sources')
+                                                    ->label(__('general_settings.fields.booking_alert_sources'))
+                                                    ->options(collect(MessagingSettings::ALERT_SOURCES)
+                                                        ->mapWithKeys(fn (string $source) => [$source => __("booking.options.source.{$source}")])->all())
+                                                    ->columns(4),
+                                            ]),
+                                    ]),
+
+                                Section::make(__('general_settings.sections.customer_tickets'))
+                                    ->description(__('general_settings.sections.customer_tickets_desc'))
+                                    ->visible(fn () => self::canManageBookingAlerts())
+                                    ->schema([
+                                        Toggle::make('ticket_email_enabled')
+                                            ->label(__('general_settings.fields.ticket_email_enabled')),
+                                        Toggle::make('ticket_message_enabled')
+                                            ->label(__('general_settings.fields.ticket_message_enabled'))
+                                            ->helperText(__('general_settings.fields.ticket_message_enabled_helper')),
+                                    ]),
                             ]),
 
                         Tab::make(__('general_settings.tabs.site_status'))
@@ -1000,12 +1058,39 @@ class GeneralSettings extends Page implements HasForms
             BookingSetting::set($key, ! empty($state[$key]) ? 'true' : 'false');
         }
 
+        if (self::canManageBookingAlerts()) {
+            foreach (['booking_alerts_enabled', 'ticket_email_enabled', 'ticket_message_enabled'] as $key) {
+                BookingSetting::set($key, ! empty($state[$key]) ? 'true' : 'false');
+            }
+            foreach (['booking_alert_whatsapp', 'booking_alert_sms'] as $key) {
+                $state[$key] = array_map(PhoneNumber::normalize(...), $state[$key] ?? []);
+            }
+            foreach (['booking_alert_whatsapp', 'booking_alert_sms', 'booking_alert_email', 'booking_alert_sources'] as $key) {
+                BookingSetting::set($key, json_encode(array_values(array_unique($state[$key] ?? []))));
+            }
+        }
+
         BookingSetting::clearCache();
 
         Notification::make()
             ->title(__('general_settings.notifications.updated'))
             ->success()
             ->send();
+    }
+
+    /** Booking alerts and ticket sending are the super admin's alone, whoever else may open this page. */
+    private static function canManageBookingAlerts(): bool
+    {
+        return (bool) auth()->user()?->hasRole('super_admin');
+    }
+
+    private static function phoneRule(): \Closure
+    {
+        return fn () => function (string $attribute, mixed $value, \Closure $fail): void {
+            if (PhoneNumber::normalize((string) $value) === null) {
+                $fail(__('general_settings.fields.booking_alert_phone_invalid', ['number' => $value]));
+            }
+        };
     }
 
     // [60 => '60 min', …] for the rental slot length / duration pickers.

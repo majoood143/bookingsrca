@@ -1,0 +1,568 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Exceptions\SaleException;
+use App\Models\AccessPoint;
+use App\Models\Booking;
+use App\Models\BookingAttendee;
+use App\Models\BookingSetting;
+use App\Models\Event;
+use App\Models\TimeSlot;
+use App\Services\Printing\ThermalPrintService;
+use App\Services\StaffBookingService;
+use App\Services\StaffCollections;
+use App\Support\MessagingSettings;
+use App\Support\PhoneNumber;
+use BezhanSalleh\FilamentShield\Traits\HasPageShield;
+use Closure;
+use Filament\Pages\Page;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Str;
+use Livewire\Attributes\Computed;
+use Livewire\Attributes\Locked;
+use Throwable;
+
+/**
+ * The full-screen page staff sell from at an access point: tickets and services for one
+ * customer, paid in cash or by card. It only collects input; StaffBookingService::createSale()
+ * prices, checks and saves. Printing and check-in follow the sale and can never undo it.
+ */
+class AccessPointSale extends Page
+{
+    use HasPageShield;
+
+    private const SESSION_KEY = 'access_point_id';
+
+    // Asked per ticket when the event's kiosk settings require them. Photo uploads are not taken here.
+    private const PERSONAL_FIELDS = [
+        'date_of_birth' => ['date', 'before_or_equal:today'],
+        'gender' => ['in:male,female'],
+        'nationality' => ['string', 'max:100'],
+        'identity_number' => ['string', 'max:50'],
+        'passport_number' => ['string', 'max:50'],
+    ];
+
+    private const BLANK_CUSTOMER = ['name' => '', 'phone' => '', 'email' => ''];
+
+    protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-ticket';
+
+    protected static ?int $navigationSort = 1;
+
+    protected static string $layout = 'filament-panels::components.layout.base';
+
+    protected string $view = 'filament.pages.access-point-sale';
+
+    #[Locked]
+    public ?int $accessPointId = null;
+
+    public ?int $eventId = null;
+
+    public string $date = '';
+
+    public ?int $slotId = null;
+
+    /** @var array<int, int> ticket type id => how many */
+    public array $quantities = [];
+
+    /** @var array<int, int> service id => how many */
+    public array $services = [];
+
+    public array $customer = self::BLANK_CUSTOMER;
+
+    /** @var array<int, array<string, string>> one per ticket, in order */
+    public array $personal = [];
+
+    public string $method = 'cash';
+
+    public string $cashPart = '';
+
+    public string $cashReceived = '';
+
+    public string $reference = '';
+
+    public bool $checkIn = true;
+
+    public bool $print = false;
+
+    public array $channels = ['message' => false, 'email' => false];
+
+    #[Locked]
+    public string $saleToken = '';
+
+    // The total on the staff member's screen; a different price at confirm refuses the sale.
+    #[Locked]
+    public float $shownTotal = 0;
+
+    #[Locked]
+    public ?int $bookingId = null;
+
+    /** @var array<string, string> 'check_in' / 'print' => 'done' | 'failed' */
+    #[Locked]
+    public array $results = [];
+
+    #[Locked]
+    public ?string $problem = null;
+
+    #[Locked]
+    public bool $canSellAnyway = false;
+
+    public static function getNavigationGroup(): ?string
+    {
+        return __('booking.navigation.group');
+    }
+
+    public static function getNavigationLabel(): string
+    {
+        return __('access_point.sale.title');
+    }
+
+    public function getTitle(): string
+    {
+        return __('access_point.sale.title');
+    }
+
+    public function mount(): void
+    {
+        $this->saleToken = (string) Str::uuid();
+        $points = $this->accessPoints;
+        $point = $points->firstWhere('id', session(self::SESSION_KEY)) ?? ($points->count() === 1 ? $points->first() : null);
+
+        if ($point) {
+            $this->chooseAccessPoint($point->id);
+        }
+    }
+
+    public function dehydrate(): void
+    {
+        $this->shownTotal = $this->total();
+    }
+
+    // ── Choices ─────────────────────────────────────────────────────────────
+
+    #[Computed]
+    public function accessPoints(): Collection
+    {
+        return AccessPoint::active()->orderBy('id')->get();
+    }
+
+    #[Computed]
+    public function point(): ?AccessPoint
+    {
+        return $this->accessPoints->firstWhere('id', $this->accessPointId);
+    }
+
+    #[Computed]
+    public function events(): Collection
+    {
+        return Event::published()->upcoming()
+            ->where('booking_type', '!=', Event::BOOKING_TYPE_TIME_RENTAL)
+            ->when($this->point?->event_id, fn ($query, $id) => $query->whereKey($id))
+            ->whereHas('timeSlots', fn ($query) => $this->onSaleHere($query))
+            ->orderBy('start_date')
+            ->get();
+    }
+
+    #[Computed]
+    public function event(): ?Event
+    {
+        return $this->events->firstWhere('id', $this->eventId);
+    }
+
+    /** @return Collection<int, TimeSlot> the day's times still on sale, each with its places `left` */
+    #[Computed]
+    public function slots(): Collection
+    {
+        if (! $this->event) {
+            return collect();
+        }
+
+        return $this->onSaleHere(TimeSlot::where('event_id', $this->eventId))
+            ->where('date', $this->date)
+            ->withSum(['bookings as held_quantity' => fn ($query) => $query->holdingCapacity()], 'quantity')
+            ->orderBy('start_time')
+            ->get()
+            ->filter(fn (TimeSlot $slot) => $slot->getSalesEndDateTime()->isFuture())
+            ->each(fn (TimeSlot $slot) => $slot->setAttribute('left', max(0, $slot->max_attendees - (int) $slot->held_quantity)))
+            ->values();
+    }
+
+    #[Computed]
+    public function ticketTypes(): Collection
+    {
+        return $this->event?->ticketTypes()->orderBy('id')->get()->filter->isAvailable(0)->values() ?? collect();
+    }
+
+    #[Computed]
+    public function extraServices(): Collection
+    {
+        return $this->event?->extraServices()->orderBy('id')->get()->filter->isAvailable(0)->values() ?? collect();
+    }
+
+    private function onSaleHere(Builder $slots): Builder
+    {
+        return $slots->sellable()->where('date', '>=', today()->format('Y-m-d'))->whereIn('booking_channel', ['both', 'kiosk']);
+    }
+
+    public function chooseAccessPoint(?int $id): void
+    {
+        if ($id !== null && ! $this->accessPoints->contains('id', $id)) {
+            return;
+        }
+
+        session([self::SESSION_KEY => $id]);
+        $this->accessPointId = $id;
+        $this->problem = null;
+        unset($this->point, $this->events, $this->event);
+        $this->print = $this->canPrint();
+        $this->chooseEvent($this->event?->id ?? ($this->events->count() === 1 ? $this->events->first()->id : null));
+    }
+
+    public function chooseEvent(?int $id): void
+    {
+        $this->eventId = $this->events->contains('id', $id) ? $id : null;
+        $this->quantities = $this->services = $this->personal = [];
+        unset($this->event, $this->ticketTypes, $this->extraServices);
+        $this->chooseDate(today()->format('Y-m-d'));
+
+        // Nothing left today: go to the first day that sells.
+        if ($this->eventId && $this->slots->isEmpty()) {
+            $next = $this->onSaleHere(TimeSlot::where('event_id', $this->eventId))->where('date', '>', $this->date)->min('date');
+            if ($next) {
+                $this->chooseDate(Carbon::parse($next)->format('Y-m-d'));
+            }
+        }
+    }
+
+    public function chooseDate(string $date): void
+    {
+        $day = rescue(fn () => Carbon::createFromFormat('!Y-m-d', $date), report: false);
+        $this->date = ($day && $day->gte(today()) ? $day : today())->format('Y-m-d');
+        unset($this->slots);
+        $this->slotId = $this->slots->count() === 1 ? $this->slots->first()->id : null;
+    }
+
+    public function chooseSlot(int $id): void
+    {
+        $this->slotId = $this->slots->contains('id', $id) ? $id : $this->slotId;
+        $this->canSellAnyway = false;
+    }
+
+    public function changeQuantity(int $typeId, int $by): void
+    {
+        $this->quantities[$typeId] = $this->clamp(($this->quantities[$typeId] ?? 0) + $by);
+        $this->canSellAnyway = false;
+
+        // As on the website: at most one of each service per ticket.
+        foreach ($this->services as $id => $count) {
+            $this->services[$id] = min($count, $this->ticketCount());
+        }
+    }
+
+    public function changeService(int $serviceId, int $by): void
+    {
+        $this->services[$serviceId] = min($this->clamp(($this->services[$serviceId] ?? 0) + $by), $this->ticketCount());
+    }
+
+    // shortcut: 100 tickets per sale, raise it if a group ever needs more in one booking.
+    private function clamp(mixed $count): int
+    {
+        return max(0, min(100, (int) $count));
+    }
+
+    /** @return array<int, int> only what this event sells: the browser can send any id */
+    private function chosen(array $counts, Collection $offered): array
+    {
+        return $offered->mapWithKeys(fn ($item) => [$item->id => $this->clamp($counts[$item->id] ?? 0)])->filter()->all();
+    }
+
+    public function ticketCount(): int
+    {
+        return array_sum($this->chosen($this->quantities, $this->ticketTypes));
+    }
+
+    /** @return list<array{name: string, count: int, amount: float}> */
+    public function lines(): array
+    {
+        return collect([[$this->quantities, $this->ticketTypes], [$this->services, $this->extraServices]])
+            ->flatMap(fn ($pair) => collect($this->chosen(...$pair))->map(function (int $count, int $id) use ($pair) {
+                $item = $pair[1]->firstWhere('id', $id);
+
+                return ['name' => $item->name, 'count' => $count, 'amount' => round($item->price * $count, 3)];
+            })->values())
+            ->all();
+    }
+
+    public function total(): float
+    {
+        return round(array_sum(array_column($this->lines(), 'amount')), 3);
+    }
+
+    // ── Customer and payment ────────────────────────────────────────────────
+
+    // A phone or email that was just given is there to be used.
+    public function updatedCustomer(mixed $value, ?string $key): void
+    {
+        $channel = ['phone' => 'message', 'email' => 'email'][$key] ?? null;
+
+        if ($channel) {
+            $this->channels[$channel] = filled($value) && in_array($channel, $this->offeredChannels(), true);
+        }
+    }
+
+    /** @return list<string> */
+    public function offeredChannels(): array
+    {
+        return MessagingSettings::ticketChannels();
+    }
+
+    /** @return list<string> the channels this sale will use */
+    public function chosenChannels(): array
+    {
+        return array_values(array_filter($this->offeredChannels(), fn ($channel) => (bool) ($this->channels[$channel] ?? false)));
+    }
+
+    public function requires(string $field): bool
+    {
+        // Only the event's own kiosk settings: the general ones would slow down every sale.
+        $settings = $this->event?->fieldVisibilityOverridesFor('kiosk');
+
+        return $settings !== null && $settings["show_{$field}"] && $settings["require_{$field}"];
+    }
+
+    /** @return list<string> */
+    public function personalFields(): array
+    {
+        return array_values(array_filter(array_keys(self::PERSONAL_FIELDS), $this->requires(...)));
+    }
+
+    public function cashDue(): float
+    {
+        return match ($this->method) {
+            'visa' => 0.0,
+            'split' => round((float) $this->cashPart, 3),
+            default => $this->total(),
+        };
+    }
+
+    // The first thing that stops this sale, or null. The button says it.
+    public function missing(): ?string
+    {
+        $total = $this->total();
+        $paid = $total > 0;
+
+        return match (true) {
+            ! $this->eventId => 'event',
+            ! $this->slotId => 'time',
+            $this->ticketCount() === 0 => 'ticket',
+            $paid && $this->method === 'split' && ($this->cashDue() <= 0 || $this->cashDue() >= $total) => 'split',
+            $paid && $this->method !== 'visa' && filled($this->cashReceived) && round((float) $this->cashReceived, 3) < $this->cashDue() => 'cash_received',
+            $paid && $this->method !== 'cash' && blank($this->reference) => 'reference',
+            blank($this->customer['phone'] ?? '') && (in_array('message', $this->chosenChannels(), true) || $this->requires('phone')) => 'phone',
+            blank($this->customer['email'] ?? '') && (in_array('email', $this->chosenChannels(), true) || $this->requires('email')) => 'email',
+            default => null,
+        };
+    }
+
+    #[Computed]
+    public function repeatedReference(): ?string
+    {
+        return $this->method === 'cash' ? null : StaffBookingService::bookingWithReference($this->reference)?->booking_reference;
+    }
+
+    /** @return array{cash: float, visa: float} what this person holds from today */
+    #[Computed]
+    public function myMoney(): array
+    {
+        $row = app(StaffCollections::class)->between(today(), today()->endOfDay(), auth()->id())->first();
+
+        return ['cash' => $row['cash_to_hand_over'] ?? 0.0, 'visa' => $row['visa_net'] ?? 0.0];
+    }
+
+    // ── The sale ────────────────────────────────────────────────────────────
+
+    public function confirm(bool $oversell = false): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        if ($this->bookingId) {
+            return;
+        }
+
+        $this->problem = null;
+        $this->canSellAnyway = false;
+
+        if (! $this->point) {
+            $this->refuse(new SaleException('inactive_point'));
+
+            return;
+        }
+
+        if ($this->missing()) {
+            return;
+        }
+
+        $this->validateDetails();
+        $mayOversell = auth()->user()->can('Oversell:Booking');
+
+        try {
+            $booking = app(StaffBookingService::class)->createSale(
+                point: $this->point,
+                data: ['event_id' => $this->eventId, 'time_slot_id' => $this->slotId, 'event_date' => $this->date],
+                attendees: $this->attendees(),
+                payment: ['method' => $this->method, 'cash_part' => (float) $this->cashPart, 'reference' => $this->reference],
+                expectedTotal: $this->shownTotal,
+                saleToken: $this->saleToken,
+                channels: $this->chosenChannels(),
+                oversell: $oversell && $mayOversell,
+            );
+        } catch (SaleException $e) {
+            $this->refuse($e);
+            $this->canSellAnyway = $e->reason === 'sold_out' && $mayOversell;
+
+            return;
+        }
+
+        $this->bookingId = $booking->id;
+        unset($this->booking, $this->slots, $this->myMoney);
+    }
+
+    // Says why, and puts choices that are no longer possible right.
+    private function refuse(SaleException $e): void
+    {
+        match ($e->reason) {
+            'inactive_point' => $this->chooseAccessPoint(null),
+            'event_unavailable' => $this->chooseEvent($this->eventId),
+            'slot_closed' => $this->chooseDate($this->date),
+            default => null,
+        };
+
+        $this->problem = $e->getMessage();
+    }
+
+    private function validateDetails(): void
+    {
+        $rules = [
+            'customer.name' => ['nullable', 'string', 'max:255'],
+            'customer.phone' => ['nullable', 'string', fn (string $attribute, mixed $value, Closure $fail) => PhoneNumber::normalize($value) ?? $fail(__('access_point.sale.phone_invalid'))],
+            'customer.email' => ['nullable', 'email', 'max:255'],
+            'reference' => ['nullable', 'string', 'max:255'],
+            'method' => ['in:cash,visa,split'],
+        ];
+
+        for ($i = 0; $i < $this->ticketCount(); $i++) {
+            foreach ($this->personalFields() as $field) {
+                $rules["personal.{$i}.{$field}"] = ['required', ...self::PERSONAL_FIELDS[$field]];
+            }
+        }
+
+        $this->validate($rules, attributes: collect($this->personalFields())
+            ->mapWithKeys(fn ($field) => ["personal.*.{$field}" => __("access_point.sale.fields.{$field}")])
+            ->put('customer.email', __('access_point.sale.fields.email'))
+            ->all());
+    }
+
+    /** @return list<array<string, mixed>> one per ticket, all under the one name and phone */
+    private function attendees(): array
+    {
+        $contact = [
+            'first_name' => trim((string) ($this->customer['name'] ?? '')) ?: __('access_point.sale.walk_in'),
+            'last_name' => '',
+            'phone' => PhoneNumber::normalize($this->customer['phone'] ?? null),
+            'email' => trim((string) ($this->customer['email'] ?? '')),
+        ];
+
+        $attendees = [];
+        foreach ($this->chosen($this->quantities, $this->ticketTypes) as $typeId => $count) {
+            for ($i = 0; $i < $count; $i++) {
+                $personal = array_intersect_key($this->personal[count($attendees)] ?? [], array_flip($this->personalFields()));
+                $attendees[] = $contact + ['ticket_type_id' => $typeId, 'extra_service_ids' => []] + $personal;
+            }
+        }
+
+        // Services belong to the booking; the service counts them from any ticket.
+        foreach ($this->chosen($this->services, $this->extraServices) as $id => $count) {
+            array_push($attendees[0]['extra_service_ids'], ...array_fill(0, $count, $id));
+        }
+
+        return $attendees;
+    }
+
+    // ── After the sale ──────────────────────────────────────────────────────
+
+    #[Computed]
+    public function booking(): ?Booking
+    {
+        return $this->bookingId ? Booking::with(['event', 'timeSlot', 'attendees.ticketType', 'extraServices', 'payments'])->find($this->bookingId) : null;
+    }
+
+    public function canPrint(): bool
+    {
+        return (bool) $this->point?->has_printer && filter_var(BookingSetting::get('printer.enabled', false), FILTER_VALIDATE_BOOL);
+    }
+
+    // Called by the confirmation once it is on screen: rendering tickets takes seconds.
+    public function runAfterSale(): void
+    {
+        $booking = $this->booking;
+
+        if ($booking && $this->checkIn && $booking->event_date->isToday() && ! isset($this->results['check_in'])) {
+            $refused = $booking->attendees->filter(fn (BookingAttendee $attendee) => $attendee->enter() !== null);
+            $this->results['check_in'] = $refused->isEmpty() ? 'done' : 'failed';
+            unset($this->booking);
+        }
+
+        if ($booking && $this->print && $this->canPrint() && ! isset($this->results['print'])) {
+            $this->printTickets();
+        }
+    }
+
+    public function printTickets(): void
+    {
+        if (! ($booking = $this->booking) || ! $this->canPrint()) {
+            return;
+        }
+
+        try {
+            app(ThermalPrintService::class)->enqueueAttendeeTickets($booking, $this->accessPointId);
+            $this->results['print'] = 'done';
+        } catch (Throwable $e) {
+            report($e);
+            $this->results['print'] = 'failed';
+        }
+    }
+
+    public function checkInAttendee(int $attendeeId): void
+    {
+        $attendee = $this->booking?->attendees->firstWhere('id', $attendeeId);
+
+        if ($attendee && ! $attendee->checked_in && $this->booking->event_date->isToday()) {
+            $attendee->enter();
+            unset($this->booking);
+        }
+    }
+
+    // Same event and time, everything about the customer cleared.
+    public function nextCustomer(): void
+    {
+        $this->reset('quantities', 'services', 'customer', 'personal', 'method', 'cashPart', 'cashReceived', 'reference', 'channels', 'bookingId', 'results', 'problem', 'canSellAnyway');
+        $this->resetValidation();
+        $this->saleToken = (string) Str::uuid();
+        unset($this->booking);
+
+        if (! $this->slots->contains('id', $this->slotId)) {
+            $this->chooseDate($this->date);
+        }
+    }
+
+    public function switchLanguage(string $locale): void
+    {
+        if (in_array($locale, ['en', 'ar'], true)) {
+            session(['locale' => $locale]);
+            app()->setLocale($locale);
+            $this->js("document.documentElement.lang = '{$locale}'; document.documentElement.dir = '".($locale === 'ar' ? 'rtl' : 'ltr')."'");
+        }
+    }
+}

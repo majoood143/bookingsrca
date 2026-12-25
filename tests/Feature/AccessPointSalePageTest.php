@@ -1,0 +1,314 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Filament\Pages\AccessPointSale;
+use App\Models\AccessPoint;
+use App\Models\Booking;
+use App\Models\BookingSetting;
+use App\Models\EventFieldVisibilitySetting;
+use App\Models\PrintJob;
+use App\Models\TicketEntry;
+use App\Models\User;
+use App\Services\Printing\ThermalPrintService;
+use Filament\Facades\Filament;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
+use RuntimeException;
+use Tests\Feature\Concerns\MakesAccessPointSales;
+use Tests\TestCase;
+
+// The full-screen page staff sell from.
+class AccessPointSalePageTest extends TestCase
+{
+    use MakesAccessPointSales, RefreshDatabase;
+
+    private User $ahmed;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->withoutVite();
+        $this->setUpSale();
+        BookingSetting::clearCache();
+        BookingSetting::set('ticket_message_enabled', 'true');
+        BookingSetting::set('otp_sms_fallback_enabled', 'true');
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $this->actingAs($this->ahmed = $this->staff('Ahmed', 'View:AccessPointSale'));
+    }
+
+    private function page(): Testable
+    {
+        return Livewire::test(AccessPointSale::class);
+    }
+
+    private function pageWithTicket(): Testable
+    {
+        return $this->page()->call('changeQuantity', $this->adult->id, 1);
+    }
+
+    private function withPrinter(): void
+    {
+        BookingSetting::set('printer.enabled', 'true');
+        $this->gate->update(['has_printer' => true]);
+    }
+
+    public function test_access(): void
+    {
+        $this->get(AccessPointSale::getUrl())->assertOk()->assertSee('Gate 1');
+
+        $this->actingAs($this->staff('Other'));
+        $this->get(AccessPointSale::getUrl())->assertForbidden();
+    }
+
+    public function test_opens_ready_to_sell(): void
+    {
+        $this->page()
+            ->assertSet('accessPointId', $this->gate->id)
+            ->assertSet('eventId', $this->event->id)
+            ->assertSet('date', today()->format('Y-m-d'))
+            ->assertSet('slotId', $this->slot->id)
+            ->assertSee('Adult')->assertSee('Guide');
+    }
+
+    public function test_a_dates_only_event_has_no_time_list(): void
+    {
+        $this->event->update(['status' => 'draft']);
+        $fair = $this->makeSaleEvent('Winter Fair', ['dates_only' => true, 'daily_capacity' => 50]);
+        $this->makeTicketType($fair, 'Entry', 2);
+
+        $this->page()
+            ->assertSet('eventId', $fair->id)
+            ->assertSet('slotId', $fair->timeSlots()->where('date', today()->format('Y-m-d'))->sole()->id)
+            ->assertDontSee('data-slots', false);
+    }
+
+    public function test_several_access_points_ask_which_one(): void
+    {
+        $second = AccessPoint::create(['name' => ['en' => 'Gate 2', 'ar' => '2']]);
+
+        $this->page()->assertSet('accessPointId', null)->assertSee('Gate 2')
+            ->call('chooseAccessPoint', $second->id)->assertSet('accessPointId', $second->id);
+        // Remembered for this session.
+        $this->page()->assertSet('accessPointId', $second->id);
+    }
+
+    public function test_cash_sale_from_the_screen(): void
+    {
+        $page = $this->page()
+            ->call('changeQuantity', $this->adult->id, 1)
+            ->call('changeQuantity', $this->adult->id, 1)
+            ->call('changeService', $this->guide->id, 1)
+            ->assertSee('34.000');
+        $token = $page->get('saleToken');
+
+        $page->call('confirm');
+
+        $booking = Booking::sole();
+        $this->assertSame(['34.000', 2, $this->gate->id], [$booking->total_price, $booking->quantity, $booking->access_point_id]);
+        $this->assertSame(['Walk-in customer', 'Walk-in customer'], $booking->attendees->pluck('first_name')->all());
+        $page->assertSet('bookingId', $booking->id)->assertSee($booking->booking_reference);
+
+        $page->call('nextCustomer')
+            ->assertSet('bookingId', null)->assertSet('quantities', [])->assertSet('services', [])
+            ->assertSet('eventId', $this->event->id)->assertSet('slotId', $this->slot->id);
+        $this->assertNotSame($token, $page->get('saleToken'));
+    }
+
+    public function test_my_totals_follow_the_sale(): void
+    {
+        $this->pageWithTicket()->call('confirm')->assertSet('myMoney', ['cash' => 15.0, 'visa' => 0.0]);
+    }
+
+    public function test_missing_says_what_to_fix(): void
+    {
+        $page = $this->page();
+        $missing = fn () => $page->instance()->missing();
+
+        $this->assertSame('ticket', $missing());
+        $page->call('changeQuantity', $this->adult->id, 1);
+        $this->assertNull($missing());
+
+        $page->set('cashReceived', '10');
+        $this->assertSame('cash_received', $missing());
+        $page->set('cashReceived', '20');
+        $this->assertNull($missing());
+
+        $page->set('method', 'split')->set('cashReceived', '');
+        $this->assertSame('split', $missing());
+        $page->set('cashPart', '5');
+        $this->assertSame('reference', $missing());
+        $page->set('reference', '482913');
+        $this->assertNull($missing());
+
+        $page->set('channels.message', true);
+        $this->assertSame('phone', $missing());
+        $page->set('customer.phone', '91234567')->set('channels.email', true);
+        $this->assertSame('email', $missing());
+        $page->set('customer.email', 'sara@example.com');
+        $this->assertNull($missing());
+
+        $page->set('reference', ' ')->call('confirm');
+        $this->assertSame(0, Booking::count());
+    }
+
+    public function test_a_phone_selects_whatsapp_and_is_saved_in_one_spelling(): void
+    {
+        $page = $this->pageWithTicket()->assertSet('channels.message', false)
+            ->set('customer.phone', '9123 4567')->assertSet('channels.message', true);
+
+        $page->set('customer.phone', '123')->call('confirm')->assertHasErrors('customer.phone');
+        $this->assertSame(0, Booking::count());
+
+        $page->set('customer.phone', '9123 4567')->set('customer.name', 'Sara')->call('confirm')->assertHasNoErrors();
+        $this->assertSame(['Sara', '96891234567'], [Booking::sole()->attendees[0]->first_name, Booking::sole()->attendees[0]->phone]);
+    }
+
+    public function test_repeated_reference_warns_but_confirms(): void
+    {
+        $visa = fn () => $this->pageWithTicket()->set('method', 'visa')->set('reference', '482913');
+        $visa()->call('confirm');
+        $first = Booking::sole();
+
+        $visa()->assertSee($first->booking_reference)->call('confirm');
+        $this->assertSame(2, Booking::count());
+    }
+
+    public function test_required_event_fields_are_asked(): void
+    {
+        $this->pageWithTicket()->call('confirm')->assertHasNoErrors();
+
+        $settings = EventFieldVisibilitySetting::create(['event_id' => $this->event->id, 'kiosk_override_enabled' => true, 'kiosk_show_phone' => true, 'kiosk_require_phone' => true]);
+        $this->assertSame('phone', $this->pageWithTicket()->instance()->missing());
+
+        $settings->update([
+            'kiosk_require_phone' => false, 'kiosk_require_email' => false, 'kiosk_require_gender' => false, 'kiosk_require_identity_number' => false,
+            'kiosk_show_nationality' => true, 'kiosk_require_nationality' => true,
+        ]);
+        $page = $this->pageWithTicket()->call('confirm')->assertHasErrors('personal.0.nationality');
+        $this->assertSame(1, Booking::count());
+
+        $page->set('personal.0.nationality', 'OM')->call('confirm')->assertHasNoErrors();
+        $this->assertSame('OM', Booking::latest('id')->first()->attendees[0]->nationality);
+    }
+
+    public function test_oversell_is_checked_on_the_server(): void
+    {
+        $this->slot->update(['max_attendees' => 1]);
+        $two = fn () => $this->pageWithTicket()->call('changeQuantity', $this->adult->id, 1);
+
+        $two()->call('confirm', true)->assertSet('canSellAnyway', false);
+        $this->assertSame(0, Booking::count());
+
+        $this->actingAs($this->staff('Supervisor', 'View:AccessPointSale', 'Oversell:Booking'));
+        $two()->call('confirm')->assertSet('canSellAnyway', true)->call('confirm', true);
+        $this->assertSame(1, Booking::count());
+    }
+
+    public function test_check_in_now(): void
+    {
+        $page = $this->pageWithTicket()->call('changeQuantity', $this->adult->id, 1)->set('checkIn', true)->call('confirm');
+        $page->call('runAfterSale')->assertSet('results.check_in', 'done');
+        // Asking again admits nobody twice.
+        $page->call('runAfterSale');
+        $this->assertSame(2, TicketEntry::count());
+
+        $tomorrow = $this->makeSlot($this->event, ['date' => today()->addDay()->format('Y-m-d')]);
+        $later = $this->page()->call('chooseDate', today()->addDay()->format('Y-m-d'))->assertSet('slotId', $tomorrow->id)
+            ->call('changeQuantity', $this->adult->id, 1)->set('checkIn', true)->call('confirm')->call('runAfterSale');
+        $later->call('checkInAttendee', Booking::latest('id')->first()->attendees[0]->id);
+        $this->assertSame(2, TicketEntry::count());
+    }
+
+    public function test_checking_in_one_person(): void
+    {
+        $page = $this->pageWithTicket()->call('changeQuantity', $this->adult->id, 1)->set('checkIn', false)->call('confirm')->call('runAfterSale');
+        $this->assertSame(0, TicketEntry::count());
+
+        [$first, $second] = Booking::sole()->attendees;
+        $page->call('checkInAttendee', $second->id);
+
+        $this->assertSame([false, true], [(bool) $first->fresh()->checked_in, (bool) $second->fresh()->checked_in]);
+    }
+
+    public function test_prints_once_at_this_gate(): void
+    {
+        $this->withPrinter();
+        $this->mock(ThermalPrintService::class)->shouldReceive('enqueueAttendeeTickets')->once()
+            ->withArgs(fn (Booking $booking, ?int $accessPointId) => $booking->is(Booking::sole()) && $accessPointId === $this->gate->id)
+            ->andReturn(new PrintJob);
+
+        $this->pageWithTicket()->set('print', true)->call('confirm')
+            ->call('runAfterSale')->assertSet('results.print', 'done')->call('runAfterSale');
+    }
+
+    public function test_a_failed_print_keeps_the_sale(): void
+    {
+        $this->withPrinter();
+        $this->mock(ThermalPrintService::class)->shouldReceive('enqueueAttendeeTickets')->twice()
+            ->andThrow(new RuntimeException('no chrome'));
+
+        $this->pageWithTicket()->set('print', true)->call('confirm')->call('runAfterSale')
+            ->assertSet('results.print', 'failed')->assertSee(__('access_point.sale.print_again'))
+            ->call('printTickets')->assertSet('results.print', 'failed');
+
+        $this->assertSame(Booking::STATUS_CONFIRMED, Booking::sole()->status);
+    }
+
+    public function test_switched_off_access_point_stops_sales(): void
+    {
+        $page = $this->pageWithTicket();
+        $this->gate->update(['is_active' => false]);
+
+        $page->call('confirm')->assertSet('accessPointId', null)->assertSee(__('access_point.errors.inactive_point'));
+        $this->assertSame(0, Booking::count());
+    }
+
+    public function test_page_left_open_overnight(): void
+    {
+        $page = $this->pageWithTicket();
+        $this->travelTo(now()->addDay());
+        $new = $this->makeSlot($this->event, ['date' => today()->format('Y-m-d')]);
+
+        $page->call('confirm')->assertSee(__('access_point.errors.slot_closed'))
+            ->assertSet('date', today()->format('Y-m-d'))->assertSet('slotId', $new->id);
+        $this->assertSame(0, Booking::count());
+    }
+
+    public function test_a_price_change_is_shown_before_it_is_charged(): void
+    {
+        $page = $this->pageWithTicket()->assertSee('15.000');
+        $this->adult->update(['price' => 16]);
+
+        $page->call('confirm')->assertSee('16.000');
+        $this->assertSame(0, Booking::count());
+
+        $page->call('confirm');
+        $this->assertSame('16.000', Booking::sole()->total_price);
+    }
+
+    #[DataProvider('foreignChoices')]
+    public function test_ids_from_the_browser_are_not_trusted(string $property, string $kind): void
+    {
+        $other = $this->makeSaleEvent('Other');
+        $id = $kind === 'type' ? $this->makeTicketType($other, 'Cheap', 0.1)->id : $this->makeService($other, 0.1)->id;
+
+        $this->pageWithTicket()->set($property, [$id => 1])->call('confirm');
+
+        $this->assertSame(0, Booking::whereHas('attendees', fn ($q) => $q->where('ticket_type_id', $kind === 'type' ? $id : 0))->count());
+        $this->assertSame(0, Booking::whereHas('extraServices', fn ($q) => $q->where('event_id', $other->id))->count());
+    }
+
+    public static function foreignChoices(): array
+    {
+        return ['ticket type' => ['quantities', 'type'], 'service' => ['services', 'service']];
+    }
+
+    public function test_the_screen_works_in_arabic(): void
+    {
+        $this->page()->call('switchLanguage', 'ar')->assertSee('نقدي اليوم')->assertSee('البوابة 1');
+        $this->assertSame('ar', session('locale'));
+    }
+}

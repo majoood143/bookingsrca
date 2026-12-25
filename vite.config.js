@@ -15,6 +15,7 @@ export default defineConfig({
                 'resources/js/ar/scanner.js',
                 'resources/js/ar/compiler.js',
                 'resources/css/lucky-draw.css',
+                'resources/css/access-point.css',
                 'resources/js/lucky-draw/screen.js',
             ],
             refresh: true,

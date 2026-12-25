@@ -55,7 +55,11 @@ Every change follows these five steps in order. No step is optional for a change
 | Day a slot is sold under (overnight court hours) | `time_slots.business_date` (= `date` except after-midnight hours, filled on save); slots of a chosen day = `where('business_date', …)`, ordered by `date`, `start_time` | `where('date', …)` to list a customer's or staff's day; comparing bare `start_time` across midnight |
 | Court day schedule, block / unblock court time | `Filament\Pages\CourtSchedule::grid()` / `blockRange()` (slot row locks, booked slots skipped) | toggling rental slots' `is_active` from elsewhere |
 | Admin alert for a confirmed booking | `SendBookingAlert::dispatchFor()`, called by `Booking::confirm()`; recipients in `MessagingSettings` (super admin only) | alerting from a controller, page or component |
-| Tickets to the customer | `Booking::sendConfirmationNotifications()` (email job + `SendTicketMessage` for WhatsApp / SMS) | sending tickets from elsewhere |
+| Tickets to the customer | `Booking::sendConfirmationNotifications(?array $channels)` (email job + `SendTicketMessage` for WhatsApp / SMS); null = every channel, channels staff may pick = `MessagingSettings::ticketChannels()` | sending tickets from elsewhere |
+| Correct the customer on a sold booking | `Booking::correctContact()` (every ticket, rebuilds the PDFs) | updating attendees one by one and leaving old PDFs |
+| Sell at an access point (cash / Visa / split) | `StaffBookingService::createSale()` (payments and booking in one transaction, sale token = one booking per sale, refuses with `SaleException`); screen `Filament\Pages\AccessPointSale` | `Booking::create()`, payments added after the fact, trusting the browser's total |
+| Cash / Visa each staff member holds | `StaffCollections::between()` (by the time money was taken, refunds off the refunder) for the report, its Excel and the selling screen | summing `booking_payments` in a page; the Financial Report (by event date) for cash hand-over |
+| Ticket print jobs per gate | `ThermalPrintService::enqueueAttendeeTickets($booking, $accessPointId)`; an access point's `print_token` polls only its own jobs, the global token only jobs without one | a `print_jobs` query that ignores `access_point_id` |
 | Every outbound gateway call | logged to `PaymentGatewayLog` (bookings) / `PosOrderGatewayLog` (shop) | silent HTTP calls |
 
 Adding a new concern: put it in a Service (`app/Services`) if it spans models or calls outside, a model method if it changes one model's own state. Register it in this table in the same change.

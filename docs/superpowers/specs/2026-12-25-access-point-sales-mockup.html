@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Access point sales mockup</title>
+<link rel="stylesheet" href="../../../public/fonts/almarai/almarai.css">
+<style>
+/* Throwaway mockup for design approval. Sample data only; nothing is saved. */
+:root{--brand:#05602b;--leaf:#0da74c;--ink:#12251a;--soft:#52655a;--ground:#dfe9e1;--paper:#fff;--line:#c3d2c7;--visa:#1b4b91;--warn:#8a4b00;--warnbg:#fff0d2;--bad:#b3261e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--ground);color:var(--ink);font:400 16px/1.45 Almarai,system-ui,sans-serif}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;padding:0;touch-action:manipulation}
+button:disabled{cursor:not-allowed}
+:focus-visible{outline:3px solid #ffb81c;outline-offset:2px}
+h2{font-size:17px;font-weight:800;margin:0 0 10px}
+.num{font-variant-numeric:tabular-nums;unicode-bidi:isolate}
+#app{min-height:100%;display:flex;flex-direction:column}
+
+header{background:var(--brand);color:#fff;display:flex;align-items:center;gap:20px;padding:10px 24px;flex-wrap:wrap}
+.gate b{display:block;font-size:20px;font-weight:800;line-height:1.2}
+.gate span{font-size:14px;opacity:.85}
+.mine{margin-inline-start:auto;display:flex;gap:22px}
+.mine div{font-size:13px}.mine b{display:block;font-size:19px;font-weight:800}
+.nav{display:flex;gap:8px}
+.nav button{min-height:46px;padding:0 16px;border-radius:10px;background:#ffffff1f;font-weight:700}
+.nav button[aria-pressed=true]{background:#fff;color:var(--brand)}
+
+.sell{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:28px;padding:22px 24px;align-items:start}
+section{margin-bottom:24px}
+.events,.slots{display:grid;gap:10px}
+.events{grid-template-columns:repeat(3,1fr)}
+.slots{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))}
+.pick{background:var(--paper);border:2px solid transparent;border-radius:12px;padding:12px 14px;text-align:start;min-height:60px;font-weight:700}
+.pick small{display:block;font-weight:400;font-size:14px;color:var(--soft)}
+.pick[aria-pressed=true]{background:var(--brand);color:#fff}.pick[aria-pressed=true] small{color:#d5eadb}
+.pick:disabled{background:transparent;border:2px dashed var(--line);color:var(--soft)}
+.bar{display:block;height:5px;border-radius:3px;background:#12251a22;margin-top:7px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--leaf)}
+.low .bar i{background:#e08a00}[aria-pressed=true] .bar{background:#ffffff40}[aria-pressed=true] .bar i{background:#fff}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.head h2{margin:0}
+.days{display:flex;gap:6px}
+.days button{min-height:44px;padding:0 14px;border-radius:22px;font-weight:700}
+.days [aria-pressed=true]{background:var(--ink);color:#fff}
+.rows{background:var(--paper);border-radius:14px;overflow:hidden}
+.row{display:flex;align-items:center;gap:14px;padding:10px 16px;min-height:72px}
+.row+.row{border-top:1px solid #e4ece6}
+.row.on{background:#eef7f0}
+.row p{margin:0;flex:1;font-weight:700;font-size:18px}.row p small{display:block;font-weight:400;font-size:14px;color:var(--soft)}
+.step{display:flex;align-items:center}
+.step button{width:54px;height:52px;border-radius:12px;background:#e4ece6;font-size:26px;font-weight:700;line-height:1}
+.step button:last-child{background:var(--brand);color:#fff}
+.step button:disabled{opacity:.35}
+.step output{width:52px;text-align:center;font-size:24px;font-weight:800}
+
+.ticket{position:sticky;top:18px;filter:drop-shadow(0 6px 14px #0b2a1726)}
+.body,.stub{background:var(--paper);padding:20px 22px}
+.body{border-radius:16px 16px 0 0;-webkit-mask:radial-gradient(circle 11px at 0 100%,#0000 98%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle 11px at 100% 100%,#0000 98%,#000) 100% 0/51% 100% no-repeat;padding-bottom:18px}
+.stub{border-radius:0 0 16px 16px;position:relative;-webkit-mask:radial-gradient(circle 11px at 0 0,#0000 98%,#000) 0 0/51% 100% no-repeat,radial-gradient(circle 11px at 100% 0,#0000 98%,#000) 100% 0/51% 100% no-repeat}
+.stub::before{content:"";position:absolute;inset:0 18px auto;border-top:3px dotted var(--line)}
+.done .stub{animation:tear .45s cubic-bezier(.3,1.4,.5,1) both}
+@keyframes tear{to{transform:translateY(16px) rotate(-1.4deg)}}
+.t-event{font-weight:800;font-size:19px}.t-when{color:var(--soft);margin-bottom:10px}
+.lines{list-style:none;margin:0 0 12px;padding:0}
+.lines li{display:flex;justify-content:space-between;padding:3px 0}
+.empty{color:var(--soft);margin:0 0 12px}
+.total{display:flex;justify-content:space-between;align-items:baseline;font-weight:800}
+.total .num{font-size:36px;line-height:1.1}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label.f{display:block;font-size:14px;font-weight:700;margin-bottom:10px}
+label.f input{display:block;width:100%;height:48px;margin-top:4px;border:2px solid var(--line);border-radius:10px;padding:0 12px;font-size:18px;font-weight:400;background:#fff}
+label.f input:focus{border-color:var(--brand);outline:0}
+.pay{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:12px}
+.pay button{height:54px;border-radius:12px;border:2px solid var(--line);font-weight:800;font-size:17px}
+.pay [aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:#fff}
+.pay .v[aria-pressed=true]{background:var(--visa);border-color:var(--visa)}
+.quick{display:flex;gap:6px;margin:-2px 0 10px}
+.quick button{flex:1;height:44px;border-radius:9px;background:#e4ece6;font-weight:700}
+.change{display:flex;justify-content:space-between;font-weight:800;font-size:18px;margin-bottom:12px}
+.note{background:var(--warnbg);color:var(--warn);border-radius:9px;padding:9px 12px;font-size:14px;font-weight:700;margin:0 0 12px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.opts button{min-height:48px;border-radius:10px;border:2px solid var(--line);font-size:15px;font-weight:700;display:flex;align-items:center;gap:9px;padding:0 11px;text-align:start}
+.opts button::before{content:"";width:20px;height:20px;flex:none;border-radius:6px;border:2px solid #8ea395}
+.opts [aria-pressed=true]{border-color:var(--leaf);background:#eef7f0}
+.opts [aria-pressed=true]::before{border-color:var(--brand);background:var(--brand) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23fff' stroke-width='2.6'%3E%3Cpath d='M3 8.5l3.2 3L13 4.8'/%3E%3C/svg%3E") center/16px no-repeat}
+.opts button:disabled{opacity:.45}
+.go{width:100%;min-height:64px;border-radius:14px;background:var(--brand);color:#fff;font-size:20px;font-weight:800}
+.go:disabled{background:#d6dfd8;color:#52655a;font-size:17px}
+.ok{list-style:none;padding:0;margin:0 0 16px}.ok li{padding:7px 0;border-bottom:1px solid #e4ece6;display:flex;justify-content:space-between}.ok b{color:var(--brand)}
+.done h2{font-size:26px;margin:0}
+.qr{width:112px;height:112px;float:inline-end}
+
+.sheet{flex:1;padding:24px;max-width:1180px;width:100%;margin:0 auto}
+.big{display:grid;grid-template-columns:1.3fr 1fr 1fr;border-radius:16px;overflow:hidden;margin-bottom:22px;color:#fff}
+.big div{padding:18px 22px;background:var(--ink)}.big .c{background:var(--brand)}.big .v{background:var(--visa)}
+.big b{display:block;font-size:32px;font-weight:800;line-height:1.2}
+.scroll{overflow-x:auto;background:var(--paper);border-radius:14px}
+table{width:100%;border-collapse:collapse}th,td{padding:14px 18px;text-align:end;white-space:nowrap}
+th:first-child,td:first-child{text-align:start;font-weight:700}
+th{font-size:14px;color:var(--soft)}tbody tr{border-top:1px solid #e4ece6}tfoot td{border-top:2px solid var(--ink);font-weight:800}
+.act button{min-height:44px;padding:0 14px;border-radius:9px;background:#e4ece6;font-weight:700;margin-inline-start:6px}
+.hint{color:var(--soft);font-size:14px}
+.mbar{display:none}
+@media(max-width:1000px){.sell{grid-template-columns:1fr;padding-bottom:96px}.ticket{position:static}
+ .mbar{display:flex;position:fixed;inset:auto 0 0;background:var(--ink);color:#fff;padding:10px 16px;justify-content:space-between;align-items:center;font-weight:800;font-size:20px}
+ .mbar button{background:#fff;color:var(--ink);min-height:48px;border-radius:10px;padding:0 18px;font-weight:800;font-size:16px}}
+@media(max-width:620px){header,.sell,.sheet{padding-inline:14px}.mine{margin:0;width:100%;justify-content:space-between}.events{grid-template-columns:1fr}.nav{flex-wrap:wrap}.big{grid-template-columns:1fr}.head{flex-wrap:wrap;gap:6px}}
+@media(prefers-reduced-motion:reduce){.done .stub{animation:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+{
+const T={ // [English, Arabic]
+ gate:['Gate 1','البوابة 1'],staff:['Ahmed, signed in','أحمد، مسجل الدخول'],mycash:['My cash today','نقدي اليوم'],myvisa:['My Visa today','فيزا اليوم'],
+ sell:['Sell','البيع'],recent:['Recent sales','آخر المبيعات'],report:['Staff collections','تحصيلات الموظفين'],
+ event:['Event','الفعالية'],time:['Time','الوقت'],today:['Today','اليوم'],tomorrow:['Tomorrow','غداً'],left:['left','متبقٍ'],full:['Full','مكتمل'],
+ tickets:['Tickets','التذاكر'],extras:['Extra services','خدمات إضافية'],pickt:['Add tickets to start the order.','أضف التذاكر لبدء الطلب.'],
+ total:['Total','الإجمالي'],name:['Name (optional)','الاسم (اختياري)'],phone:['Phone','الهاتف'],email:['Email','البريد الإلكتروني'],
+ cash:['Cash','نقداً'],visa:['Visa','فيزا'],split:['Split','مقسّم'],received:['Cash received','النقد المستلم'],exact:['Exact','المبلغ تماماً'],change:['Change to give','الباقي للعميل'],
+ ref:['Visa reference number','رقم مرجع الفيزا'],cashpart:['Cash part','الجزء النقدي'],visapart:['Visa part','جزء الفيزا'],
+ dup:['This reference is already on booking BK-7F3A. Check the receipt before you confirm.','هذا الرقم مسجل على الحجز BK-7F3A. تحقق من الإيصال قبل التأكيد.'],
+ checkin:['Check in now','تسجيل الدخول الآن'],print:['Print tickets','طباعة التذاكر'],wa:['WhatsApp / SMS','واتساب / رسالة'],mail:['Email','البريد'],
+ notoday:['Check-in opens on the day of the visit.','تسجيل الدخول متاح يوم الزيارة فقط.'],
+ confirm:['Confirm','تأكيد'],nt:['Add a ticket','أضف تذكرة'],nr:['Enter the Visa reference','أدخل رقم مرجع الفيزا'],nc:['Cash received is too low','النقد المستلم غير كافٍ'],np:['Enter a phone number to send','أدخل رقم الهاتف للإرسال'],ne:['Enter an email to send','أدخل البريد للإرسال'],ns:['Cash part must be less than the total','يجب أن يقل الجزء النقدي عن الإجمالي'],
+ sold:['Booking confirmed','تم تأكيد الحجز'],paid:['Paid','المدفوع'],in:['Checked in','تم تسجيل الدخول'],sent:['Tickets sending to','يتم إرسال التذاكر إلى'],printing:['Printing at Gate 1','تتم الطباعة في البوابة 1'],yes:['Yes','نعم'],next:['Next customer','العميل التالي'],
+ fix:['Resend or fix from Recent sales.','أعد الإرسال أو صحّح من آخر المبيعات.'],
+ reprint:['Reprint','إعادة طباعة'],resend:['Resend','إعادة إرسال'],refund:['Refund','استرداد'],sup:['Refund shows only for supervisors.','يظهر الاسترداد للمشرفين فقط.'],
+ rhint:['By payment time, today, all access points. Refunds are taken off the person who paid them back.','حسب وقت الدفع، اليوم، كل نقاط الدخول. تُخصم المبالغ المستردة من الموظف الذي أعادها.'],
+ person:['Staff member','الموظف'],sales:['Sales','المبيعات'],refunds:['Refunds','المسترد'],hand:['Cash to hand over','النقد المطلوب تسليمه'],all:['All staff','كل الموظفين'],pay:['Go to payment','إلى الدفع'],walk:['Walk-in customer','عميل مباشر']};
+const EV=[{n:['Khasab Fort Night','ليالي قلعة خصب'],s:['Until 22:00','حتى 22:00']},{n:['Dhow Fjord Cruise','رحلة السفينة في الأخوار'],s:['Until 18:00','حتى 18:00']},{n:['Winter Market','سوق الشتاء'],s:['Until 23:00','حتى 23:00']}];
+const SL=[['16:00',42,60],['17:00',9,60],['18:00',0,60],['19:00',55,60],['20:00',60,60]];
+const TK=[{n:['Adult','بالغ'],p:5},{n:['Child, 4 to 12','طفل، 4 إلى 12'],p:2.5},{n:['Resident family','عائلة مقيمة'],p:12}];
+const EX=[{n:['Guided tour','جولة مع مرشد'],p:1.5},{n:['Traditional coffee','قهوة عُمانية'],p:.8}];
+const fresh=()=>({q:[0,0,0],x:[0,0],name:'',phone:'',email:'',m:'cash',got:'',part:'',ref:'',o:{checkin:1,print:0,wa:1,mail:0},done:0});
+let S={...fresh(),q:[2,1,0],x:[1,0],phone:'9123 4567'},L=0,view='sell',ev=0,day=0,sl=0,cash=85,visa=120;
+let R=[['BK-9C21','17:42',['cash'],15.5],['BK-7F3A','17:31',['visa'],20],['BK-55D0','17:20',['cash'],7.5]];
+const t=k=>T[k][L],$=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const om=v=>`<span class="num" dir="ltr">${v.toFixed(3)}</span>`;
+const count=()=>S.q.reduce((a,b)=>a+b,0),total=()=>S.q.reduce((a,n,i)=>a+n*TK[i].p,0)+S.x.reduce((a,n,i)=>a+n*EX[i].p,0);
+const on=(a,b)=>`aria-pressed="${a===b}"`;
+const cashDue=()=>S.m==='cash'?total():S.m==='split'?+S.part||0:0;
+function problem(){ if(!count())return 'nt';
+ if(S.m==='split'&&!(+S.part>0&&+S.part<total()))return 'ns';
+ if(S.m!=='visa'&&S.got!==''&&+S.got<cashDue())return 'nc';
+ if(S.m!=='cash'&&!S.ref.trim())return 'nr';
+ if(S.o.wa&&!S.phone.trim())return 'np'; if(S.o.mail&&!S.email.trim())return 'ne'; }
+const stepper=(k,i,n,max)=>`<div class="step"><button data-a="dec" data-k="${k}" data-i="${i}" ${n?'':'disabled'} aria-label="-">−</button><output class="num">${n}</output><button data-a="inc" data-k="${k}" data-i="${i}" ${max?'disabled':''} aria-label="+">+</button></div>`;
+const rows=(list,k)=>`<div class="rows">${list.map((r,i)=>`<div class="row ${S[k][i]?'on':''}"><p>${r.n[L]}<small>${om(r.p)}</small></p>${stepper(k,i,S[k][i],k==='q'?count()>=SL[sl][1]:S.x[i]>=count())}</div>`).join('')}</div>`;
+const input=(k,extra='')=>`<label class="f">${t({got:'received',part:'cashpart'}[k]||k)}<input id="${k}" value="${esc(S[k])}" autocomplete="off" ${extra}></label>`;
+const lines=()=>[...S.q.map((n,i)=>[n,TK[i]]),...S.x.map((n,i)=>[n,EX[i]])].filter(r=>r[0]).map(([n,r])=>`<li><span><span class="num">${n}</span> × ${r.n[L]}</span>${om(n*r.p)}</li>`).join('');
+function header(){return `<header><div class="gate"><b>${t('gate')}</b><span>${t('staff')}</span></div>
+<div class="mine"><div>${t('mycash')}<b>${om(cash)}</b></div><div>${t('myvisa')}<b>${om(visa)}</b></div></div>
+<div class="nav">${['sell','recent','report'].map(v=>`<button data-a="view" data-v="${v}" ${on(view,v)}>${t(v)}</button>`).join('')}<button data-a="lang">${L?'English':'العربية'}</button></div></header>`}
+function payment(){const dec='inputmode="decimal" dir="ltr"';
+ return `<div class="pay">${['cash','visa','split'].map(m=>`<button class="${m[0]}" data-a="pay" data-m="${m}" ${on(S.m,m)}>${t(m)}</button>`).join('')}</div>
+ ${S.m==='split'?input('part',dec):''}
+ ${S.m!=='visa'?input('got',dec)+`<div class="quick"><button data-a="got" data-v="">${t('exact')}</button>${[10,20,50].map(v=>`<button data-a="got" data-v="${v}" class="num">${v}</button>`).join('')}</div><div class="change"><span>${t('change')}</span><span id="chg"></span></div>`:''}
+ ${S.m!=='cash'?input('ref','dir="ltr"')+`<p class="note" id="dup" role="alert" hidden>${t('dup')}</p>`:''}`}
+function ticket(){const E=EV[ev].n[L],W=`${t(day?'tomorrow':'today')}${L?'،':','} <span class="num">${SL[sl][0]}</span>`;
+ if(S.done)return `<div class="ticket done"><div class="body"><svg class="qr" viewBox="0 0 21 21" aria-label="QR">${qr()}</svg><h2>${t('sold')}</h2><div class="t-event num">${S.done}</div><div class="t-when">${E}<br>${W}</div><ul class="lines">${lines()}</ul></div>
+ <div class="stub"><ul class="ok"><li>${t('paid')}${L?'،':','} ${t(S.m)}<b>${om(total())}</b></li>${S.o.checkin&&!day?`<li>${t('in')}<b class="num">${count()}</b></li>`:''}${S.o.wa?`<li>${t('sent')}<b dir="ltr">${esc(S.phone)}</b></li>`:''}${S.o.mail?`<li>${t('sent')}<b>${esc(S.email)}</b></li>`:''}${S.o.print?`<li>${t('printing')}<b>${t('yes')}</b></li>`:''}</ul><button class="go" data-a="next">${t('next')}</button><p class="hint">${t('fix')}</p></div></div>`;
+ return `<div class="ticket" id="ticket"><div class="body"><div class="t-event">${E}</div><div class="t-when">${W}</div>${count()?`<ul class="lines">${lines()}</ul>`:`<p class="empty">${t('pickt')}</p>`}<div class="total"><span>${t('total')}</span>${om(total())}</div></div>
+ <div class="stub"><div class="two">${input('name')}${input('phone','inputmode="tel" dir="ltr"')}</div>${S.o.mail?input('email','inputmode="email" dir="ltr"'):''}${payment()}
+ <div class="opts">${['checkin','print','wa','mail'].map(k=>`<button data-a="opt" data-k="${k}" aria-pressed="${!!S.o[k]&&!(k==='checkin'&&day)}" ${k==='checkin'&&day?'disabled':''}>${t(k)}</button>`).join('')}</div>${day?`<p class="hint">${t('notoday')}</p>`:''}
+ <button class="go" id="go" data-a="confirm"></button></div></div>`}
+function qr(){let o='';for(let y=0;y<21;y++)for(let x=0;x<21;x++){const f=[[0,0],[14,0],[0,14]].find(([a,b])=>x>=a&&x<a+7&&y>=b&&y<b+7);const d=f?Math.max(Math.abs(x-f[0]-3),Math.abs(y-f[1]-3)):0;if(f?d!==2:(x*7+y*13+x*y)%5<2)o+=`<path d="M${x} ${y}h1v1h-1z"/>`}return o}
+function sellView(){return `<main class="sell"><div>
+<section><h2>${t('event')}</h2><div class="events">${EV.map((e,i)=>`<button class="pick" data-a="ev" data-i="${i}" ${on(ev,i)}>${e.n[L]}<small>${e.s[L]}</small></button>`).join('')}</div></section>
+<section><div class="head"><h2>${t('time')}</h2><div class="days">${['today','tomorrow'].map((d,i)=>`<button data-a="day" data-i="${i}" ${on(day,i)}>${t(d)}</button>`).join('')}</div></div>
+<div class="slots">${SL.map(([h,l,c],i)=>`<button class="pick ${l<15?'low':''}" data-a="sl" data-i="${i}" ${on(sl,i)} ${l?'':'disabled'}><span class="num">${h}</span><small>${l?`<span class="num">${l}</span> ${t('left')}`:t('full')}</small><span class="bar"><i style="width:${l/c*100}%"></i></span></button>`).join('')}</div></section>
+<section><h2>${t('tickets')}</h2>${rows(TK,'q')}</section><section><h2>${t('extras')}</h2>${rows(EX,'x')}</section></div>
+${ticket()}</main>${S.done?"":`<div class="mbar"><span>${om(total())}</span><button data-a="jump">${t('pay')}</button></div>`}`}
+function recentView(){return `<main class="sheet"><h2>${t('recent')}</h2><div class="scroll"><table><tbody>${R.map(r=>`<tr><td class="num">${r[0]}</td><td class="num">${r[1]}</td><td>${r[2].map(t).join()}</td><td>${om(r[3])}</td><td class="act"><button>${t('reprint')}</button><button>${t('resend')}</button><button>${t('refund')}</button></td></tr>`).join('')}</tbody></table></div><p class="hint">${t('sup')}</p></main>`}
+function reportView(){const D=[[['Ahmed','أحمد'],14+R.length-3,cash,visa,0],[['Salma','سلمى'],22,140.5,96,5],[['Yousuf','يوسف'],9,42,61.5,0]],s=i=>D.reduce((a,r)=>a+r[i],0);
+ return `<main class="sheet"><h2>${t('report')}</h2><p class="hint">${t('rhint')}</p><div class="big"><div class="c">${t('hand')}<b>${om(s(2)-s(4))}</b></div><div class="v">${t('visa')}<b>${om(s(3))}</b></div><div>${t('total')}<b>${om(s(2)+s(3)-s(4))}</b></div></div>
+ <div class="scroll"><table><thead><tr>${['person','sales','cash','refunds','hand','visa'].map(k=>`<th>${t(k)}</th>`).join('')}</tr></thead><tbody>${D.map(r=>`<tr><td>${r[0][L]}</td><td class="num">${r[1]}</td><td>${om(r[2])}</td><td>${om(r[4])}</td><td>${om(r[2]-r[4])}</td><td>${om(r[3])}</td></tr>`).join('')}</tbody><tfoot><tr><td>${t('all')}</td><td class="num">${s(1)}</td><td>${om(s(2))}</td><td>${om(s(4))}</td><td>${om(s(2)-s(4))}</td><td>${om(s(3))}</td></tr></tfoot></table></div></main>`}
+function refresh(){const g=$('#go');if(!g)return;const p=problem();g.disabled=!!p;g.innerHTML=p?t(p):`${t('confirm')} ${om(total())}`;
+ if($('#chg'))$('#chg').innerHTML=om(Math.max(0,(S.got===''?cashDue():+S.got||0)-cashDue()));
+ if($('#dup'))$('#dup').hidden=S.ref.trim()!=='482913'}
+function render(){document.documentElement.lang=L?'ar':'en';document.documentElement.dir=L?'rtl':'ltr';
+ $('#app').innerHTML=header()+({sell:sellView,recent:recentView,report:reportView}[view])();refresh()}
+document.addEventListener('input',e=>{S[e.target.id]=e.target.value;refresh()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const d=b.dataset,i=+d.i;
+ if(S.done&&['ev','day','sl','inc','dec'].includes(d.a))S=fresh();
+ ({view(){view=d.v},lang(){L=1-L},ev(){ev=i},day(){day=i},sl(){sl=i;if(count()>SL[i][1])S.q=[0,0,0]},
+ inc(){S[d.k][i]++},dec(){S[d.k][i]--;S.x=S.x.map(n=>Math.min(n,count()))},pay(){S.m=d.m},got(){S.got=d.v},opt(){S.o[d.k]=!S.o[d.k]},
+ jump(){$('.ticket').scrollIntoView()},next(){S=fresh()},
+ confirm(){if(problem())return;const c=S.m==='split'?+S.part:S.m==='cash'?total():0;cash+=c;visa+=total()-c;SL[sl][1]-=count();S.done='BK-'+Math.random().toString(16).slice(2,6).toUpperCase();
+  R.unshift([S.done,new Date().toTimeString().slice(0,5),[S.m],total()])}})[d.a]();
+ if(d.a!=='jump')render()});
+render();
+}
+</script>
+</body>
+</html>

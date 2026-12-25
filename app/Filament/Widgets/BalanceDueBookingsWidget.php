@@ -118,6 +118,7 @@ class BalanceDueBookingsWidget extends BaseWidget
                         'info'    => 'online',
                         'gray'    => 'admin',
                         'success' => 'kiosk',
+                        'warning' => 'access_point',
                     ]),
             ])
             ->filters([

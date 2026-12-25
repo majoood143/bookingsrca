@@ -66,6 +66,7 @@ return [
         'online' => 'عبر الإنترنت',
         'admin'  => 'الإدارة',
         'kiosk'  => 'كشك',
+        'access_point' => 'نقطة الدخول',
     ],
 
     'columns' => [

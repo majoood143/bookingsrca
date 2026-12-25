@@ -48,6 +48,8 @@ class Booking extends Model
 
     public const STATUS_REFUNDED = 'refunded';
 
+    public const SOURCE_ACCESS_POINT = 'access_point';
+
     protected $fillable = [
         'booking_reference',
         'event_id',
@@ -65,6 +67,8 @@ class Booking extends Model
         'source',
         'created_by',
         'kiosk_id',
+        'access_point_id',
+        'sale_token',
         'status',
         'confirmed_at',
         'cancelled_at',
@@ -213,6 +217,11 @@ class Booking extends Model
     public function kiosk()
     {
         return $this->belongsTo(Kiosk::class);
+    }
+
+    public function accessPoint()
+    {
+        return $this->belongsTo(AccessPoint::class);
     }
 
     public function promoCode()

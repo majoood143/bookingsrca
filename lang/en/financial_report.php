@@ -66,6 +66,7 @@ return [
         'online' => 'Online',
         'admin'  => 'Admin',
         'kiosk'  => 'Kiosk',
+        'access_point' => 'Access point',
     ],
 
     'columns' => [

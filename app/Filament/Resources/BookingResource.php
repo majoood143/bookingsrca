@@ -539,6 +539,7 @@ class BookingResource extends Resource
                         'info' => 'online',
                         'gray' => 'admin',
                         'success' => 'kiosk',
+                        'warning' => Booking::SOURCE_ACCESS_POINT,
                     ]),
 
                 TextColumn::make('createdBy.name')

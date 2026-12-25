@@ -14,7 +14,7 @@ final class MessagingSettings
 {
     public const ALERT_CHANNELS = ['whatsapp', 'sms', 'email'];
 
-    public const ALERT_SOURCES = ['online', 'kiosk', 'pos', 'admin'];
+    public const ALERT_SOURCES = ['online', 'kiosk', 'access_point', 'pos', 'admin'];
 
     public static function whatsappEnabled(): bool
     {

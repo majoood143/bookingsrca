@@ -237,6 +237,7 @@ return [
 
     'custom_permissions' => [
         'Refund:Booking',
+        'Oversell:Booking',
     ],
 
     /*

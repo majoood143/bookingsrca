@@ -2,13 +2,22 @@
 
 namespace App\Services;
 
+use App\Exceptions\SaleException;
+use App\Models\AccessPoint;
 use App\Models\Booking;
 use App\Models\BookingAttendee;
+use App\Models\BookingPayment;
+use App\Models\BookingSetting;
+use App\Models\Event;
+use App\Models\ExtraService;
+use App\Models\TicketType;
 use App\Models\TimeSlot;
+use Exception;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Bookings made by staff (admin wizard) or by an integration (admin API). Priced and
+ * Bookings made by staff (admin wizard, access point) or by an integration (admin API). Priced and
  * stock-locked by SeatAllocationService exactly like web and kiosk bookings, then
  * confirmed through Booking::recordPaymentAndConfirm().
  */
@@ -28,7 +37,7 @@ class StaffBookingService
      * @param  array{payment_method?: string, amount?: float|string, reference?: ?string, notes?: ?string}  $payment
      * @param  bool  $enforceCapacity  false lets staff overbook; integrations keep it true
      *
-     * @throws \Exception when the slot, a ticket type or a service is unavailable or belongs to another event
+     * @throws Exception when the slot, a ticket type or a service is unavailable or belongs to another event
      */
     public function create(array $data, array $attendees, array $payment = [], bool $enforceCapacity = true): Booking
     {
@@ -43,7 +52,7 @@ class StaffBookingService
      * @param  non-empty-list<array{event_id: int, time_slot_id: int, event_date: string}>  $slots
      * @return non-empty-list<Booking>
      *
-     * @throws \Exception see create()
+     * @throws Exception see create()
      */
     public function createForSlots(array $slots, array $attendees, array $payment = [], bool $enforceCapacity = true): array
     {
@@ -72,7 +81,7 @@ class StaffBookingService
      * @param  array{event_id: int, event_date: string, time_slot_ids: list<int>, extra_service_counts?: array<int,int>}  $data
      * @param  array{first_name: string, last_name: string, phone?: ?string, email?: ?string}  $booker
      *
-     * @throws \Exception when a slot is taken, not contiguous, not an allowed duration, or on another date/event
+     * @throws Exception when a slot is taken, not contiguous, not an allowed duration, or on another date/event
      */
     public function createRental(array $data, array $booker, array $payment = [], bool $enforceCapacity = true): Booking
     {
@@ -84,7 +93,7 @@ class StaffBookingService
                 enforceCapacity: $enforceCapacity,
                 afterSlotsLocked: function ($slots) use ($data) {
                     if ($slots->first()->business_date->format('Y-m-d') !== $data['event_date']) {
-                        throw new \Exception(__('Time slot is no longer available.'));
+                        throw new Exception(__('Time slot is no longer available.'));
                     }
                 },
             );
@@ -136,7 +145,131 @@ class StaffBookingService
         });
     }
 
-    private function createPending(array $data, array $attendees, bool $enforceCapacity): Booking
+    /**
+     * One walk-in sale at an access point: priced, paid in full and confirmed, or not saved at all.
+     *
+     * @param  array{event_id: int, time_slot_id: int, event_date: string}  $data
+     * @param  list<array<string, mixed>>  $attendees  as in create(); a service id may repeat in extra_service_ids
+     * @param  array{method: 'cash'|'visa'|'split', cash_part?: float, reference?: ?string}  $payment
+     * @param  float  $expectedTotal  what staff told the customer; a different price refuses the sale
+     * @param  string  $saleToken  one per customer: sending the same sale again returns its booking
+     * @param  list<string>  $channels  see Booking::sendConfirmationNotifications()
+     *
+     * @throws SaleException
+     */
+    public function createSale(AccessPoint $point, array $data, array $attendees, array $payment, float $expectedTotal, string $saleToken, array $channels = [], bool $oversell = false): Booking
+    {
+        if ($booking = Booking::firstWhere('sale_token', $saleToken)) {
+            return $booking;
+        }
+
+        try {
+            return DB::transaction(function () use ($point, $data, $attendees, $payment, $expectedTotal, $saleToken, $channels, $oversell) {
+                $this->assertOnSale($point, $data, $attendees);
+
+                try {
+                    $booking = $this->createPending($data, $attendees, ! $oversell, [
+                        'source' => Booking::SOURCE_ACCESS_POINT,
+                        'access_point_id' => $point->id,
+                        'sale_token' => $saleToken,
+                    ]);
+                } catch (Exception $e) {
+                    // SeatAllocationService reports capacity with a plain Exception.
+                    throw $e::class === Exception::class ? new SaleException('sold_out', $e->getMessage()) : $e;
+                }
+
+                $total = round((float) $booking->total_price, 3);
+
+                if ($total !== round($expectedTotal, 3)) {
+                    throw new SaleException('price_changed', replace: ['total' => BookingSetting::currencySymbol().' '.number_format($total, 3)]);
+                }
+
+                $rows = $this->salePayments($payment, $total);
+                foreach ($rows as $row) {
+                    $booking->payments()->create($row + ['recorded_by' => auth()->id()]);
+                }
+                if ($rows === []) {
+                    $booking->update(['payment_status' => 'paid']);
+                }
+
+                $booking->confirm(channels: $channels);
+
+                return $booking;
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            // The same sale was sent twice at once: the other request won.
+            return Booking::firstWhere('sale_token', $saleToken) ?? throw $e;
+        }
+    }
+
+    // The latest card payment with this reference, to warn staff about a reused receipt.
+    public static function bookingWithReference(string $reference): ?Booking
+    {
+        if (blank($reference)) {
+            return null;
+        }
+
+        return BookingPayment::where('payment_method', 'credit_debit')->where('reference', trim($reference))->latest('id')->first()?->booking;
+    }
+
+    // Everything but capacity, which overselling may skip: these checks always hold.
+    private function assertOnSale(AccessPoint $point, array $data, array $attendees): void
+    {
+        $point = AccessPoint::active()->find($point->id) ?? throw new SaleException('inactive_point');
+        $event = Event::published()->find($data['event_id']);
+
+        if (! $event || $event->isTimeRental() || ($point->event_id && $point->event_id !== $event->id)) {
+            throw new SaleException('event_unavailable');
+        }
+
+        $slot = TimeSlot::sellable()->where('event_id', $event->id)->find($data['time_slot_id']);
+
+        if (! $slot || ! $slot->isBookableAtKiosk() || ! $slot->getSalesEndDateTime()->isFuture()) {
+            throw new SaleException('slot_closed');
+        }
+
+        $attendees = collect($attendees);
+        foreach ([TicketType::class => $attendees->pluck('ticket_type_id'), ExtraService::class => $attendees->pluck('extra_service_ids')->flatten()->filter()] as $model => $ids) {
+            $ids = $ids->unique();
+            $found = $model::where('event_id', $event->id)->findMany($ids);
+
+            if ($found->count() !== $ids->count() || $found->contains(fn ($item) => ! $item->isAvailable(0))) {
+                throw new SaleException('event_unavailable');
+            }
+        }
+    }
+
+    /** @return list<array{payment_method: string, amount: float, reference?: string}> rows that add up to $total */
+    private function salePayments(array $payment, float $total): array
+    {
+        if ($total <= 0) {
+            return [];
+        }
+
+        $cash = match ($payment['method']) {
+            'cash' => $total,
+            'visa' => 0.0,
+            'split' => round((float) ($payment['cash_part'] ?? 0), 3),
+        };
+
+        if ($payment['method'] === 'split' && ($cash <= 0 || $cash >= $total)) {
+            throw new SaleException('invalid_split');
+        }
+
+        $rows = $cash > 0 ? [['payment_method' => 'cash', 'amount' => $cash]] : [];
+
+        if ($cash < $total) {
+            $reference = trim((string) ($payment['reference'] ?? ''));
+            if ($reference === '') {
+                throw new SaleException('reference_required');
+            }
+            $rows[] = ['payment_method' => 'credit_debit', 'amount' => round($total - $cash, 3), 'reference' => $reference];
+        }
+
+        return $rows;
+    }
+
+    private function createPending(array $data, array $attendees, bool $enforceCapacity, array $attributes = []): Booking
     {
         $ticketQuantities = collect($attendees)->countBy('ticket_type_id')->all();
 
@@ -156,7 +289,7 @@ class StaffBookingService
             extraTimeSlotConstraints: ['date' => $data['event_date']],
         );
 
-        $booking = Booking::create([
+        $booking = Booking::create($attributes + [
             'event_id' => $data['event_id'],
             'time_slot_id' => $data['time_slot_id'],
             'ticket_type_id' => array_key_first($ticketQuantities),

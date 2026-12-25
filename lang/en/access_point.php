@@ -29,4 +29,14 @@ return [
         'created' => 'Access point created.',
         'updated' => 'Access point saved.',
     ],
+
+    'errors' => [
+        'price_changed' => 'The price has changed. The new total is :total. Check it with the customer, then confirm again.',
+        'reference_required' => 'Enter the Visa reference number from the receipt.',
+        'invalid_split' => 'The cash part must be more than zero and less than the total.',
+        'inactive_point' => 'This access point is switched off. Choose another one or ask a supervisor.',
+        'event_unavailable' => 'This event, ticket or service is no longer on sale. Choose again.',
+        'slot_closed' => 'This time is closed for sale. Choose another time.',
+        'sold_out' => 'There are not enough places left.',
+    ],
 ];

@@ -215,6 +215,12 @@ class ExtraServiceResource extends Resource
                             ->helperText(__('extra_service.fields.is_active_helper'))
                             ->default(true)
                             ->inline(false),
+
+                        Toggle::make('requires_checkin')
+                            ->label(__('extra_service.fields.requires_checkin'))
+                            ->helperText(__('extra_service.fields.requires_checkin_helper'))
+                            ->default(false)
+                            ->inline(false),
                     ])
                     ->collapsible(),
 

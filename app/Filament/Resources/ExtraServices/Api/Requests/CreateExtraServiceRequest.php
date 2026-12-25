@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\ExtraServices\Api\Requests;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class CreateExtraServiceRequest extends FormRequest
@@ -17,18 +18,19 @@ class CreateExtraServiceRequest extends FormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
         return [
-			'event_id' => 'required',
-			'name' => 'required',
-			'description' => 'required',
-			'price' => 'required|numeric',
-			'quantity_available' => 'required',
-			'quantity_used' => 'required',
-			'is_active' => 'required'
-		];
+            'event_id' => 'required',
+            'name' => 'required',
+            'description' => 'required',
+            'price' => 'required|numeric',
+            'quantity_available' => 'required',
+            'quantity_used' => 'required',
+            'is_active' => 'required',
+            'requires_checkin' => 'sometimes|boolean',
+        ];
     }
 }

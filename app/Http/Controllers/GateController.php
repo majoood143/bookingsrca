@@ -45,7 +45,7 @@ class GateController extends Controller
             return $this->refuse('not_confirmed');
         }
 
-        if (! $this->isValidNow($attendee->booking)) {
+        if (! $attendee->booking->isValidNow()) {
             return $this->refuse('wrong_date');
         }
 
@@ -54,13 +54,6 @@ class GateController extends Controller
         }
 
         return response()->json(['allowed' => true, 'entries' => $attendee->entries()->count()]);
-    }
-
-    // All of the ticket's own day, and past midnight until an overnight slot ends.
-    private function isValidNow(Booking $booking): bool
-    {
-        return $booking->event_date->isToday()
-            || ($booking->event_date->isPast() && now()->lt($booking->timeSlot->getEndDateTime()));
     }
 
     private function refuse(string $reason): JsonResponse

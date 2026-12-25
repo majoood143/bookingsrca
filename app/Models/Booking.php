@@ -194,6 +194,13 @@ class Booking extends Model
         return $this->hasOne(BookingAttendee::class)->oldestOfMany();
     }
 
+    // All of the ticket's own day, and past midnight until an overnight slot ends.
+    public function isValidNow(): bool
+    {
+        return $this->event_date->isToday()
+            || ($this->event_date->isPast() && now()->lt($this->timeSlot->getEndDateTime()));
+    }
+
     public function extraServices()
     {
         return $this->belongsToMany(ExtraService::class, 'booking_extra_services')

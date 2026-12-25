@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\AccessPointSale;
+use App\Jobs\GenerateAttendeeTicketAssets;
+use App\Jobs\SendTicketMessage;
 use App\Models\AccessPoint;
 use App\Models\Booking;
 use App\Models\BookingSetting;
@@ -13,6 +15,7 @@ use App\Models\User;
 use App\Services\Printing\ThermalPrintService;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -310,5 +313,155 @@ class AccessPointSalePageTest extends TestCase
     {
         $this->page()->call('switchLanguage', 'ar')->assertSee('نقدي اليوم')->assertSee('البوابة 1');
         $this->assertSame('ar', session('locale'));
+    }
+
+    // ── Recent sales ────────────────────────────────────────────────────────
+
+    /** Sells one ticket as $user and leaves $user signed in. */
+    private function soldBy(User $user, array $customer = []): Booking
+    {
+        $this->actingAs($user);
+        $page = $this->pageWithTicket();
+        foreach ($customer as $field => $value) {
+            $page->set("customer.{$field}", $value);
+        }
+        $page->call('confirm');
+
+        return Booking::latest('id')->first();
+    }
+
+    private function recent(): Testable
+    {
+        return $this->page()->set('recent', true);
+    }
+
+    public function test_staff_see_only_their_own_sales_today(): void
+    {
+        $old = $this->soldBy($this->ahmed);
+        $old->forceFill(['created_at' => now()->subDay()])->save();
+        $other = $this->soldBy($this->staff('Sara', 'View:AccessPointSale'));
+        $office = $this->soldBy($this->ahmed);
+        $office->update(['source' => 'admin']);
+        $mine = $this->soldBy($this->ahmed);
+
+        $this->recent()->assertSee($mine->booking_reference)
+            ->assertDontSee($other->booking_reference)->assertDontSee($old->booking_reference)->assertDontSee($office->booking_reference);
+    }
+
+    public function test_supervisor_sees_all_sales_at_the_point(): void
+    {
+        $here = $this->soldBy($this->ahmed);
+        $elsewhere = $this->soldBy($this->ahmed);
+        $elsewhere->update(['access_point_id' => AccessPoint::create(['name' => ['en' => 'Gate 2', 'ar' => 'البوابة 2'], 'is_active' => false])->id]);
+
+        $this->actingAs($this->staff('Boss', 'View:AccessPointSale', 'Refund:Booking'));
+        $this->recent()->assertSee($here->booking_reference)->assertSee('Ahmed')->assertDontSee($elsewhere->booking_reference);
+    }
+
+    #[DataProvider('saleActions')]
+    public function test_cannot_act_on_a_sale_outside_the_list(string $method, array $arguments): void
+    {
+        $this->withPrinter();
+        $other = $this->soldBy($this->staff('Sara', 'View:AccessPointSale'), ['phone' => '91234567']);
+        Queue::fake();
+        $this->mock(ThermalPrintService::class)->shouldNotReceive('enqueueAttendeeTickets');
+
+        $this->actingAs($this->ahmed);
+        $this->recent()->call($method, $other->id, ...$arguments)->assertNotFound();
+
+        $this->assertSame('96891234567', $other->fresh()->attendees[0]->phone);
+        Queue::assertNothingPushed();
+    }
+
+    public static function saleActions(): array
+    {
+        return [
+            'reprint' => ['reprint', []],
+            'resend' => ['resend', [['message']]],
+            'correct' => ['updateCustomer', [['name' => 'X', 'phone' => '99887766', 'email' => '']]],
+        ];
+    }
+
+    public function test_correcting_a_phone_then_resending(): void
+    {
+        $this->actingAs($this->ahmed);
+        $this->pageWithTicket()->call('changeQuantity', $this->adult->id, 1)->set('customer.phone', '91234567')->call('confirm');
+        $booking = Booking::sole();
+        $booking->attendees()->update(['pdf_path' => 'tickets/old.pdf']);
+
+        $page = $this->recent()->call('updateCustomer', $booking->id, ['name' => 'Salim', 'phone' => 'abc', 'email' => ''])
+            ->assertHasErrors("fix.{$booking->id}.phone");
+        $this->assertSame('96891234567', $booking->fresh()->attendees[0]->phone);
+
+        Queue::fake();
+        $page->call('updateCustomer', $booking->id, ['name' => 'Salim', 'phone' => '9988 7766', 'email' => ''])->assertHasNoErrors();
+        $tickets = $booking->fresh()->attendees;
+        $this->assertSame([['Salim', '96899887766', null], ['Salim', '96899887766', null]], $tickets->map(fn ($t) => [$t->first_name, $t->phone, $t->pdf_path])->all());
+        Queue::assertPushed(GenerateAttendeeTicketAssets::class, 2);
+
+        Queue::fake();
+        $page->call('resend', $booking->id, ['message', 'email', 'fax']);
+        // One chain, carrying the message to the phone above and no email.
+        Queue::assertPushedWithChain(GenerateAttendeeTicketAssets::class, [new GenerateAttendeeTicketAssets($tickets[1]->id), new SendTicketMessage($booking->id)]);
+        Queue::assertPushed(GenerateAttendeeTicketAssets::class, 1);
+    }
+
+    public function test_a_channel_without_an_address_is_not_resent(): void
+    {
+        $booking = $this->soldBy($this->ahmed);
+        Queue::fake();
+
+        $this->recent()->call('resend', $booking->id, ['message', 'email']);
+
+        Queue::assertNothingPushed();
+    }
+
+    public function test_reprint_uses_the_current_gate(): void
+    {
+        $booking = $this->soldBy($this->ahmed);
+        $second = AccessPoint::create(['name' => ['en' => 'Gate 2', 'ar' => 'البوابة 2'], 'has_printer' => true]);
+        $this->withPrinter();
+        $this->mock(ThermalPrintService::class)->shouldReceive('enqueueAttendeeTickets')->once()
+            ->withArgs(fn (Booking $sold, ?int $accessPointId) => $sold->is($booking) && $accessPointId === $second->id)
+            ->andReturn(new PrintJob);
+
+        $this->recent()->call('chooseAccessPoint', $second->id)->call('reprint', $booking->id);
+    }
+
+    public function test_refund_needs_permission(): void
+    {
+        $booking = $this->soldBy($this->ahmed);
+
+        $this->recent()->assertActionHidden('refund', ['booking' => $booking->id])
+            ->call('mountAction', 'refund', ['booking' => $booking->id])->call('callMountedAction');
+        $this->assertSame(Booking::STATUS_CONFIRMED, $booking->fresh()->status);
+
+        $boss = $this->staff('Boss', 'View:AccessPointSale', 'Refund:Booking');
+        $this->actingAs($boss);
+        $this->recent()->callAction('refund', ['reason' => 'Ill'], ['booking' => $booking->id]);
+        $booking->refresh();
+        $this->assertSame([Booking::STATUS_REFUNDED, 'Ill', $boss->id], [$booking->status, $booking->refund_reason, $booking->refunded_by]);
+
+        // A refunded sale cannot be sent, printed or changed again.
+        $this->recent()->call('resend', $booking->id, ['message'])->assertNotFound();
+    }
+
+    public function test_refunding_twice_changes_stock_once(): void
+    {
+        $first = $this->soldBy($this->ahmed);
+        $this->soldBy($this->ahmed);
+        $stale = Booking::find($first->id);
+
+        $first->refund('Ill');
+        $this->travel(5)->minutes();
+        $this->actingAs($this->staff('Sara'));
+        $stale->refund('Again');
+
+        $this->assertSame(1, (int) $this->slot->fresh()->current_bookings);
+        $this->assertSame(1, (int) $this->adult->fresh()->quantity_sold);
+        $fresh = $first->fresh();
+        $this->assertSame(['Ill', $this->ahmed->id], [$fresh->refund_reason, $fresh->refunded_by]);
+        $this->assertTrue($fresh->refunded_at->equalTo($first->refunded_at));
+        $this->assertSame(Booking::STATUS_REFUNDED, $stale->status);
     }
 }

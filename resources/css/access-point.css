@@ -116,6 +116,12 @@ legend{font-weight:800;font-size:15px}
 .small{min-height:44px;padding:0 14px;border-radius:9px;background:var(--tint);font-weight:700}
 .panel{background:var(--paper);border-radius:14px;padding:22px}
 .qr{border-radius:8px}
+.sale{flex-wrap:wrap}.sale p{min-width:220px}
+.sum{text-align:end;font-size:18px}.sum small{display:block;font-size:14px;color:var(--soft)}
+.act{display:flex;flex-wrap:wrap;gap:6px;width:100%}.act button{margin:0}.act .bad{color:var(--bad)}
+.fix{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px;width:100%;align-items:start}
+.save{background:var(--brand);color:#fff;height:48px;margin-top:26px}
+[x-cloak]{display:none}
 .who{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 [wire\:loading]{display:none}
 }

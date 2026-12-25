@@ -1,0 +1,48 @@
+@php $sales = $this->recentSales(); @endphp
+<main class="sheet">
+    <h2>{{ __('access_point.sale.recent') }}</h2>
+    @if ($sales->isEmpty())
+        <p class="panel">{{ __('access_point.sale.no_sales') }}</p>
+    @else
+        <div class="rows">
+            @foreach ($sales as $sale)
+                @php
+                    $contact = $sale->attendees->first();
+                    $open = $sale->status === \App\Models\Booking::STATUS_CONFIRMED;
+                    $id = $sale->id;
+                @endphp
+                <div class="row sale" wire:key="sale-{{ $id }}" x-data="{ fix: false, form: @js(['name' => trim($contact?->getFullName() ?? ''), 'phone' => (string) $contact?->phone, 'email' => (string) $contact?->email]) }">
+                    <p><bdi class="num">{{ $sale->created_at->format('H:i') }}</bdi> <bdi>{{ $sale->booking_reference }}</bdi>
+                        <small>{{ $sale->event->title }}, {{ $sale->attendees->countBy(fn ($ticket) => $ticket->ticketType?->name)->map(fn ($count, $name) => "{$count} × {$name}")->implode(', ') }}</small>
+                        <small><bdi>{{ $contact?->getFullName() }}</bdi> <bdi dir="ltr">{{ $contact?->phone }}</bdi>@if ($sale->created_by !== auth()->id()) ({{ $sale->createdBy?->name }})@endif</small>
+                    </p>
+                    <div class="sum"><b dir="ltr">@include('partials.currency-amount', ['amount' => $sale->total_price])</b>
+                        <small>{{ $open ? $sale->payments->map(fn ($payment) => __('access_point.sale.'.($payment->payment_method === 'cash' ? 'cash' : 'visa')))->implode(' + ') : __("booking.options.status.{$sale->status}") }}</small></div>
+                    @if ($open)
+                        <div class="act">
+                            @if ($this->canPrint())
+                                <button type="button" wire:click="reprint({{ $id }})" wire:loading.attr="disabled">{{ __('access_point.sale.reprint') }}</button>
+                            @endif
+                            @foreach ($this->offeredChannels() as $channel)
+                                @if (filled($contact?->{$this::CONTACT[$channel]}))
+                                    <button type="button" wire:click="resend({{ $id }}, ['{{ $channel }}'])" wire:loading.attr="disabled">{{ __('access_point.sale.resend', ['channel' => __("access_point.sale.{$channel}")]) }}</button>
+                                @endif
+                            @endforeach
+                            <button type="button" x-on:click="fix = ! fix" x-bind:aria-expanded="fix">{{ __('access_point.sale.correct') }}</button>
+                            @if ($this->mayRefund())
+                                <button type="button" class="bad" wire:click="mountAction('refund', { booking: {{ $id }} })">{{ __('access_point.sale.refund') }}</button>
+                            @endif
+                        </div>
+                        <form class="fix" x-show="fix" x-cloak x-on:submit.prevent="$wire.updateCustomer({{ $id }}, form).then(saved => { if (saved) fix = false })">
+                            @foreach (['name' => 'text', 'phone' => 'tel', 'email' => 'email'] as $field => $type)
+                                <label class="f">{{ __("access_point.sale.fields.{$field}") }}<input type="{{ $type }}" autocomplete="off" maxlength="255" @if ($field !== 'name') dir="ltr" @endif x-model="form.{{ $field }}">
+                                    @error("fix.{$id}.{$field}") <span class="err" role="alert">{{ $message }}</span> @enderror</label>
+                            @endforeach
+                            <button type="submit" class="small save" wire:loading.attr="disabled">{{ __('access_point.sale.save') }}</button>
+                        </form>
+                    @endif
+                </div>
+            @endforeach
+        </div>
+    @endif
+</main>

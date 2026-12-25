@@ -16,10 +16,14 @@ use App\Support\MessagingSettings;
 use App\Support\PhoneNumber;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Closure;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Textarea;
+use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -45,6 +49,9 @@ class AccessPointSale extends Page
         'passport_number' => ['string', 'max:50'],
     ];
 
+    // What each ticket channel needs to reach the customer.
+    public const CONTACT = ['message' => 'phone', 'email' => 'email'];
+
     private const BLANK_CUSTOMER = ['name' => '', 'phone' => '', 'email' => ''];
 
     protected static string|\BackedEnum|null $navigationIcon = 'heroicon-o-ticket';
@@ -57,6 +64,9 @@ class AccessPointSale extends Page
 
     #[Locked]
     public ?int $accessPointId = null;
+
+    // Shows today's sales instead of the order.
+    public bool $recent = false;
 
     public ?int $eventId = null;
 
@@ -305,7 +315,7 @@ class AccessPointSale extends Page
     // A phone or email that was just given is there to be used.
     public function updatedCustomer(mixed $value, ?string $key): void
     {
-        $channel = ['phone' => 'message', 'email' => 'email'][$key] ?? null;
+        $channel = array_flip(self::CONTACT)[$key] ?? null;
 
         if ($channel) {
             $this->channels[$channel] = filled($value) && in_array($channel, $this->offeredChannels(), true);
@@ -445,9 +455,7 @@ class AccessPointSale extends Page
     private function validateDetails(): void
     {
         $rules = [
-            'customer.name' => ['nullable', 'string', 'max:255'],
-            'customer.phone' => ['nullable', 'string', fn (string $attribute, mixed $value, Closure $fail) => PhoneNumber::normalize($value) ?? $fail(__('access_point.sale.phone_invalid'))],
-            'customer.email' => ['nullable', 'email', 'max:255'],
+            ...$this->contactRules('customer'),
             'reference' => ['nullable', 'string', 'max:255'],
             'method' => ['in:cash,visa,split'],
         ];
@@ -464,15 +472,30 @@ class AccessPointSale extends Page
             ->all());
     }
 
+    private function contactRules(string $prefix): array
+    {
+        return [
+            "{$prefix}.name" => ['nullable', 'string', 'max:255'],
+            "{$prefix}.phone" => ['nullable', 'string', fn (string $attribute, mixed $value, Closure $fail) => PhoneNumber::normalize($value) ?? $fail(__('access_point.sale.phone_invalid'))],
+            "{$prefix}.email" => ['nullable', 'email', 'max:255'],
+        ];
+    }
+
+    /** @return array<string, ?string> as saved on every ticket of the sale */
+    private function contact(array $customer): array
+    {
+        return [
+            'first_name' => trim((string) ($customer['name'] ?? '')) ?: __('access_point.sale.walk_in'),
+            'last_name' => '',
+            'phone' => PhoneNumber::normalize($customer['phone'] ?? null),
+            'email' => trim((string) ($customer['email'] ?? '')),
+        ];
+    }
+
     /** @return list<array<string, mixed>> one per ticket, all under the one name and phone */
     private function attendees(): array
     {
-        $contact = [
-            'first_name' => trim((string) ($this->customer['name'] ?? '')) ?: __('access_point.sale.walk_in'),
-            'last_name' => '',
-            'phone' => PhoneNumber::normalize($this->customer['phone'] ?? null),
-            'email' => trim((string) ($this->customer['email'] ?? '')),
-        ];
+        $contact = $this->contact($this->customer);
 
         $attendees = [];
         foreach ($this->chosen($this->quantities, $this->ticketTypes) as $typeId => $count) {
@@ -525,12 +548,19 @@ class AccessPointSale extends Page
             return;
         }
 
+        $this->results['print'] = $this->sendToPrinter($booking) ? 'done' : 'failed';
+    }
+
+    private function sendToPrinter(Booking $booking): bool
+    {
         try {
             app(ThermalPrintService::class)->enqueueAttendeeTickets($booking, $this->accessPointId);
-            $this->results['print'] = 'done';
+
+            return true;
         } catch (Throwable $e) {
             report($e);
-            $this->results['print'] = 'failed';
+
+            return false;
         }
     }
 
@@ -555,6 +585,98 @@ class AccessPointSale extends Page
         if (! $this->slots->contains('id', $this->slotId)) {
             $this->chooseDate($this->date);
         }
+    }
+
+    // ── Recent sales ────────────────────────────────────────────────────────
+
+    public function mayRefund(): bool
+    {
+        return auth()->user()->can('Refund:Booking');
+    }
+
+    // Today's sales this person may see and act on: their own, or for a supervisor everyone's at this access point.
+    private function salesInReach(): Builder
+    {
+        return Booking::query()
+            ->where('source', Booking::SOURCE_ACCESS_POINT)
+            ->where('created_at', '>=', today())
+            ->when(
+                $this->mayRefund(),
+                fn (Builder $query) => $query->where('access_point_id', $this->accessPointId),
+                fn (Builder $query) => $query->where('created_by', auth()->id()),
+            );
+    }
+
+    // shortcut: the latest 100, add a search if one access point sells more in a day.
+    /** @return Collection<int, Booking> */
+    public function recentSales(): Collection
+    {
+        return $this->salesInReach()->with(['event', 'attendees.ticketType', 'payments', 'createdBy'])->latest('id')->limit(100)->get();
+    }
+
+    private function openSale(int $bookingId): Booking
+    {
+        abort_unless(static::canAccess(), 403);
+
+        return $this->salesInReach()->where('status', Booking::STATUS_CONFIRMED)->with('attendees')->find($bookingId) ?? abort(404);
+    }
+
+    public function reprint(int $bookingId): void
+    {
+        $sale = $this->openSale($bookingId);
+
+        if ($this->canPrint()) {
+            $printed = $this->sendToPrinter($sale);
+            $this->say($printed ? 'printing' : 'print_failed', $printed);
+        }
+    }
+
+    public function resend(int $bookingId, array $channels): void
+    {
+        $sale = $this->openSale($bookingId);
+        $channels = array_values(array_filter(
+            array_intersect($this->offeredChannels(), $channels),
+            fn (string $channel) => filled($sale->attendees->first()?->{self::CONTACT[$channel]}),
+        ));
+
+        if ($channels !== []) {
+            $sale->sendConfirmationNotifications($channels);
+            $this->say('resent');
+        }
+    }
+
+    public function updateCustomer(int $bookingId, array $customer): bool
+    {
+        $sale = $this->openSale($bookingId);
+        $this->resetValidation();
+        Validator::make(['fix' => [$bookingId => $customer]], $this->contactRules("fix.{$bookingId}"), attributes: ["fix.{$bookingId}.email" => __('access_point.sale.fields.email')])->validate();
+
+        $sale->correctContact($this->contact($customer));
+        $this->say('saved');
+
+        return true;
+    }
+
+    public function refundAction(): Action
+    {
+        return Action::make('refund')
+            ->label(__('access_point.sale.refund'))
+            ->color('danger')
+            ->requiresConfirmation()
+            ->modalHeading(__('booking.modals.refund_heading'))
+            ->modalDescription(__('booking.modals.refund_description'))
+            ->schema([Textarea::make('reason')->label(__('booking.modals.refund_reason'))->rows(2)->maxLength(255)])
+            ->visible(fn () => $this->mayRefund())
+            ->action(function (array $data, array $arguments) {
+                $this->openSale((int) ($arguments['booking'] ?? 0))->refund($data['reason'] ?? null);
+                unset($this->myMoney, $this->slots);
+                $this->say('refunded');
+            });
+    }
+
+    private function say(string $key, bool $ok = true): void
+    {
+        Notification::make()->title(__("access_point.sale.{$key}"))->status($ok ? 'success' : 'danger')->send();
     }
 
     public function switchLanguage(string $locale): void

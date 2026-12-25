@@ -38,6 +38,7 @@
                     <button type="button" class="small" wire:click="printTickets" wire:loading.attr="disabled">{{ __('access_point.sale.print_again') }}</button></p>
             @endif
             <button type="button" class="go" wire:click="nextCustomer">{{ __('access_point.sale.next') }}</button>
+            <p class="hint">{{ __('access_point.sale.fix_later') }}</p>
         </div>
     </div>
 @else

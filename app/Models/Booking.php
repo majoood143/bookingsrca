@@ -450,10 +450,7 @@ class Booking extends Model
 
             $booking->update(['time_slot_id' => $slot->id, 'event_date' => $slot->date]);
 
-            // The ticket PDF prints the slot time: drop the old file and build a new one.
-            $booking->attendees()->update(['pdf_path' => null]);
-            $attendeeIds = $booking->attendees()->pluck('id');
-            DB::afterCommit(fn () => $attendeeIds->each(fn ($id) => GenerateAttendeeTicketAssets::dispatch($id)));
+            $booking->rebuildTicketPdfs();
             $this->setRawAttributes($booking->getAttributes(), true);
             $this->unsetRelation('timeSlot');
         });
@@ -490,21 +487,52 @@ class Booking extends Model
 
     public function refund(?string $reason = null): void
     {
-        if ($this->status === 'confirmed') {
-            $this->heldSlots()->each->decrement('current_bookings', $this->quantity);
-            $this->adjustTicketTypeSold(-1);
+        DB::transaction(function () use ($reason) {
+            $booking = static::lockForUpdate()->findOrFail($this->id);
 
-            foreach ($this->extraServices as $service) {
-                $service->decrement('quantity_used', $service->pivot->quantity);
+            if ($booking->status === self::STATUS_CONFIRMED) {
+                $booking->heldSlots()->each->decrement('current_bookings', $booking->quantity);
+                $booking->adjustTicketTypeSold(-1);
+
+                foreach ($booking->extraServices as $service) {
+                    $service->decrement('quantity_used', $service->pivot->quantity);
+                }
             }
-        }
 
-        $this->update([
-            'status' => 'refunded',
-            'refunded_at' => now(),
-            'refunded_by' => auth()->id(),
-            'refund_reason' => $reason,
-        ]);
+            // Refunded already: keep who did it and when, the collections report counts on it.
+            if ($booking->status !== self::STATUS_REFUNDED) {
+                $booking->update([
+                    'status' => self::STATUS_REFUNDED,
+                    'refunded_at' => now(),
+                    'refunded_by' => auth()->id(),
+                    'refund_reason' => $reason,
+                ]);
+            }
+
+            $this->setRawAttributes($booking->getAttributes(), true);
+        });
+    }
+
+    /**
+     * Puts one name, phone and email right on every ticket of the booking.
+     *
+     * @param  array{first_name: string, last_name: string, phone: ?string, email: string}  $contact
+     */
+    public function correctContact(array $contact): void
+    {
+        DB::transaction(function () use ($contact) {
+            $this->attendees()->get()->each->update($contact);
+            $this->rebuildTicketPdfs();
+        });
+        $this->unsetRelation('attendees');
+    }
+
+    // The ticket PDF prints the time and the name: drop the old files and build new ones.
+    private function rebuildTicketPdfs(): void
+    {
+        $this->attendees()->update(['pdf_path' => null]);
+        $attendeeIds = $this->attendees()->pluck('id');
+        DB::afterCommit(fn () => $attendeeIds->each(fn ($id) => GenerateAttendeeTicketAssets::dispatch($id)));
     }
 
     // Parses the stored user agent with matomo/device-detector into a display-ready

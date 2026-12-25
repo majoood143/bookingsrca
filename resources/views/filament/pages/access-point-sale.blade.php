@@ -27,6 +27,10 @@
             <div>{{ __('access_point.sale.my_visa') }}<b class="num" dir="ltr">{{ number_format($this->myMoney['visa'], 3) }}</b></div>
         </div>
         <nav class="nav">
+            @if ($this->point)
+                <button type="button" wire:click="$set('recent', false)" aria-pressed="{{ $recent ? 'false' : 'true' }}">{{ __('access_point.sale.sell') }}</button>
+                <button type="button" wire:click="$set('recent', true)" aria-pressed="{{ $recent ? 'true' : 'false' }}">{{ __('access_point.sale.recent') }}</button>
+            @endif
             <button type="button" wire:click="switchLanguage('{{ $rtl ? 'en' : 'ar' }}')" lang="{{ $rtl ? 'en' : 'ar' }}">{{ $rtl ? 'English' : 'العربية' }}</button>
             <a class="home" href="{{ filament()->getUrl() }}">{{ __('access_point.sale.admin') }}</a>
         </nav>
@@ -50,6 +54,8 @@
                 @endforeach
             </div>
         </main>
+    @elseif ($recent)
+        @include('filament.pages.access-point-sale.recent')
     @else
         <main class="sell">
             {{-- Once sold, the choices wait for the next customer. --}}

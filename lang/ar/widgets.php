@@ -7,6 +7,11 @@ return [
         'entries' => 'مرة دخول',
         'description' => 'دخل :came من :holders حامل تذكرة · :returned عادوا مرة أخرى',
     ],
+    'today_service_entries' => [
+        'heading' => 'دخول الخدمات اليوم',
+        'value' => 'دخل :entered من :sold',
+        'description' => ':unused لم يُستخدم بعد · ساعة الذروة :hour',
+    ],
     'booking_overview' => [
         'total_bookings' => 'إجمالي الحجوزات',
         'today_new' => 'اليوم: :count جديد',

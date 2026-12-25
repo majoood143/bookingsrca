@@ -7,6 +7,11 @@ return [
         'entries' => 'entries',
         'description' => ':came of :holders ticket holders came in · :returned came back',
     ],
+    'today_service_entries' => [
+        'heading' => 'Today\'s Service Entries',
+        'value' => ':entered of :sold entered',
+        'description' => ':unused not used yet · Busiest hour :hour',
+    ],
     'booking_overview' => [
         'total_bookings' => 'Total Bookings',
         'today_new' => 'Today: :count new',

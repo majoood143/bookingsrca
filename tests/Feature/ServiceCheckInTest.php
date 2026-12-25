@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Filament\Pages\ServiceCheckIn;
 use App\Filament\Pages\ServiceEntriesReport;
 use App\Filament\Resources\ExtraServiceResource\Pages\EditExtraService;
+use App\Filament\Widgets\TodayServiceEntriesWidget;
 use App\Models\Booking;
 use App\Models\BookingAttendee;
 use App\Models\Event;
@@ -14,6 +15,7 @@ use App\Models\TicketEntry;
 use App\Models\TicketType;
 use App\Models\TimeSlot;
 use App\Models\User;
+use BezhanSalleh\FilamentShield\Facades\FilamentShield;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
@@ -200,6 +202,44 @@ class ServiceCheckInTest extends TestCase
             ->assertCanSeeTableRecords([$this->circus])
             ->assertCanNotSeeTableRecords([$other]);
         $row($page, ['sold' => 3, 'entered' => 2, 'unused' => 1]);
+    }
+
+    public function test_dashboard_widget_has_a_card_per_controlled_service_with_tickets_today(): void
+    {
+        $this->signIn();
+        $this->assertFalse(TodayServiceEntriesWidget::canView());
+        $this->booking(1, 5, ['event_date' => today()->addDay()->format('Y-m-d')]);
+        $this->assertFalse(TodayServiceEntriesWidget::canView());
+
+        $lunch = $this->makeService($this->event, 'Lunch', controlled: false);
+        $this->makeService($this->event, 'Rides');
+        $booking = $this->booking(4, 3);
+        $booking->extraServices()->attach($lunch->id, ['quantity' => 1, 'price' => 3]);
+        $this->scan($booking->attendees[0]->ticket_number);
+
+        $this->assertTrue(TodayServiceEntriesWidget::canView());
+        Livewire::test(TodayServiceEntriesWidget::class)
+            ->assertSee('Circus — '.$this->event->title)
+            ->assertSee(__('widgets.today_service_entries.value', ['entered' => 1, 'sold' => 3]))
+            ->assertSee(__('widgets.today_service_entries.description', ['unused' => 2, 'hour' => '12:00']))
+            ->assertDontSee('Lunch')
+            ->assertDontSee('Rides');
+    }
+
+    public function test_dashboard_widget_permission_is_offered_in_roles_and_given_to_super_admin(): void
+    {
+        $this->booking(1, 1);
+        Permission::findOrCreate('View:BookingOverviewWidget', 'web'); // an install that already ran shield:generate
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->assignRole(Role::findOrCreate('super_admin', 'web'));
+
+        (require database_path('migrations/2026_12_25_000007_create_service_entries_widget_permission.php'))->up();
+
+        $this->assertArrayHasKey(TodayServiceEntriesWidget::class, FilamentShield::getWidgets());
+        $this->actingAs(User::factory()->create(['is_active' => true]));
+        $this->assertFalse(TodayServiceEntriesWidget::canView());
+        $this->actingAs($admin);
+        $this->assertTrue(TodayServiceEntriesWidget::canView());
     }
 
     public function test_admin_turns_check_in_on_for_a_service(): void

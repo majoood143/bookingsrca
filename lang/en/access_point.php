@@ -42,6 +42,11 @@ return [
         'sold_out' => 'There are not enough places left.',
     ],
 
+    'widget' => [
+        'heading' => 'Gate sales today',
+        'hint' => 'Refunds made today are already taken off.',
+    ],
+
     'sale' => [
         'title' => 'Sell tickets',
         'signed_in' => ':name, signed in',

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\AccessPoint;
 use App\Models\Booking;
 use App\Models\BookingPayment;
 use App\Models\User;
@@ -74,5 +75,25 @@ class StaffCollections
                 'visa_net' => round($row['visa'] - $row['visa_refunds'], 3),
             ])
             ->sortBy('name');
+    }
+
+    /**
+     * The same money added up per access point. Only those with sales or refunds in the period,
+     * switched off ones too.
+     *
+     * @return Collection<int, array{name: string, sales: int, cash_to_hand_over: float, visa_net: float}> by access point id
+     */
+    public function perAccessPoint(Carbon $from, Carbon $to): Collection
+    {
+        // shortcut: four small queries per access point, group them in SQL if there are ever dozens.
+        return AccessPoint::orderBy('id')->get()->keyBy('id')
+            ->map(fn (AccessPoint $point) => [$point, $this->between($from, $to, accessPoint: $point->id)])
+            ->filter(fn (array $pair) => $pair[1]->isNotEmpty())
+            ->map(fn (array $pair) => [
+                'name' => $pair[0]->name,
+                'sales' => $pair[1]->sum('sales'),
+                'cash_to_hand_over' => round($pair[1]->sum('cash_to_hand_over'), 3),
+                'visa_net' => round($pair[1]->sum('visa_net'), 3),
+            ]);
     }
 }

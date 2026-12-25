@@ -22,6 +22,7 @@ return new class extends Migration
             $table->foreignId('access_point_id')->nullable()->constrained()->restrictOnDelete();
             // One per submitted sale, so a repeated submission finds the first booking.
             $table->uuid('sale_token')->nullable()->unique();
+            $table->index('refunded_at');
         });
 
         Schema::table('booking_payments', function (Blueprint $table) {
@@ -43,6 +44,7 @@ return new class extends Migration
             $table->dropConstrainedForeignId('access_point_id');
             $table->dropUnique(['sale_token']);
             $table->dropColumn('sale_token');
+            $table->dropIndex(['refunded_at']);
         });
 
         Schema::dropIfExists('access_points');

@@ -112,8 +112,10 @@ class ServiceCheckIn extends Page implements HasForms
         }
 
         // Units belong to the booking, so its own reference (older tickets' QR) works like any of its tickets.
+        // A service sold later has no tickets: its reference stands for the booking it was sold to.
+        $booking = Booking::where('booking_reference', $code)->first();
         $attendee = BookingAttendee::where('ticket_number', $code)->first()
-            ?? Booking::where('booking_reference', $code)->first()?->attendees()->first();
+            ?? ($booking?->parentBooking ?? $booking)?->attendees()->first();
         $result = $attendee ? $service->admit($attendee) : 'not_found';
 
         if ($result instanceof ServiceEntry) {

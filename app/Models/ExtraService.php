@@ -60,9 +60,20 @@ class ExtraService extends Model
 
     // Helper methods
 
+    // With the booking itself, or later with its ticket.
     public function boughtBy(Booking $booking): int
     {
-        return (int) $this->bookings()->whereKey($booking->id)->sum('booking_extra_services.quantity');
+        return (int) $this->bookings()
+            ->where(fn ($query) => $query->where('bookings.id', $booking->id)
+                ->orWhere(fn ($query) => $query->where('bookings.parent_booking_id', $booking->id)
+                    ->whereIn('bookings.status', [Booking::STATUS_CONFIRMED, Booking::STATUS_CHECKED_IN])))
+            ->sum('booking_extra_services.quantity');
+    }
+
+    // How many more this booking may buy: at most one per ticket, as on the website.
+    public function allowanceFor(Booking $booking): int
+    {
+        return max(0, $booking->quantity - $this->boughtBy($booking));
     }
 
     public function usedBy(Booking $booking): int
@@ -124,17 +135,11 @@ class ExtraService extends Model
         })->all();
     }
 
-    // Mirrors TimeSlot::getActiveBookedQuantity() - counts confirmed bookings
-    // plus pending ones still awaiting payment, computed live.
+    // Mirrors TimeSlot::getActiveBookedQuantity(): Booking::holdingCapacity(), computed live.
     public function getActiveUsedQuantity(): int
     {
         return (int) $this->bookings()
-            ->where(function ($query) {
-                $query->where('bookings.status', 'confirmed')
-                    ->orWhere(function ($query) {
-                        $query->where('bookings.status', 'pending')->where('bookings.payment_status', '!=', 'failed');
-                    });
-            })
+            ->holdingCapacity()
             ->sum('booking_extra_services.quantity');
     }
 

@@ -628,12 +628,7 @@ class Event extends Model
                 ->selectRaw('booking_time_slots.time_slot_id, sum(bookings.quantity) as total_qty')
                 ->pluck('total_qty', 'time_slot_id')
             : Booking::whereIn('time_slot_id', $slots->pluck('id'))
-                ->where(function ($query) {
-                    $query->where('status', 'confirmed')
-                        ->orWhere(function ($query) {
-                            $query->where('status', 'pending')->where('payment_status', '!=', 'failed');
-                        });
-                })
+                ->holdingCapacity()
                 ->groupBy('time_slot_id')
                 ->selectRaw('time_slot_id, sum(quantity) as total_qty')
                 ->pluck('total_qty', 'time_slot_id');

@@ -135,6 +135,12 @@ details.act{display:block}details.act summary{cursor:pointer;min-height:44px;lin
 .share .hint{margin:0}
 @media(max-width:620px){.share{grid-template-columns:1fr}.share img{margin:0 auto}}
 .who{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ways{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:6px;margin-bottom:22px;border-radius:14px;background:var(--line)}
+.ways button{min-height:52px;border-radius:10px;font-weight:800;font-size:17px}
+.ways [aria-pressed=true]{background:var(--paper);color:var(--brand)}
+.owner p{margin:0}
+.scan form{display:flex;gap:8px;align-items:end}.scan form label.f{flex:1;margin:0}
+.scan .send{height:48px;background:var(--brand);color:#fff}
 [wire\:loading]{display:none}
 }
 @keyframes tear{to{transform:translateY(16px) rotate(-1.4deg)}}

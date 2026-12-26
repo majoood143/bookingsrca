@@ -25,6 +25,7 @@ Every change follows these five steps in order. No step is optional for a change
 |---|---|---|
 | Price + lock stock for a sale (web, kiosk **and admin**) | `SeatAllocationService::lockAndPrice()` inside `DB::transaction`; admin overbooking = `enforceCapacity: false` | price math in a component, controller or Filament page; trusting form-state prices |
 | Create a staff / integration booking (admin wizard, `POST /api/admin/bookings`) | `StaffBookingService::create($data, $attendees, $payment, $enforceCapacity)`; several slots for one customer = `createForSlots()` (one booking per slot, all or none) | `Booking::create()` from a page or API handler; a resource Create page; editable event/slot/quantity/ticket/service/price fields on the edit form |
+| Sell services to someone who already has a ticket | `StaffBookingService::addServices()` (own booking, `parent_booking_id`, `quantity` 0, no attendees); limit = `ExtraService::allowanceFor()`; refund / cancel it before the booking with the ticket | editing the original booking's services or total; a free ticket type (its QR opens the gate) |
 | Confirm a paid online booking (all 3 gateways) | `ThawaniService::applyPaidSession($booking, $data, gateway: '…')` | `$booking->confirm()` from a controller |
 | Classify a logged gateway response (admin views, reports) | `Support\ClassifiesGatewayOutcome` (trait on both log models) | per-gateway status checks in resources |
 | Start an NBO payment | `NboService::initiate()` | copying the booking variant for orders |

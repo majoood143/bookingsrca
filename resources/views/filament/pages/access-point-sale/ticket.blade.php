@@ -1,13 +1,23 @@
 @if ($sold = $this->booking)
     <div class="ticket done" wire:key="sold-{{ $sold->id }}" wire:init="runAfterSale">
         <div class="body">
-            <img class="qr" src="{{ $sold->getSummaryQrCodeBase64() }}" alt="{{ $sold->booking_reference }}">
-            <h2 role="status">{{ __('access_point.sale.confirmed') }}</h2>
+            @unless ($sold->parent_booking_id)
+                <img class="qr" src="{{ $sold->getSummaryQrCodeBase64() }}" alt="{{ $sold->booking_reference }}">
+            @endunless
+            <h2 role="status">{{ $sold->parent_booking_id ? __('access_point.sale.added') : __('access_point.sale.confirmed') }}</h2>
             <div class="t-event num">{{ $sold->booking_reference }}</div>
             <div class="t-when">{{ $sold->event->title }}<br><bdi>{{ $sold->event_date->format('d/m/Y') }}</bdi> <bdi>{{ $sold->timeRangeLabel() }}</bdi></div>
         </div>
         <div class="stub">
+            @if ($sold->parent_booking_id)
+                <p class="note good">{{ __('access_point.sale.same_qr') }}</p>
+            @endif
             <ul class="ok">
+                @if ($sold->parent_booking_id)
+                    @foreach ($sold->extraServices as $service)
+                        <li><span><span class="num">{{ $service->pivot->quantity }}</span> × {{ $service->name }}</span></li>
+                    @endforeach
+                @endif
                 @foreach ($sold->payments as $payment)
                     <li>{{ __('access_point.sale.paid', ['method' => __('access_point.sale.'.($payment->payment_method === 'cash' ? 'cash' : 'visa'))]) }}<b dir="ltr">@include('partials.currency-amount', ['amount' => $payment->amount])</b></li>
                 @endforeach
@@ -33,7 +43,9 @@
                     <button type="button" class="small" wire:click="printTickets" wire:loading.attr="disabled">{{ __('access_point.sale.print_again') }}</button></p>
             @endif
             <button type="button" class="go" wire:click="nextCustomer">{{ __('access_point.sale.next') }}</button>
-            <p class="hint">{{ __('access_point.sale.fix_later') }}</p>
+            @unless ($sold->parent_booking_id)
+                <p class="hint">{{ __('access_point.sale.fix_later') }}</p>
+            @endunless
         </div>
     </div>
 @else
@@ -47,9 +59,13 @@
     @endphp
     <div class="ticket" wire:key="order">
         <div class="body">
-            <div class="t-event">{{ $this->event?->title ?? __('access_point.sale.missing.event') }}</div>
+            <div class="t-event">{{ $this->saleEvent()?->title ?? __('access_point.sale.missing.'.($hasTicket ? 'scan' : 'event')) }}</div>
+            @if ($hasTicket)
+                <div class="t-when">@if ($this->owner){{ __('access_point.sale.added_to', ['reference' => $this->owner->booking_reference]) }}@endif</div>
+            @else
             <div class="t-when"><bdi>{{ \Illuminate\Support\Carbon::parse($date ?: today())->format('d/m/Y') }}</bdi>
                 @if ($slot && ! $this->event->dates_only) <bdi>{{ $slot->getTimeRange() }}</bdi> @endif</div>
+            @endif
             @if ($lines = $this->lines())
                 <ul class="lines">
                     @foreach ($lines as $line)
@@ -57,12 +73,13 @@
                     @endforeach
                 </ul>
             @else
-                <p class="empty">{{ __('access_point.sale.pick_tickets') }}</p>
+                <p class="empty">{{ __('access_point.sale.'.($hasTicket ? 'pick_services' : 'pick_tickets')) }}</p>
             @endif
             <div class="total"><span>{{ __('access_point.sale.total') }}</span><span class="num" dir="ltr">@include('partials.currency-amount', ['amount' => $total])</span></div>
         </div>
 
         <form class="stub" id="stub" wire:submit="confirm">
+            @unless ($hasTicket)
             <div class="two">
                 <label class="f">{{ __('access_point.sale.fields.name') }}<input id="name" type="text" autocomplete="off" maxlength="255" wire:model="customer.name"></label>
                 <label class="f">{{ __('access_point.sale.fields.phone') }}<input id="phone" type="tel" dir="ltr" autocomplete="off" wire:model.live.debounce.400ms="customer.phone"></label>
@@ -72,6 +89,8 @@
                 <label class="f">{{ __('access_point.sale.fields.email') }}<input id="email" type="email" dir="ltr" autocomplete="off" wire:model.live.debounce.400ms="customer.email"></label>
                 @error('customer.email') <p class="err" role="alert">{{ $message }}</p> @enderror
             @endif
+
+            @endunless
 
             @if ($personalFields)
                 @php $names = $this->ticketTypes->flatMap(fn ($type) => array_fill(0, (int) ($quantities[$type->id] ?? 0), $type->name)); @endphp
@@ -97,7 +116,7 @@
                 @endforeach
             @endif
 
-            @if ($total <= 0 && $this->ticketCount())
+            @if ($total <= 0 && $lines)
                 <p class="hint">{{ __('access_point.sale.free') }}</p>
             @else
                 <div class="pay">
@@ -128,6 +147,7 @@
                 @endif
             @endif
 
+            @unless ($hasTicket)
             <div class="opts">
                 <button type="button" wire:click="$toggle('checkIn')" aria-pressed="{{ $checkIn && $isToday ? 'true' : 'false' }}" @disabled(! $isToday)>{{ __('access_point.sale.check_in') }}</button>
                 @if ($this->canPrint())
@@ -139,6 +159,7 @@
             </div>
             @unless ($isToday)
                 <p class="hint">{{ __('access_point.sale.check_in_later') }}</p>
+            @endunless
             @endunless
 
             <button type="submit" class="go" @disabled($missing) wire:loading.attr="disabled" wire:target="confirm">

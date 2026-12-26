@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources;
 
+use App\Exceptions\SaleException;
 use App\Filament\Resources\BookingResource\Pages\EditBooking;
 use App\Filament\Resources\BookingResource\Pages\ListBookingActivities;
 use App\Filament\Resources\BookingResource\Pages\ListBookings;
@@ -14,6 +15,7 @@ use App\Models\TimeSlot;
 use App\Models\User;
 use App\Services\Printing\ThermalPrintService;
 use Carbon\Carbon;
+use Closure;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\BulkAction;
@@ -353,6 +355,20 @@ class BookingResource extends Resource
                             ->formatStateUsing(fn ($record) => $record?->createdBy?->name ?? __('booking.fields.created_by_online'))
                             ->visible(fn ($record) => $record !== null && $record->source === 'admin'),
 
+                        TextInput::make('added_to')
+                            ->label(__('booking.fields.added_to'))
+                            ->disabled()
+                            ->dehydrated(false)
+                            ->formatStateUsing(fn ($record) => $record?->parentBooking?->booking_reference)
+                            ->visible(fn ($record) => (bool) $record?->parent_booking_id),
+
+                        TextInput::make('later_sales')
+                            ->label(__('booking.fields.later_sales'))
+                            ->disabled()
+                            ->dehydrated(false)
+                            ->formatStateUsing(fn ($record) => $record?->laterSales->map(fn (Booking $sale) => $sale->booking_reference.' ('.__("booking.options.status.{$sale->status}").')')->implode(', '))
+                            ->visible(fn ($record) => (bool) $record?->laterSales->isNotEmpty()),
+
                     ])
                     ->columns(2)
                     ->visible(fn ($record) => $record !== null)
@@ -394,6 +410,17 @@ class BookingResource extends Resource
                 'time' => $slot->getTimeRange(),
                 'left' => $slot->getRemainingCapacity(),
             ])]);
+    }
+
+    // Cancels or refunds from the table or the view page; a refusal is shown and stops the action.
+    public static function closeOrExplain(Action $action, Closure $close): void
+    {
+        try {
+            $close();
+        } catch (SaleException $e) {
+            Notification::make()->danger()->title($e->getMessage())->persistent()->send();
+            $action->cancel();
+        }
     }
 
     // Shared by the bookings table and the booking view page.
@@ -441,6 +468,7 @@ class BookingResource extends Resource
                 Notification::make()->success()->title(__('booking.reschedule.done'))->send();
             })
             ->visible(fn (Booking $record) => in_array($record->status, [Booking::STATUS_PENDING, Booking::STATUS_CONFIRMED], true)
+                && ! $record->parent_booking_id
                 && (auth()->user()?->can('update', $record) ?? false));
     }
 
@@ -872,8 +900,8 @@ class BookingResource extends Resource
                         ->label(__('booking.actions.cancel'))
                         ->icon('heroicon-o-x-circle')
                         ->color('danger')
-                        ->action(function (Booking $record) {
-                            $record->cancel('admin');
+                        ->action(function (Booking $record, Action $action) {
+                            self::closeOrExplain($action, fn () => $record->cancel('admin'));
                             Notification::make()
                                 ->success()
                                 ->title(__('booking.notifications.booking_cancelled'))
@@ -891,8 +919,8 @@ class BookingResource extends Resource
                                 ->label(__('booking.modals.refund_reason'))
                                 ->rows(2),
                         ])
-                        ->action(function (Booking $record, array $data) {
-                            $record->refund($data['reason'] ?? null);
+                        ->action(function (Booking $record, array $data, Action $action) {
+                            self::closeOrExplain($action, fn () => $record->refund($data['reason'] ?? null));
                             Notification::make()
                                 ->success()
                                 ->title(__('booking.notifications.booking_refunded'))

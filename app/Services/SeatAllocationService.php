@@ -181,10 +181,13 @@ class SeatAllocationService
     }
 
     /**
+     * Services alone, for someone who already has a ticket; tickets and rentals price theirs here too.
+     * Same contract as lockAndPrice(): call inside the caller's DB::transaction().
+     *
      * @param  array<int,int>  $counts  [serviceId => count]
      * @return array{0: Collection<int,ExtraService>, 1: float}
      */
-    private function lockExtraServices(int $eventId, array $counts, bool $enforceCapacity): array
+    public function lockExtraServices(int $eventId, array $counts, bool $enforceCapacity): array
     {
         $locked = collect();
         $price = 0;

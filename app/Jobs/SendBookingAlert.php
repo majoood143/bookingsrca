@@ -67,7 +67,7 @@ class SendBookingAlert implements ShouldQueue
     // $short drops the lines an SMS (paid per part) can do without.
     private function text(Booking $booking, bool $short = false): string
     {
-        $primary = $booking->attendees->first();
+        $primary = ($booking->parentBooking ?? $booking)->attendees->first();
         $money = fn ($amount) => BookingSetting::currencySymbol().' '.number_format((float) $amount, 3);
 
         $lines = [
@@ -75,7 +75,8 @@ class SendBookingAlert implements ShouldQueue
             'date' => $booking->event_date->format('d/m/Y'),
             'time' => $booking->timeRangeLabel(),
             'tickets' => $booking->attendees->countBy(fn ($attendee) => (string) $attendee->ticketType?->name)
-                ->map(fn ($count, $type) => trim("{$count} × {$type}", ' ×'))->implode(', '),
+                ->map(fn ($count, $type) => trim("{$count} × {$type}", ' ×'))->implode(', ')
+                ?: $booking->extraServices->map(fn ($service) => "{$service->pivot->quantity} × {$service->name}")->implode(', '),
             'customer' => trim((string) $primary?->getFullName()),
             'phone' => $primary?->phone,
             'total' => $money($booking->total_price),

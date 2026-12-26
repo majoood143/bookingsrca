@@ -83,21 +83,14 @@ class TicketType extends Model
 
     // Helper methods
 
-    // Mirrors TimeSlot::getActiveBookedQuantity() - counts confirmed bookings
-    // plus pending ones still awaiting payment, computed live. Counted per
+    // Mirrors TimeSlot::getActiveBookedQuantity(): Booking::holdingCapacity(), computed live. Counted per
     // attendee: a mixed booking (1 adult + 3 child) stores only its first type
     // on bookings.ticket_type_id, so summing bookings.quantity would charge all
     // four tickets to that one type.
     public function getActiveSoldQuantity(): int
     {
         return BookingAttendee::where('booking_attendees.ticket_type_id', $this->id)
-            ->join('bookings', 'bookings.id', '=', 'booking_attendees.booking_id')
-            ->where(function ($query) {
-                $query->where('bookings.status', 'confirmed')
-                    ->orWhere(function ($query) {
-                        $query->where('bookings.status', 'pending')->where('bookings.payment_status', '!=', 'failed');
-                    });
-            })
+            ->whereIn('booking_id', Booking::holdingCapacity()->select('id'))
             ->count();
     }
 

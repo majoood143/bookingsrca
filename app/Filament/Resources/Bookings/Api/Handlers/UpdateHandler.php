@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Bookings\Api\Handlers;
 
+use App\Exceptions\SaleException;
 use App\Filament\Resources\BookingResource;
 use App\Filament\Resources\Bookings\Api\Requests\UpdateBookingRequest;
 use App\Models\Booking;
@@ -70,16 +71,20 @@ class UpdateHandler extends Handlers
 
         $payment = $data['payment'] ?? [];
 
-        match ($to) {
-            Booking::STATUS_CONFIRMED => $booking->recordPaymentAndConfirm([
-                'payment_method' => $payment['method'] ?? 'cash',
-                'amount' => $payment['amount'] ?? 0,
-                'reference' => $payment['reference'] ?? null,
-                'notes' => $payment['notes'] ?? null,
-            ]),
-            Booking::STATUS_CANCELLED => $booking->cancel('admin'),
-            Booking::STATUS_REFUNDED => $booking->refund($data['refund_reason'] ?? null),
-        };
+        try {
+            match ($to) {
+                Booking::STATUS_CONFIRMED => $booking->recordPaymentAndConfirm([
+                    'payment_method' => $payment['method'] ?? 'cash',
+                    'amount' => $payment['amount'] ?? 0,
+                    'reference' => $payment['reference'] ?? null,
+                    'notes' => $payment['notes'] ?? null,
+                ]),
+                Booking::STATUS_CANCELLED => $booking->cancel('admin'),
+                Booking::STATUS_REFUNDED => $booking->refund($data['refund_reason'] ?? null),
+            };
+        } catch (SaleException $e) {
+            return response()->json(['message' => $e->getMessage()], 422);
+        }
 
         return static::sendSuccessResponse($booking->fresh(), 'Successfully Update Resource');
     }

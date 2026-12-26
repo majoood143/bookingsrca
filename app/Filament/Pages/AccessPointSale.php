@@ -70,6 +70,19 @@ class AccessPointSale extends Page
     // Shows today's sales instead of the order.
     public bool $recent = false;
 
+    // "Already has a ticket": sells only services, to the booking whose ticket was scanned.
+    public bool $hasTicket = false;
+
+    // What the camera partial fills before it calls search().
+    public ?array $data = ['code' => null];
+
+    /** @var array{status: string, title: string, body: string}|null shown under the camera */
+    #[Locked]
+    public ?array $scanResult = null;
+
+    #[Locked]
+    public ?int $ownerId = null;
+
     public ?int $eventId = null;
 
     public string $date = '';
@@ -162,11 +175,11 @@ class AccessPointSale extends Page
     // letting it vanish from the order.
     public function hydrate(): void
     {
-        if (! $this->eventId || ! $this->point || $this->bookingId) {
+        if (! ($this->hasTicket ? $this->ownerId : $this->eventId) || ! $this->point || $this->bookingId) {
             return;
         }
 
-        $gone = ! $this->event
+        $gone = (! $this->hasTicket && ! $this->event)
             || array_diff_key(array_filter($this->quantities), $this->ticketTypes->keyBy('id')->all())
             || array_diff_key(array_filter($this->services), $this->extraServices->keyBy('id')->all());
 
@@ -239,7 +252,13 @@ class AccessPointSale extends Page
     #[Computed]
     public function extraServices(): Collection
     {
-        return $this->event?->extraServices()->orderBy('id')->get()->filter->isAvailable(0)->values() ?? collect();
+        return $this->saleEvent()?->extraServices()->orderBy('id')->get()->filter->isAvailable(0)->values() ?? collect();
+    }
+
+    // The event being sold: for a ticket that is already bought it may have nothing left on sale itself.
+    public function saleEvent(): ?Event
+    {
+        return $this->hasTicket ? $this->owner?->event : $this->event;
     }
 
     private function onSaleHere(Builder $slots): Builder
@@ -256,6 +275,7 @@ class AccessPointSale extends Page
         session([self::SESSION_KEY => $id]);
         $this->accessPointId = $id;
         $this->problem = null;
+        $this->forgetTicket();
         unset($this->point, $this->events, $this->event);
         $this->print = $this->canPrint();
         $this->chooseEvent($this->event?->id ?? ($this->events->count() === 1 ? $this->events->first()->id : null));
@@ -305,7 +325,15 @@ class AccessPointSale extends Page
 
     public function changeService(int $serviceId, int $by): void
     {
-        $this->services[$serviceId] = min($this->clamp(($this->services[$serviceId] ?? 0) + $by), $this->ticketCount());
+        $this->services[$serviceId] = min($this->clamp(($this->services[$serviceId] ?? 0) + $by), $this->mostOf($serviceId));
+    }
+
+    // One of each service per ticket, less what a ticket they already have came with.
+    public function mostOf(int $serviceId): int
+    {
+        return $this->hasTicket
+            ? ($this->owner ? $this->extraServices->firstWhere('id', $serviceId)?->allowanceFor($this->owner) ?? 0 : 0)
+            : $this->ticketCount();
     }
 
     // shortcut: 100 tickets per sale, raise it if a group ever needs more in one booking.
@@ -342,6 +370,47 @@ class AccessPointSale extends Page
         return round(array_sum(array_column($this->lines(), 'amount')), 3);
     }
 
+    // ── Already has a ticket ────────────────────────────────────────────────
+
+    #[Computed]
+    public function owner(): ?Booking
+    {
+        return $this->ownerId ? Booking::with(['event', 'timeSlot', 'attendees.ticketType'])->find($this->ownerId) : null;
+    }
+
+    public function updatedHasTicket(): void
+    {
+        $this->nextCustomer();
+    }
+
+    // The camera and the typed form both come here.
+    public function search(): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $code = trim((string) ($this->data['code'] ?? ''));
+
+        if (! $this->hasTicket || ! $this->point || $this->bookingId || $code === '') {
+            return;
+        }
+
+        $this->forgetTicket();
+
+        try {
+            $this->ownerId = app(StaffBookingService::class)->findTicketBooking($this->point, $code)->id;
+        } catch (SaleException $e) {
+            $this->scanResult = ['status' => 'danger', 'title' => $e->getMessage(), 'body' => $code];
+        }
+
+        $this->dispatch('scan-result', status: $this->ownerId ? 'success' : 'danger');
+    }
+
+    public function forgetTicket(): void
+    {
+        $this->reset('data', 'scanResult', 'ownerId', 'services', 'problem');
+        unset($this->owner, $this->extraServices);
+    }
+
     // ── Customer and payment ────────────────────────────────────────────────
 
     // A phone or email that was just given is there to be used.
@@ -371,7 +440,7 @@ class AccessPointSale extends Page
         // Only the event's own kiosk settings: the general ones would slow down every sale.
         $settings = $this->event?->fieldVisibilityOverridesFor('kiosk');
 
-        return $settings !== null && $settings["show_{$field}"] && $settings["require_{$field}"];
+        return ! $this->hasTicket && $settings !== null && $settings["show_{$field}"] && $settings["require_{$field}"];
     }
 
     /** @return list<string> */
@@ -409,14 +478,17 @@ class AccessPointSale extends Page
         $paid = $total > 0;
 
         return match (true) {
-            ! $this->eventId => 'event',
-            ! $this->slotId => 'time',
-            $this->ticketCount() === 0 => 'ticket',
+            $this->hasTicket && ! $this->owner => 'scan',
+            $this->hasTicket && $this->lines() === [] => 'service',
+            ! $this->hasTicket && ! $this->eventId => 'event',
+            ! $this->hasTicket && ! $this->slotId => 'time',
+            ! $this->hasTicket && $this->ticketCount() === 0 => 'ticket',
             $paid && $this->method === 'split' && filled($this->cashPart) && self::amount($this->cashPart) === null,
             $paid && $this->method !== 'visa' && filled($this->cashReceived) && self::amount($this->cashReceived) === null => 'amount',
             $paid && $this->method === 'split' && ($this->cashDue() <= 0 || $this->cashDue() >= $total) => 'split',
             $paid && $this->method !== 'visa' && filled($this->cashReceived) && self::amount($this->cashReceived) < $this->cashDue() => 'cash_received',
             $paid && $this->method !== 'cash' && blank($this->reference) => 'reference',
+            $this->hasTicket => null,
             blank($this->customer['phone'] ?? '') && (in_array('message', $this->chosenChannels(), true) || $this->requires('phone')) => 'phone',
             blank($this->customer['email'] ?? '') && (in_array('email', $this->chosenChannels(), true) || $this->requires('email')) => 'email',
             default => null,
@@ -464,12 +536,21 @@ class AccessPointSale extends Page
         $this->validateDetails();
         $mayOversell = auth()->user()->can('Oversell:Booking');
 
+        $payment = ['method' => $this->method, 'cash_part' => $this->cashDue(), 'reference' => $this->reference];
+
         try {
-            $booking = app(StaffBookingService::class)->createSale(
+            $booking = $this->hasTicket ? app(StaffBookingService::class)->addServices(
+                point: $this->point,
+                ticketBooking: $this->owner,
+                counts: $this->chosen($this->services, $this->extraServices),
+                payment: $payment,
+                expectedTotal: $this->shownTotal,
+                saleToken: $this->saleToken,
+            ) : app(StaffBookingService::class)->createSale(
                 point: $this->point,
                 data: ['event_id' => $this->eventId, 'time_slot_id' => $this->slotId, 'event_date' => $this->date],
                 attendees: $this->attendees(),
-                payment: ['method' => $this->method, 'cash_part' => $this->cashDue(), 'reference' => $this->reference],
+                payment: $payment,
                 expectedTotal: $this->shownTotal,
                 saleToken: $this->saleToken,
                 channels: $this->chosenChannels(),
@@ -477,7 +558,7 @@ class AccessPointSale extends Page
             );
         } catch (SaleException $e) {
             $this->refuse($e);
-            $this->canSellAnyway = $e->reason === 'sold_out' && $mayOversell;
+            $this->canSellAnyway = $e->reason === 'sold_out' && $mayOversell && ! $this->hasTicket;
 
             return;
         }
@@ -491,7 +572,8 @@ class AccessPointSale extends Page
     {
         match ($e->reason) {
             'inactive_point' => $this->chooseAccessPoint(null),
-            'event_unavailable' => $this->chooseEvent($this->eventId),
+            'event_unavailable' => $this->hasTicket ? $this->forgetTicket() : $this->chooseEvent($this->eventId),
+            'ticket_not_confirmed', 'ticket_wrong_date', 'ticket_other_event' => $this->forgetTicket(),
             'slot_closed' => $this->chooseDate($this->date),
             default => null,
         };
@@ -578,6 +660,11 @@ class AccessPointSale extends Page
     {
         $booking = $this->booking;
 
+        // A service added to a ticket they have: nothing to print, and they are already in.
+        if ($booking?->parent_booking_id) {
+            return;
+        }
+
         if ($booking && $this->checkIn && $booking->event_date->isToday() && ! isset($this->results['check_in'])) {
             $refused = $booking->attendees->filter(fn (BookingAttendee $attendee) => $attendee->enter() !== null);
             $this->results['check_in'] = $refused->isEmpty() ? 'done' : 'failed';
@@ -633,6 +720,7 @@ class AccessPointSale extends Page
     {
         $this->reset('quantities', 'services', 'customer', 'personal', 'method', 'cashPart', 'cashReceived', 'reference', 'channels', 'bookingId', 'results', 'problem', 'canSellAnyway');
         $this->resetValidation();
+        $this->forgetTicket();
         $this->closeShare();
         $this->saleToken = (string) Str::uuid();
         unset($this->booking);
@@ -731,14 +819,14 @@ class AccessPointSale extends Page
     /** @return Collection<int, Booking> */
     public function recentSales(): Collection
     {
-        return $this->salesInReach()->with(['event', 'attendees.ticketType', 'payments', 'createdBy'])->latest('id')->limit(100)->get();
+        return $this->salesInReach()->with(['event', 'attendees.ticketType', 'extraServices', 'parentBooking.attendees', 'payments', 'createdBy'])->latest('id')->limit(100)->get();
     }
 
     private function openSale(int $bookingId): Booking
     {
         abort_unless(static::canAccess(), 403);
 
-        return $this->salesInReach()->where('status', Booking::STATUS_CONFIRMED)->with('attendees')->find($bookingId) ?? abort(404);
+        return $this->salesInReach()->where('status', Booking::STATUS_CONFIRMED)->whereNull('parent_booking_id')->with('attendees')->find($bookingId) ?? abort(404);
     }
 
     public function admit(int $bookingId, int $attendeeId): void
@@ -795,7 +883,15 @@ class AccessPointSale extends Page
             ->visible(fn () => $this->mayRefund())
             ->action(function (array $data, array $arguments) {
                 $sale = $this->salesInReach()->find((int) ($arguments['booking'] ?? 0)) ?? abort(404);
-                $refunded = $sale->status === Booking::STATUS_CONFIRMED && $sale->refund($data['reason'] ?? null);
+
+                try {
+                    $refunded = $sale->status === Booking::STATUS_CONFIRMED && $sale->refund($data['reason'] ?? null);
+                } catch (SaleException $e) {
+                    Notification::make()->title($e->getMessage())->danger()->persistent()->send();
+
+                    return;
+                }
+
                 unset($this->myMoney, $this->slots);
                 $this->say($refunded ? 'refunded' : 'already_refunded', $refunded);
             });

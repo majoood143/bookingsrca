@@ -41,6 +41,8 @@ return [
         'source' => 'Booking Source',
         'created_by' => 'Created By',
         'created_by_online' => 'Online (self-service)',
+        'added_to' => 'Added to booking',
+        'later_sales' => 'Services bought later',
         'status' => 'Status',
     ],
 
@@ -335,6 +337,7 @@ return [
     ],
 
     'reschedule' => [
+        'later_sale' => 'This was sold to someone who already had a ticket. Move the booking with the ticket instead.',
         'rental' => 'Rental bookings cannot be rescheduled. Cancel and rebook instead.',
         'label' => 'Reschedule',
         'description' => 'Move to another time slot. Price and attendees stay the same.',

@@ -7,19 +7,21 @@
         <div class="rows">
             @foreach ($sales as $sale)
                 @php
-                    $contact = $sale->attendees->first();
+                    $contact = ($sale->parentBooking ?? $sale)->attendees->first();
                     $open = $sale->status === \App\Models\Booking::STATUS_CONFIRMED;
                     $id = $sale->id;
                 @endphp
                 <div class="row sale" wire:key="sale-{{ $id }}" x-data="{ fix: false, form: @js(['name' => trim($contact?->getFullName() ?? ''), 'phone' => (string) $contact?->phone, 'email' => (string) $contact?->email]) }">
                     <p><bdi class="num">{{ $sale->created_at->format('H:i') }}</bdi> <bdi>{{ $sale->booking_reference }}</bdi>
-                        <small>{{ $sale->event->title }}, {{ $sale->attendees->countBy(fn ($ticket) => $ticket->ticketType?->name)->map(fn ($count, $name) => "{$count} × {$name}")->implode(', ') }}</small>
+                        <small>{{ $sale->event->title }}, {{ $sale->attendees->countBy(fn ($ticket) => $ticket->ticketType?->name)->map(fn ($count, $name) => "{$count} × {$name}")->implode(', ') ?: $sale->extraServices->map(fn ($service) => "{$service->pivot->quantity} × {$service->name}")->implode(', ') }}</small>
+                        @if ($sale->parentBooking)<small>{{ __('access_point.sale.added_to', ['reference' => $sale->parentBooking->booking_reference]) }}</small>@endif
                         <small><bdi>{{ $contact?->getFullName() }}</bdi> <bdi dir="ltr">{{ $contact?->phone }}</bdi>@if ($sale->created_by !== auth()->id()) ({{ $sale->createdBy?->name }})@endif</small>
                     </p>
                     <div class="sum"><b dir="ltr">@include('partials.currency-amount', ['amount' => $sale->total_price])</b>
                         <small>{{ $open ? $sale->payments->map(fn ($payment) => __('access_point.sale.'.($payment->payment_method === 'cash' ? 'cash' : 'visa')))->implode(' + ') : __("booking.options.status.{$sale->status}") }}</small></div>
                     @if ($open)
                         <div class="act">
+                            @unless ($sale->parentBooking)
                             @if ($this->canPrint())
                                 <button type="button" wire:click="reprint({{ $id }})" wire:loading.attr="disabled">{{ __('access_point.sale.reprint') }}</button>
                             @endif
@@ -29,6 +31,7 @@
                                 @endif
                             @endforeach
                             <button type="button" x-on:click="fix = ! fix" x-bind:aria-expanded="fix">{{ __('access_point.sale.correct') }}</button>
+                            @endunless
                             @if ($this->mayRefund())
                                 <button type="button" class="bad" wire:click="mountAction('refund', { booking: {{ $id }} })">{{ __('access_point.sale.refund') }}</button>
                             @endif

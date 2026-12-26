@@ -187,28 +187,135 @@ class StaffBookingService
                     throw $e::class === Exception::class ? new SaleException('sold_out', $e->getMessage()) : $e;
                 }
 
-                $total = round((float) $booking->total_price, 3);
-
-                if ($total !== round($expectedTotal, 3)) {
-                    throw new SaleException('price_changed', replace: ['total' => BookingSetting::currencySymbol().' '.number_format($total, 3)]);
-                }
-
-                $rows = $this->salePayments($payment, $total);
-                foreach ($rows as $row) {
-                    $booking->payments()->create($row + ['recorded_by' => auth()->id()]);
-                }
-                if ($rows === []) {
-                    $booking->update(['payment_status' => 'paid']);
-                }
-
-                $booking->confirm(channels: $channels);
-
-                return $booking;
+                return $this->settleSale($booking, $payment, $expectedTotal, $channels);
             });
         } catch (UniqueConstraintViolationException $e) {
             // The same sale was sent twice at once: the other request won.
             return Booking::firstWhere('sale_token', $saleToken) ?? throw $e;
         }
+    }
+
+    /**
+     * Services for someone who already has a ticket: a sale of its own, linked to the booking with
+     * the ticket. It has no tickets and takes no place; the same QR gets in to the service.
+     *
+     * @param  array<int, int>  $counts  service id => how many
+     * @param  array{method: 'cash'|'visa'|'split', cash_part?: float, reference?: ?string}  $payment
+     *
+     * @throws SaleException
+     */
+    public function addServices(AccessPoint $point, Booking $ticketBooking, array $counts, array $payment, float $expectedTotal, string $saleToken): Booking
+    {
+        try {
+            return DB::transaction(function () use ($point, $ticketBooking, $counts, $payment, $expectedTotal, $saleToken) {
+                // Locks before any plain read, see createSale(). The booking first, like reschedule();
+                // it also keeps two counters from selling the same person more than their share.
+                $owner = Booking::lockForUpdate()->findOrFail($ticketBooking->id);
+                TimeSlot::lockForUpdate()->find($owner->time_slot_id);
+                $counts = array_filter($counts, fn (int $count) => $count > 0);
+                $offered = ExtraService::where('event_id', $owner->event_id)->whereIn('id', array_keys($counts))->orderBy('id')->lockForUpdate()->get();
+
+                if ($booking = Booking::firstWhere('sale_token', $saleToken)) {
+                    return $booking;
+                }
+
+                $this->assertMayAddServices($point, $owner);
+
+                if ($counts === []) {
+                    throw new SaleException('nothing_chosen');
+                }
+                if ($offered->count() !== count($counts) || $offered->contains(fn (ExtraService $service) => ! $service->isAvailable(0))) {
+                    throw new SaleException('event_unavailable');
+                }
+                if ($offered->contains(fn (ExtraService $service) => $counts[$service->id] > $service->allowanceFor($owner))) {
+                    throw new SaleException('service_limit');
+                }
+
+                try {
+                    [$services, $price] = $this->allocation->lockExtraServices($owner->event_id, $counts, enforceCapacity: true);
+                } catch (Exception $e) {
+                    // SeatAllocationService reports capacity with a plain Exception.
+                    throw $e::class === Exception::class ? new SaleException('sold_out', $e->getMessage()) : $e;
+                }
+
+                $booking = Booking::create([
+                    'parent_booking_id' => $owner->id,
+                    'event_id' => $owner->event_id,
+                    'time_slot_id' => $owner->time_slot_id,
+                    'ticket_type_id' => $owner->ticket_type_id,
+                    'event_date' => $owner->event_date,
+                    'quantity' => 0,
+                    'ticket_price' => 0,
+                    'services_price' => $price,
+                    'total_price' => $price,
+                    'locale' => $owner->locale,
+                    'source' => Booking::SOURCE_ACCESS_POINT,
+                    'access_point_id' => $point->id,
+                    'sale_token' => $saleToken,
+                    'created_by' => auth()->id(),
+                    'status' => Booking::STATUS_PENDING,
+                    'ip_address' => request()->ip(),
+                    'user_agent' => request()->userAgent(),
+                ]);
+                foreach ($counts as $id => $count) {
+                    $booking->extraServices()->attach($id, ['quantity' => $count, 'price' => $services[$id]->price]);
+                }
+
+                return $this->settleSale($booking, $payment, $expectedTotal);
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            return Booking::firstWhere('sale_token', $saleToken) ?? throw $e;
+        }
+    }
+
+    /**
+     * The booking behind a scanned ticket or a typed booking reference, if services can be added to it here.
+     *
+     * @throws SaleException
+     */
+    public function findTicketBooking(AccessPoint $point, string $code): Booking
+    {
+        $code = strtoupper(trim($code));
+        $booking = BookingAttendee::where('ticket_number', $code)->first()?->booking
+            ?? Booking::where('booking_reference', $code)->first();
+        $booking = $booking?->parentBooking ?? $booking ?? throw new SaleException('ticket_not_found');
+
+        $this->assertMayAddServices($point, $booking);
+
+        return $booking;
+    }
+
+    private function assertMayAddServices(AccessPoint $point, Booking $booking): void
+    {
+        $point = AccessPoint::active()->find($point->id) ?? throw new SaleException('inactive_point');
+        $event = Event::published()->find($booking->event_id);
+
+        throw_if($point->event_id && $point->event_id !== $booking->event_id, new SaleException('ticket_other_event'));
+        throw_if(! $event || $event->isTimeRental() || $booking->parent_booking_id, new SaleException('event_unavailable'));
+        throw_unless(in_array($booking->status, [Booking::STATUS_CONFIRMED, Booking::STATUS_CHECKED_IN], true), new SaleException('ticket_not_confirmed'));
+        throw_unless($booking->isValidNow(), new SaleException('ticket_wrong_date'));
+    }
+
+    // Takes the full price and confirms, unless the price is not what the customer was told.
+    private function settleSale(Booking $booking, array $payment, float $expectedTotal, array $channels = []): Booking
+    {
+        $total = round((float) $booking->total_price, 3);
+
+        if ($total !== round($expectedTotal, 3)) {
+            throw new SaleException('price_changed', replace: ['total' => BookingSetting::currencySymbol().' '.number_format($total, 3)]);
+        }
+
+        $rows = $this->salePayments($payment, $total);
+        foreach ($rows as $row) {
+            $booking->payments()->create($row + ['recorded_by' => auth()->id()]);
+        }
+        if ($rows === []) {
+            $booking->update(['payment_status' => 'paid']);
+        }
+
+        $booking->confirm(channels: $channels);
+
+        return $booking;
     }
 
     // The latest card payment with this reference, to warn staff about a reused receipt.

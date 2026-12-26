@@ -33,6 +33,13 @@ return [
     ],
 
     'errors' => [
+        'ticket_not_found' => 'No ticket or booking has this number. Check it and try again.',
+        'ticket_not_confirmed' => 'This booking is not confirmed, or it was cancelled or refunded.',
+        'ticket_wrong_date' => 'This ticket is not for today.',
+        'ticket_other_event' => 'This ticket is for an event that is not sold at this access point.',
+        'service_limit' => 'Each ticket can have one of each service. This booking already has some.',
+        'nothing_chosen' => 'Add at least one service.',
+        'later_sales' => 'Services were bought later with this ticket. Refund them first: :references',
         'price_changed' => 'The price has changed. The new total is :total. Check it with the customer, then confirm again.',
         'reference_required' => 'Enter the Visa reference number from the receipt.',
         'invalid_split' => 'The cash part must be more than zero and less than the total.',
@@ -48,6 +55,20 @@ return [
     ],
 
     'sale' => [
+        'new_tickets' => 'New tickets',
+        'has_ticket' => 'Already has a ticket',
+        'ticket_code' => 'Scan the ticket or type its number',
+        'ticket_code_hint' => 'The booking reference works too.',
+        'find' => 'Find',
+        'other_ticket' => 'Another ticket',
+        'their_tickets' => 'Tickets: :count',
+        'has_already' => 'Has :count',
+        'no_more' => 'Has one for every ticket',
+        'no_services' => 'This event has no extra service on sale.',
+        'pick_services' => 'Add services to start the order.',
+        'added' => 'Services added',
+        'same_qr' => 'No new ticket is needed. The customer shows the ticket they already have.',
+        'added_to' => 'Added to :reference',
         'title' => 'Sell tickets',
         'signed_in' => ':name, signed in',
         'my_cash' => 'My cash today',
@@ -147,6 +168,8 @@ return [
             'passport_number' => 'Passport number',
         ],
         'missing' => [
+            'scan' => 'Scan the ticket first',
+            'service' => 'Add a service',
             'event' => 'Choose an event',
             'time' => 'Choose a time',
             'ticket' => 'Add a ticket',

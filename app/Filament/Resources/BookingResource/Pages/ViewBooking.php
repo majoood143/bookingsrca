@@ -98,8 +98,8 @@ class ViewBooking extends ViewRecord
                 ->label(__('booking.actions.cancel_booking'))
                 ->icon('heroicon-o-x-circle')
                 ->color('danger')
-                ->action(function () {
-                    $this->record->cancel('admin');
+                ->action(function (Action $action) {
+                    BookingResource::closeOrExplain($action, fn () => $this->record->cancel('admin'));
                     Notification::make()
                         ->success()
                         ->title(__('booking.notifications.booking_cancelled'))
@@ -117,8 +117,8 @@ class ViewBooking extends ViewRecord
                         ->label(__('booking.modals.refund_reason'))
                         ->rows(2),
                 ])
-                ->action(function (array $data) {
-                    $this->record->refund($data['reason'] ?? null);
+                ->action(function (array $data, Action $action) {
+                    BookingResource::closeOrExplain($action, fn () => $this->record->refund($data['reason'] ?? null));
                     Notification::make()
                         ->success()
                         ->title(__('booking.notifications.booking_refunded'))

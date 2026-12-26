@@ -60,7 +60,14 @@
         <main class="sell">
             {{-- Once sold, the choices wait for the next customer. --}}
             <div @if ($bookingId) inert class="waiting" @endif>
-                <section>
+                <div class="ways">
+                    <button type="button" wire:click="$set('hasTicket', false)" aria-pressed="{{ $hasTicket ? 'false' : 'true' }}">{{ __('access_point.sale.new_tickets') }}</button>
+                    <button type="button" wire:click="$set('hasTicket', true)" aria-pressed="{{ $hasTicket ? 'true' : 'false' }}">{{ __('access_point.sale.has_ticket') }}</button>
+                </div>
+                @if ($hasTicket)
+                    @include('filament.pages.access-point-sale.has-ticket')
+                @else
+                <section wire:key="new-event">
                     <h2>{{ __('access_point.sale.event') }}</h2>
                     @if ($this->events->isEmpty())
                         <p class="panel">{{ __('access_point.sale.no_events') }}</p>
@@ -103,29 +110,9 @@
                         @endif
                     </section>
 
-                    @foreach ([
-                        ['tickets', $this->ticketTypes, $quantities, 'changeQuantity', null],
-                        ['extras', $this->extraServices, $services, 'changeService', $this->ticketCount()],
-                    ] as [$heading, $items, $counts, $action, $max])
-                        @if ($items->isNotEmpty())
-                            <section>
-                                <h2>{{ __("access_point.sale.{$heading}") }}</h2>
-                                <div class="rows">
-                                    @foreach ($items as $item)
-                                        @php $count = (int) ($counts[$item->id] ?? 0); @endphp
-                                        <div @class(['row', 'on' => $count > 0]) wire:key="{{ $heading }}-{{ $item->id }}">
-                                            <p>{{ $item->name }}<small class="price"><bdi dir="ltr">@include('partials.currency-amount', ['amount' => $item->price, 'free' => true])</bdi></small></p>
-                                            <div class="step">
-                                                <button type="button" wire:click="{{ $action }}({{ $item->id }}, -1)" @disabled($count === 0) aria-label="{{ __('access_point.sale.remove', ['name' => $item->name]) }}">−</button>
-                                                <output class="num">{{ $count }}</output>
-                                                <button type="button" wire:click="{{ $action }}({{ $item->id }}, 1)" @disabled($max !== null && $count >= $max) aria-label="{{ __('access_point.sale.add', ['name' => $item->name]) }}">+</button>
-                                            </div>
-                                        </div>
-                                    @endforeach
-                                </div>
-                            </section>
-                        @endif
-                    @endforeach
+                    @include('filament.pages.access-point-sale.items', ['heading' => 'tickets', 'items' => $this->ticketTypes, 'counts' => $quantities, 'action' => 'changeQuantity'])
+                    @include('filament.pages.access-point-sale.items', ['heading' => 'extras', 'items' => $this->extraServices, 'counts' => $services, 'action' => 'changeService'])
+                @endif
                 @endif
             </div>
 

@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Exceptions\SaleException;
 use App\Jobs\GenerateAttendeeTicketAssets;
 use App\Jobs\SendBookingAlert;
 use App\Jobs\SendBookingTickets;
@@ -76,6 +77,7 @@ class Booking extends Model
         'kiosk_id',
         'access_point_id',
         'sale_token',
+        'parent_booking_id',
         'status',
         'confirmed_at',
         'cancelled_at',
@@ -238,6 +240,28 @@ class Booking extends Model
         return $this->belongsTo(AccessPoint::class);
     }
 
+    // Services sold later to someone who already had a ticket are a booking of their own, without
+    // tickets, that points at the booking with the ticket: see StaffBookingService::addServices().
+    public function parentBooking()
+    {
+        return $this->belongsTo(self::class, 'parent_booking_id');
+    }
+
+    public function laterSales()
+    {
+        return $this->hasMany(self::class, 'parent_booking_id');
+    }
+
+    // Their money is returned first, by hand: closing this booking would make them useless.
+    private function assertNoLaterSales(): void
+    {
+        $open = $this->laterSales()->whereIn('status', [self::STATUS_CONFIRMED, self::STATUS_CHECKED_IN])->pluck('booking_reference');
+
+        if ($open->isNotEmpty()) {
+            throw new SaleException('later_sales', replace: ['references' => $open->implode(', ')]);
+        }
+    }
+
     public function promoCode()
     {
         return $this->belongsTo(PromoCode::class);
@@ -248,10 +272,10 @@ class Booking extends Model
         return $this->hasMany(PaymentGatewayLog::class)->latest();
     }
 
-    // Bookings that take up seats: confirmed, plus pending ones still awaiting payment.
+    // Bookings that take up seats: confirmed or checked in, plus pending ones still awaiting payment.
     public function scopeHoldingCapacity($query)
     {
-        return $query->where(fn ($q) => $q->where('status', self::STATUS_CONFIRMED)
+        return $query->where(fn ($q) => $q->whereIn('status', [self::STATUS_CONFIRMED, self::STATUS_CHECKED_IN])
             ->orWhere(fn ($q) => $q->where('status', self::STATUS_PENDING)->where('payment_status', '!=', 'failed')));
     }
 
@@ -357,7 +381,7 @@ class Booking extends Model
             ->pluck('aggregate', 'ticket_type_id');
 
         if ($counts->isEmpty()) {
-            $counts = collect([$this->ticket_type_id => $this->quantity]);
+            $counts = collect([$this->ticket_type_id => $this->quantity])->filter();
         }
 
         foreach ($counts as $typeId => $count) {
@@ -368,6 +392,11 @@ class Booking extends Model
     // $channels limits it to 'message' (WhatsApp / SMS) and/or 'email'; null sends every enabled one.
     public function sendConfirmationNotifications(?array $channels = null): void
     {
+        // Services sold later have no tickets of their own.
+        if ($this->attendees->isEmpty()) {
+            return;
+        }
+
         $email = in_array('email', $channels ?? ['email'], true);
         $message = in_array('message', $channels ?? ['message'], true);
 
@@ -468,6 +497,10 @@ class Booking extends Model
                 throw new Exception(__('booking.reschedule.rental'));
             }
 
+            if ($booking->parent_booking_id) {
+                throw new Exception(__('booking.reschedule.later_sale'));
+            }
+
             $slot = TimeSlot::where('event_id', $booking->event_id)->lockForUpdate()->find($timeSlotId);
 
             if (! $slot || $slot->id === $booking->time_slot_id || ! $slot->isAvailable($booking->quantity)) {
@@ -481,6 +514,7 @@ class Booking extends Model
             }
 
             $booking->update(['time_slot_id' => $slot->id, 'event_date' => $slot->date]);
+            $booking->laterSales()->update(['time_slot_id' => $slot->id, 'event_date' => $slot->date]);
 
             $booking->rebuildTicketPdfs();
             $this->setRawAttributes($booking->getAttributes(), true);
@@ -488,8 +522,11 @@ class Booking extends Model
         });
     }
 
+    /** @throws SaleException while services sold later to its tickets are not refunded */
     public function cancel(?string $source = null)
     {
+        $this->assertNoLaterSales();
+
         if ($this->status === 'confirmed') {
             $this->heldSlots()->each->decrement('current_bookings', $this->quantity);
             $this->adjustTicketTypeSold(-1);
@@ -517,11 +554,16 @@ class Booking extends Model
             && in_array($this->cancellation_source, ['customer', 'expired', 'gateway'], true);
     }
 
-    // False when it was refunded already: nobody should hand the money back twice.
+    /**
+     * False when it was refunded already: nobody should hand the money back twice.
+     *
+     * @throws SaleException while services sold later to its tickets are not refunded
+     */
     public function refund(?string $reason = null): bool
     {
         return DB::transaction(function () use ($reason) {
             $booking = static::lockForUpdate()->findOrFail($this->id);
+            $booking->assertNoLaterSales();
 
             if ($booking->status === self::STATUS_CONFIRMED) {
                 $booking->heldSlots()->each->decrement('current_bookings', $booking->quantity);

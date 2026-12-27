@@ -88,6 +88,15 @@ class CopyAttendeeDetailsTest extends TestCase
             ->assertSet('attendees.1.nationality', '');
     }
 
+    public function test_a_phone_needs_a_country_we_can_tell(): void
+    {
+        $this->attendeeStep()
+            ->set('attendees.0.phone', '0441234567')->call('goToPaymentStep')
+            ->assertHasErrors('attendees.0.phone')->assertSee(__('event_booking.step5.phone_invalid'))
+            ->set('attendees.0.phone', '050 123 4567')->call('goToPaymentStep')->assertHasNoErrors('attendees.0.phone')
+            ->set('attendees.0.phone', '9123 4567')->call('goToPaymentStep')->assertHasNoErrors('attendees.0.phone');
+    }
+
     public function test_only_the_events_chosen_visible_fields_are_copied(): void
     {
         // Passport number is hidden by default, so it must be ignored.

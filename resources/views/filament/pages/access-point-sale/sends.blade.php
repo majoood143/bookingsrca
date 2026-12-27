@@ -7,7 +7,7 @@
     @if ($status === \App\Models\Booking::SEND_FAILED)
         <p class="note bad who" role="alert"><span>{{ __('access_point.sale.send_failed', ['to' => $to]) }}</span>
             @if (in_array($channel, $this->offeredChannels(), true))
-                <button type="button" class="small" wire:click="resend({{ $sale->id }}, ['{{ $channel }}'])" wire:loading.attr="disabled">{{ __('access_point.sale.send_again') }}</button>
+                <button type="button" class="small" wire:click="resend({{ $sale->id }}, ['{{ $channel }}'])" wire:loading.attr="disabled"><x-heroicon-o-arrow-path aria-hidden="true" />{{ __('access_point.sale.send_again') }}</button>
             @endif
         </p>
     @elseif ($status)

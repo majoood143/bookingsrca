@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Booking;
 use App\Models\BookingAttendee;
 use App\Models\Event;
+use App\Models\ExtraService;
 use App\Models\TicketType;
 use App\Models\TimeSlot;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -83,6 +84,26 @@ class BookingSuccessPageTest extends TestCase
         $attendee->refresh()->update(['pdf_path' => 'tickets/x.pdf']);
         $this->get(route('booking.success', $booking->booking_reference))
             ->assertSee('tickets/x.pdf', false)
-            ->assertDontSee('data-pending', false);
+            ->assertDontSee('data-pending', false)
+            ->assertDontSee(__('event_booking.email.extra_services'));
+
+        // Services belong to the booking: listed with their count, and shared once it has several tickets.
+        $service = fn (string $name) => ExtraService::create([
+            'event_id' => $event->id,
+            'name' => ['en' => $name, 'ar' => $name],
+            'description' => ['en' => '', 'ar' => ''],
+            'price' => 2,
+            'is_active' => true,
+        ]);
+        $booking->extraServices()->attach($service('Circus')->id, ['quantity' => 2, 'price' => 2]);
+        $service('Unbought ride');
+        $this->get(route('booking.success', $booking->booking_reference))
+            ->assertSeeInOrder([__('event_booking.email.extra_services'), 'Circus', '× 2'])
+            ->assertDontSee('Unbought ride')
+            ->assertDontSee(__('event_booking.success.services_shared'));
+
+        $attendee->replicate(['ticket_number', 'qr_code', 'pdf_path'])->save();
+        $this->get(route('booking.success', $booking->booking_reference))
+            ->assertSee(__('event_booking.success.services_shared'));
     }
 }

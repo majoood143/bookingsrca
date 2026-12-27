@@ -42,6 +42,8 @@ class AccessPointSale extends Page
 
     private const SESSION_KEY = 'access_point_id';
 
+    private const SALES_STEP = 20;
+
     // Asked per ticket when the event's kiosk settings require them. Photo uploads are not taken here.
     private const PERSONAL_FIELDS = [
         'date_of_birth' => ['date', 'before_or_equal:today'],
@@ -69,6 +71,9 @@ class AccessPointSale extends Page
 
     // Shows today's sales instead of the order.
     public bool $recent = false;
+
+    #[Locked]
+    public int $salesShown = self::SALES_STEP;
 
     // "Already has a ticket": sells only services, to the booking whose ticket was scanned.
     public bool $hasTicket = false;
@@ -501,8 +506,9 @@ class AccessPointSale extends Page
         return $this->method === 'cash' ? null : StaffBookingService::bookingWithReference($this->reference)?->booking_reference;
     }
 
+    // Kept for a minute: every tap redraws the page, and a sale or refund made here clears it.
     /** @return array{cash: float, visa: float} what this person holds from today */
-    #[Computed]
+    #[Computed(persist: true, seconds: 60)]
     public function myMoney(): array
     {
         $row = app(StaffCollections::class)->between(today(), today()->endOfDay(), auth()->id())->first();
@@ -815,11 +821,15 @@ class AccessPointSale extends Page
             );
     }
 
-    // shortcut: the latest 100, add a search if one access point sells more in a day.
-    /** @return Collection<int, Booking> */
+    public function showMoreSales(): void
+    {
+        $this->salesShown += self::SALES_STEP;
+    }
+
+    /** @return Collection<int, Booking> one more than is shown, when there are more */
     public function recentSales(): Collection
     {
-        return $this->salesInReach()->with(['event', 'attendees.ticketType', 'extraServices', 'parentBooking.attendees', 'payments', 'createdBy'])->latest('id')->limit(100)->get();
+        return $this->salesInReach()->with(['event', 'timeSlot', 'attendees.ticketType', 'extraServices', 'laterSales.extraServices', 'parentBooking.attendees', 'payments', 'createdBy'])->latest('id')->limit($this->salesShown + 1)->get();
     }
 
     private function openSale(int $bookingId): Booking

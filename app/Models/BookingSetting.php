@@ -50,7 +50,8 @@ class BookingSetting extends Model
      */
     public static function get(string $key, $default = null)
     {
-        return Cache::remember("booking_setting_{$key}", 3600, function () use ($key, $default) {
+        // Memoized: the cache is a database table here, and one page reads the same setting many times.
+        return Cache::memo()->remember("booking_setting_{$key}", 3600, function () use ($key, $default) {
             $setting = self::where('key', $key)->first();
 
             if (! $setting) {
@@ -75,7 +76,7 @@ class BookingSetting extends Model
             ['value' => $value]
         );
 
-        Cache::forget("booking_setting_{$key}");
+        Cache::memo()->forget("booking_setting_{$key}");
     }
 
     /**
@@ -153,7 +154,7 @@ class BookingSetting extends Model
      */
     public static function currencyIconDataUri(): ?string
     {
-        $path = self::get('currency_icon');
+        $path = self::get('currency_icon', '');
 
         if (! $path || ! Storage::disk('public')->exists($path)) {
             return null;
@@ -184,7 +185,7 @@ class BookingSetting extends Model
     public static function clearCache(): void
     {
         foreach (self::getCacheKeys() as $key) {
-            Cache::forget("booking_setting_{$key}");
+            Cache::memo()->forget("booking_setting_{$key}");
         }
     }
 

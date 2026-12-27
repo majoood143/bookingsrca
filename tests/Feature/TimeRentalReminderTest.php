@@ -57,7 +57,7 @@ class TimeRentalReminderTest extends TestCase
     public function test_reminder_sent_once_within_window(): void
     {
         $booking = $this->book('18:00');
-        $this->expectSends(1, fn ($to, $message, $type) => $to === '+96891234567'
+        $this->expectSends(1, fn ($to, $message, $type) => $to === '96891234567'
             && $type === 'booking_reminder'
             && str_contains($message, 'ملعب بادل 1')
             && str_contains($message, '10.500'));

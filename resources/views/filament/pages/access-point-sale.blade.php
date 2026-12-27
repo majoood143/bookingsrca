@@ -8,12 +8,13 @@
 <div class="aps" dir="{{ $rtl ? 'rtl' : 'ltr' }}" lang="{{ app()->getLocale() }}"
     style="--brand: {{ BookingSetting::get('primary_color', '#05602b') }}; --leaf: {{ BookingSetting::get('secondary_color', '#0da74c') }}">
     @vite('resources/css/access-point.css')
+    <div class="progress" wire:loading.delay aria-hidden="true"></div>
 
     <header>
         <div class="gate">
             @if ($this->point)
                 @if ($this->accessPoints->count() > 1)
-                    <button type="button" wire:click="chooseAccessPoint(null)" title="{{ __('access_point.sale.change_point') }}"><b>{{ $this->point->name }}</b></button>
+                    <button type="button" wire:click="chooseAccessPoint(null)" title="{{ __('access_point.sale.change_point') }}"><b>{{ $this->point->name }} <x-heroicon-o-chevron-up-down aria-hidden="true" /></b></button>
                 @else
                     <b>{{ $this->point->name }}</b>
                 @endif
@@ -28,11 +29,11 @@
         </div>
         <nav class="nav">
             @if ($this->point)
-                <button type="button" wire:click="$set('recent', false)" aria-pressed="{{ $recent ? 'false' : 'true' }}">{{ __('access_point.sale.sell') }}</button>
-                <button type="button" wire:click="$set('recent', true)" aria-pressed="{{ $recent ? 'true' : 'false' }}">{{ __('access_point.sale.recent') }}</button>
+                <button type="button" wire:click="$set('recent', false)" aria-pressed="{{ $recent ? 'false' : 'true' }}"><x-heroicon-o-ticket aria-hidden="true" />{{ __('access_point.sale.sell') }}</button>
+                <button type="button" wire:click="$set('recent', true)" aria-pressed="{{ $recent ? 'true' : 'false' }}"><x-heroicon-o-clock aria-hidden="true" />{{ __('access_point.sale.recent') }}</button>
             @endif
-            <button type="button" wire:click="switchLanguage('{{ $rtl ? 'en' : 'ar' }}')" lang="{{ $rtl ? 'en' : 'ar' }}">{{ $rtl ? 'English' : 'العربية' }}</button>
-            <a class="home" href="{{ filament()->getUrl() }}">{{ __('access_point.sale.admin') }}</a>
+            <button type="button" wire:click="switchLanguage('{{ $rtl ? 'en' : 'ar' }}')" lang="{{ $rtl ? 'en' : 'ar' }}" class="brief"><x-heroicon-o-language aria-hidden="true" /><span>{{ $rtl ? 'English' : 'العربية' }}</span></button>
+            <a class="home brief" href="{{ filament()->getUrl() }}"><x-heroicon-o-squares-2x2 aria-hidden="true" /><span>{{ __('access_point.sale.admin') }}</span></a>
         </nav>
     </header>
 
@@ -57,18 +58,23 @@
     @elseif ($recent)
         @include('filament.pages.access-point-sale.recent')
     @else
-        <main class="sell">
+        <main class="sell" x-data="{ paying: false }">
             {{-- Once sold, the choices wait for the next customer. --}}
             <div @if ($bookingId) inert class="waiting" @endif>
                 <div class="ways">
-                    <button type="button" wire:click="$set('hasTicket', false)" aria-pressed="{{ $hasTicket ? 'false' : 'true' }}">{{ __('access_point.sale.new_tickets') }}</button>
-                    <button type="button" wire:click="$set('hasTicket', true)" aria-pressed="{{ $hasTicket ? 'true' : 'false' }}">{{ __('access_point.sale.has_ticket') }}</button>
+                    <button type="button" wire:click="$set('hasTicket', false)" aria-pressed="{{ $hasTicket ? 'false' : 'true' }}"><x-heroicon-o-ticket aria-hidden="true" />{{ __('access_point.sale.new_tickets') }}</button>
+                    <button type="button" wire:click="$set('hasTicket', true)" aria-pressed="{{ $hasTicket ? 'true' : 'false' }}"><x-heroicon-o-qr-code aria-hidden="true" />{{ __('access_point.sale.has_ticket') }}</button>
                 </div>
                 @if ($hasTicket)
                     @include('filament.pages.access-point-sale.has-ticket')
                 @else
                 <section wire:key="new-event">
-                    <h2>{{ __('access_point.sale.event') }}</h2>
+                    <div class="head">
+                        <h2>{{ __('access_point.sale.event') }}</h2>
+                        @if ($this->shareUrl && ! $sharing)
+                            <button type="button" class="small share-open" wire:click="openShare"><x-heroicon-o-share aria-hidden="true" />{{ __('access_point.sale.share') }}</button>
+                        @endif
+                    </div>
                     @if ($this->events->isEmpty())
                         <p class="panel">{{ __('access_point.sale.no_events') }}</p>
                     @endif
@@ -79,7 +85,7 @@
                             </button>
                         @endforeach
                     </div>
-                    @if ($this->shareUrl)
+                    @if ($this->shareUrl && $sharing)
                         @include('filament.pages.access-point-sale.share')
                     @endif
                 </section>
@@ -117,14 +123,17 @@
             </div>
 
             @include('filament.pages.access-point-sale.ticket')
-        </main>
 
-        @unless ($bookingId)
-            <div class="mbar">
-                <span dir="ltr">@include('partials.currency-amount', ['amount' => $this->total()])</span>
-                <a href="#stub">{{ __('access_point.sale.to_payment') }}</a>
-            </div>
-        @endunless
+            {{-- Phones: the order at a glance until the confirm button itself is on screen. --}}
+            @unless ($bookingId)
+                @php $chosenSlot = $hasTicket || $this->event?->dates_only ? null : $this->slots->firstWhere('id', $slotId); @endphp
+                <div class="mbar" x-show="! paying">
+                    <span><bdi dir="ltr">@include('partials.currency-amount', ['amount' => $this->total()])</bdi>
+                        @if ($chosenSlot)<small><bdi>{{ \Illuminate\Support\Carbon::parse($date)->format('d/m') }}</bdi> <bdi>{{ $chosenSlot->getTimeRange() }}</bdi></small>@endif</span>
+                    <a href="#stub"><x-heroicon-o-arrow-down aria-hidden="true" />{{ __('access_point.sale.to_payment') }}</a>
+                </div>
+            @endunless
+        </main>
     @endif
 
     <x-filament-actions::modals />

@@ -50,7 +50,7 @@ return [
         'first_name' => 'Enter first name',
         'last_name' => 'Enter last name',
         'email' => 'attendee@example.com',
-        'phone' => '+1234567890',
+        'phone' => '+968 / +971',
         'date' => 'Select date',
         'gender' => 'Select gender',
         'nationality' => 'Select your country',
@@ -260,6 +260,7 @@ return [
     'actions' => [
         'new_booking' => 'New Booking',
         'export' => 'Export to Excel',
+        'whatsapp_chat' => 'Open WhatsApp chat',
         'resend_tickets' => 'Resend Tickets',
         'download_pdf' => 'Download PDF',
         'print_receipt' => 'Print Receipt',
@@ -283,6 +284,7 @@ return [
     ],
 
     'tooltips' => [
+        'whatsapp_chat' => 'Opens the chat with the ticket message ready to send',
         'resend_tickets' => 'Resend all tickets in a single email to the first attendee',
         'download_pdf' => 'Download booking summary as PDF',
         'print_receipt' => 'Queue a thermal-printed receipt for this booking — the on-site print agent will print it shortly',
@@ -536,5 +538,6 @@ return [
         'link' => 'Open',
     ],
 
-    'ticket_message' => "Your booking :reference is confirmed.\n:event\n:date, :time\nYour tickets: :link",
+    'ticket_message' => "Your booking :reference is confirmed.\n:event\n:date, :time:services\nYour tickets: :link",
+    'ticket_message_services' => 'Extra services: :services',
 ];

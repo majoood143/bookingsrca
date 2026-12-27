@@ -180,7 +180,8 @@ class BookingResource extends Resource
                                             ->label(__('booking.fields.phone'))
                                             ->tel()
                                             ->maxLength(20)
-                                            ->placeholder(__('booking.placeholders.phone')),
+                                            ->placeholder(__('booking.placeholders.phone'))
+                                            ->helperText(__('event_booking.step5.phone_hint')),
                                     ]),
 
                                 Grid::make(3)
@@ -472,9 +473,21 @@ class BookingResource extends Resource
                 && (auth()->user()?->can('update', $record) ?? false));
     }
 
+    public static function whatsappAction(): Action
+    {
+        return Action::make('whatsapp_chat')
+            ->label(__('booking.actions.whatsapp_chat'))
+            ->icon('heroicon-o-chat-bubble-left-right')
+            ->color('success')
+            ->url(fn (Booking $record) => $record->whatsappUrl(), shouldOpenInNewTab: true)
+            ->visible(fn (Booking $record) => $record->whatsappUrl() !== null)
+            ->tooltip(__('booking.tooltips.whatsapp_chat'));
+    }
+
     public static function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(fn ($query) => $query->with(['event', 'attendees', 'timeSlot', 'timeSlots', 'extraServices', 'laterSales.extraServices']))
             ->columns([
                 TextColumn::make('booking_reference')
                     ->label(__('booking.columns.reference'))
@@ -705,6 +718,8 @@ class BookingResource extends Resource
                 ActionGroup::make([
                     ViewAction::make(),
                     EditAction::make(),
+
+                    self::whatsappAction(),
 
                     Action::make('resend_tickets')
                         ->label(__('booking.actions.resend_tickets'))

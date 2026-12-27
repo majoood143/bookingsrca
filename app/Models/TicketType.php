@@ -115,6 +115,6 @@ class TicketType extends Model
             return false;
         }
 
-        return $this->getRemainingQuantity() >= $quantity;
+        return $quantity <= 0 || $this->getRemainingQuantity() >= $quantity;
     }
 }

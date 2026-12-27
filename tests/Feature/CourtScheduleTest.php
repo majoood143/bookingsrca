@@ -93,7 +93,7 @@ class CourtScheduleTest extends TestCase
             ->test(CourtSchedule::class)
             ->set('date', $this->date)
             ->assertSee('Ali Said')
-            ->assertSee('+96891234567')
+            ->assertSee('96891234567')
             ->assertSee('21.000');
     }
 

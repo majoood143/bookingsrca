@@ -154,6 +154,6 @@ class ExtraService extends Model
 
     public function isAvailable($quantity = 1)
     {
-        return $this->is_active && $this->getRemainingQuantity() >= $quantity;
+        return $this->is_active && ($quantity <= 0 || $this->getRemainingQuantity() >= $quantity);
     }
 }

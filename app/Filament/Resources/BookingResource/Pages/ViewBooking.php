@@ -92,6 +92,8 @@ class ViewBooking extends ViewRecord
                 ->modalSubmitActionLabel(__('booking.modals.confirm_payment_submit'))
                 ->visible(fn () => $this->record->status === 'pending'),
 
+            BookingResource::whatsappAction(),
+
             BookingResource::rescheduleAction(),
 
             Action::make('cancel')

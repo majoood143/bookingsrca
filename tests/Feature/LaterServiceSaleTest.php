@@ -5,12 +5,19 @@ namespace Tests\Feature;
 use App\Exceptions\SaleException;
 use App\Filament\Pages\AccessPointSale;
 use App\Filament\Pages\ServiceCheckIn;
+use App\Filament\Resources\BookingResource\Pages\ListBookings;
 use App\Filament\Resources\BookingResource\Pages\ViewBooking;
+use App\Jobs\SendTicketMessage;
+use App\Mail\AllTickets;
+use App\Mail\BookingConfirmation;
+use App\Mail\IndividualTicket;
 use App\Models\AccessPoint;
 use App\Models\Booking;
 use App\Models\BookingSetting;
 use App\Models\ServiceEntry;
 use App\Models\User;
+use App\Services\Messaging\CustomerMessenger;
+use App\Services\Messaging\MessageResult;
 use App\Services\StaffBookingService;
 use App\Services\StaffCollections;
 use Filament\Facades\Filament;
@@ -61,6 +68,73 @@ class LaterServiceSaleTest extends TestCase
         return app(StaffBookingService::class)->addServices(
             $point ?? $this->counter, $entry, [$this->guide->id => $count], $payment, $expected, $token ?? (string) Str::uuid(),
         );
+    }
+
+    public function test_every_confirmation_lists_the_services_and_how_many(): void
+    {
+        BookingSetting::set('ticket_message_enabled', 'true');
+        $this->guide->update(['name' => ['en' => 'Guide', 'ar' => 'مرشد']]);
+
+        foreach (['en' => 'Guide × 2', 'ar' => 'مرشد × 2'] as $locale => $label) {
+            $entry = $this->entry(tickets: 2, guides: 1);
+            $entry->attendees->each->update(['phone' => '96891234567']);
+            $entry->update(['locale' => $locale]);
+            $plain = $this->entry(tickets: 1);
+            $plain->attendees->each->update(['phone' => '96891234567']);
+            $plain->update(['locale' => $locale]);
+            $this->add($entry);
+
+            app()->setLocale($locale);
+            $entry = $entry->fresh();
+            $shared = __('event_booking.success.services_shared');
+            foreach ([new AllTickets($entry), new BookingConfirmation($entry), new IndividualTicket($entry->attendees->first())] as $mail) {
+                $mail->assertSeeInHtml($label);
+                $mail->assertSeeInHtml($shared);
+            }
+            $pdf = fn (Booking $booking) => view('tickets.individual', ['attendee' => $booking->attendees->first(), 'booking' => $booking, 'qrCode' => null, 'headerBg' => null, 'locale' => $locale])->render();
+            $this->assertStringContainsString($label, $pdf($entry));
+            $this->assertStringContainsString($shared, $pdf($entry));
+            $this->assertStringNotContainsString($shared, $pdf($plain->fresh()));
+            app()->setLocale('en');
+
+            $texts = collect();
+            $messenger = $this->mock(CustomerMessenger::class, fn ($mock) => $mock->shouldReceive('send')->twice()
+                ->andReturnUsing(function ($to, $text) use ($texts) {
+                    $texts->push($text);
+
+                    return new MessageResult(true, MessageResult::SMS);
+                }));
+            (new SendTicketMessage($entry->id))->handle($messenger);
+            (new SendTicketMessage($plain->id))->handle($messenger);
+            $this->assertStringContainsString("\n".__('booking.ticket_message_services', ['services' => $label], $locale)."\n", $texts[0]);
+            $this->assertStringNotContainsString(__('booking.ticket_message_services', ['services' => ''], $locale), $texts[1]);
+            $this->assertStringNotContainsString(':services', $texts[1]);
+        }
+    }
+
+    public function test_the_whatsapp_chat_opens_with_the_ticket_message(): void
+    {
+        $entry = $this->entry(tickets: 1, guides: 1);
+        $this->assertNull($entry->fresh()->whatsappUrl());
+
+        $entry->attendees->first()->update(['phone' => '050 123 4567']);
+        $this->assertSame('971501234567', $entry->attendees()->first()->phone);
+
+        $url = $entry->fresh()->whatsappUrl();
+        $this->assertStringStartsWith('https://wa.me/971501234567?text=', $url);
+        $text = rawurldecode(explode('text=', $url)[1]);
+        foreach ([$entry->booking_reference, 'Fort Night', 'Guide × 1', route('booking.success', $entry->booking_reference)] as $detail) {
+            $this->assertStringContainsString($detail, $text);
+        }
+        $this->assertStringContainsString($entry->booking_reference, $text);
+
+        $viewer = $this->staff('Viewer', 'ViewAny:Booking', 'View:Booking');
+        $this->actingAs($viewer);
+        Livewire::test(ViewBooking::class, ['record' => $entry->id])->assertActionVisible('whatsapp_chat')->assertActionHasUrl('whatsapp_chat', $url);
+        Livewire::test(ListBookings::class)->assertTableActionHasUrl('whatsapp_chat', $url, $entry);
+
+        $entry->fresh()->cancel();
+        $this->assertNull($entry->fresh()->whatsappUrl());
     }
 
     private function assertRefused(string $reason, callable $sale): void

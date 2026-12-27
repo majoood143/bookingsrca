@@ -113,13 +113,17 @@
             </tr>
         </table>
 
-        @if ($booking->extraServices->count() > 0)
+        @php $services = $booking->boughtServiceLabels(); @endphp
+        @if ($services->isNotEmpty())
             <h3>{{ __('event_booking.email.ticket_extra_services') }}:</h3>
             <ul class="attachments-list">
-                @foreach ($booking->extraServices as $service)
-                    <li>{{ $service->getTranslation('name', $locale) }}</li>
+                @foreach ($services as $service)
+                    <li>{{ $service }}</li>
                 @endforeach
             </ul>
+            @if ($booking->attendees->count() > 1)
+                <p>{{ __('event_booking.success.services_shared') }}</p>
+            @endif
         @endif
 
         <h3>{{ __('event_booking.email.tickets_list_heading') }}</h3>

@@ -1,11 +1,14 @@
-@php $sales = $this->recentSales(); @endphp
+@php
+    $sales = $this->recentSales();
+    $hasMore = $sales->count() > $salesShown;
+@endphp
 <main class="sheet">
     <h2>{{ __('access_point.sale.recent') }}</h2>
     @if ($sales->isEmpty())
         <p class="panel">{{ __('access_point.sale.no_sales') }}</p>
     @else
         <div class="rows">
-            @foreach ($sales as $sale)
+            @foreach ($sales->take($salesShown) as $sale)
                 @php
                     $contact = ($sale->parentBooking ?? $sale)->attendees->first();
                     $open = $sale->status === \App\Models\Booking::STATUS_CONFIRMED;
@@ -23,17 +26,20 @@
                         <div class="act">
                             @unless ($sale->parentBooking)
                             @if ($this->canPrint())
-                                <button type="button" wire:click="reprint({{ $id }})" wire:loading.attr="disabled">{{ __('access_point.sale.reprint') }}</button>
+                                <button type="button" wire:click="reprint({{ $id }})" wire:loading.attr="disabled"><x-heroicon-o-printer aria-hidden="true" />{{ __('access_point.sale.reprint') }}</button>
                             @endif
                             @foreach ($this->offeredChannels() as $channel)
                                 @if (filled($contact?->{$this::CONTACT[$channel]}))
-                                    <button type="button" wire:click="resend({{ $id }}, ['{{ $channel }}'])" wire:loading.attr="disabled">{{ __('access_point.sale.resend', ['channel' => __("access_point.sale.{$channel}")]) }}</button>
+                                    <button type="button" wire:click="resend({{ $id }}, ['{{ $channel }}'])" wire:loading.attr="disabled">@if ($channel === 'email')<x-heroicon-o-envelope aria-hidden="true" />@else<x-heroicon-o-chat-bubble-left-right aria-hidden="true" />@endif{{ __('access_point.sale.resend', ['channel' => __("access_point.sale.{$channel}")]) }}</button>
                                 @endif
                             @endforeach
-                            <button type="button" x-on:click="fix = ! fix" x-bind:aria-expanded="fix">{{ __('access_point.sale.correct') }}</button>
+                            @if ($chat = $sale->whatsappUrl())
+                                <a class="small" href="{{ $chat }}" target="_blank" rel="noopener"><x-heroicon-o-chat-bubble-left-right aria-hidden="true" />{{ __('booking.actions.whatsapp_chat') }}</a>
+                            @endif
+                            <button type="button" x-on:click="fix = ! fix" x-bind:aria-expanded="fix"><x-heroicon-o-pencil-square aria-hidden="true" />{{ __('access_point.sale.correct') }}</button>
                             @endunless
                             @if ($this->mayRefund())
-                                <button type="button" class="bad" wire:click="mountAction('refund', { booking: {{ $id }} })">{{ __('access_point.sale.refund') }}</button>
+                                <button type="button" class="bad" wire:click="mountAction('refund', { booking: {{ $id }} })"><x-heroicon-o-arrow-uturn-left aria-hidden="true" />{{ __('access_point.sale.refund') }}</button>
                             @endif
                         </div>
                         @php $outside = $sale->event_date->isToday() ? $sale->attendees->where('checked_in', false) : collect(); @endphp
@@ -51,11 +57,14 @@
                                 <label class="f">{{ __("access_point.sale.fields.{$field}") }}<input type="{{ $type }}" autocomplete="off" maxlength="255" @if ($field !== 'name') dir="ltr" @endif x-model="form.{{ $field }}">
                                     @error("fix.{$id}.{$field}") <span class="err" role="alert">{{ $message }}</span> @enderror</label>
                             @endforeach
-                            <button type="submit" class="small save" wire:loading.attr="disabled">{{ __('access_point.sale.save') }}</button>
+                            <button type="submit" class="small save" wire:loading.attr="disabled"><x-heroicon-o-check aria-hidden="true" />{{ __('access_point.sale.save') }}</button>
                         </form>
                     @endif
                 </div>
             @endforeach
         </div>
+        @if ($hasMore)
+            <button type="button" class="small more" wire:click="showMoreSales" wire:loading.attr="disabled"><x-heroicon-o-chevron-down aria-hidden="true" />{{ __('access_point.sale.more_sales') }}</button>
+        @endif
     @endif
 </main>

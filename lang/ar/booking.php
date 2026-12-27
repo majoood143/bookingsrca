@@ -50,7 +50,7 @@ return [
         'first_name' => 'أدخل الاسم الأول',
         'last_name' => 'أدخل اسم العائلة',
         'email' => 'attendee@example.com',
-        'phone' => '+1234567890',
+        'phone' => '+968 / +971',
         'date' => 'اختر التاريخ',
         'gender' => 'اختر الجنس',
         'nationality' => 'اختر بلدك',
@@ -260,6 +260,7 @@ return [
     'actions' => [
         'new_booking' => 'حجز جديد',
         'export' => 'تصدير إلى إكسل',
+        'whatsapp_chat' => 'فتح محادثة واتساب',
         'resend_tickets' => 'إعادة إرسال التذاكر',
         'download_pdf' => 'تحميل PDF',
         'print_receipt' => 'طباعة الإيصال',
@@ -283,6 +284,7 @@ return [
     ],
 
     'tooltips' => [
+        'whatsapp_chat' => 'يفتح المحادثة ورسالة التذكرة جاهزة للإرسال',
         'resend_tickets' => 'إعادة إرسال جميع التذاكر في بريد إلكتروني واحد إلى الحاضر الأول',
         'download_pdf' => 'تحميل ملخص الحجز بصيغة PDF',
         'print_receipt' => 'وضع إيصال مطبوع حرارياً لهذا الحجز في قائمة الانتظار — سيقوم وكيل الطباعة الموقعي بطباعته قريباً',
@@ -536,5 +538,6 @@ return [
         'link' => 'فتح الحجز',
     ],
 
-    'ticket_message' => "تم تأكيد حجزك :reference.\n:event\n:date، :time\nتذاكرك: :link",
+    'ticket_message' => "تم تأكيد حجزك :reference.\n:event\n:date، :time:services\nتذاكرك: :link",
+    'ticket_message_services' => 'الخدمات الإضافية: :services',
 ];

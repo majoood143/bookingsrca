@@ -138,13 +138,15 @@
                     <span class="detail-label">{{ __('event_booking.email.quantity') }}</span>
                     <span class="detail-value">{{ $booking->quantity }}</span>
                 </div>
-                @if($booking->extraServices->isNotEmpty())
+                @php $services = $booking->boughtServiceLabels(); @endphp
+                @if($services->isNotEmpty())
                     <div class="detail-row">
                         <span class="detail-label">{{ __('event_booking.email.extra_services') }}</span>
                         <span class="detail-value">
-                            @foreach($booking->extraServices as $service)
-                                {{ $service->getTranslation('name', $locale) }}@if(!$loop->last), @endif
-                            @endforeach
+                            {{ $services->implode(', ') }}
+                            @if($booking->attendees->count() > 1)
+                                <br><small>{{ __('event_booking.success.services_shared') }}</small>
+                            @endif
                         </span>
                     </div>
                 @endif

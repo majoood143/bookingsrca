@@ -289,10 +289,6 @@
             border-bottom: none;
         }
 
-        .svc-qty {
-            color: #9ca3af;
-            font-size: 9px;
-        }
 
         /* ── QR ENTRY STRIP ── */
         .entry-strip {
@@ -507,17 +503,20 @@
         </table>
 
         {{-- Extra Services (full-width, only if present) --}}
-        @if($booking->extraServices->count() > 0)
+        @php $services = $booking->boughtServiceLabels(); @endphp
+        @if($services->isNotEmpty())
         <div style="margin-bottom:14px;">
             <div class="section-label">{{ $t('extra_services') }}</div>
             <ul class="services-list">
-                @foreach($booking->extraServices as $service)
+                @foreach($services as $service)
                 <li>
-                    <strong>{{ $service->getTranslation('name', $lang) }}</strong>
-                    &nbsp;<span class="svc-qty">× {{ $service->pivot->quantity }}</span>
+                    <strong>{{ $service }}</strong>
                 </li>
                 @endforeach
             </ul>
+            @if($booking->attendees->count() > 1)
+            <div style="font-size:9px;">{{ trans('event_booking.success.services_shared', [], $lang) }}</div>
+            @endif
         </div>
         @endif
 

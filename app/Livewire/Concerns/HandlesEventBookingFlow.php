@@ -11,7 +11,9 @@ use App\Models\PromoCode;
 use App\Models\TimeSlot;
 use App\Services\PromoCodeService;
 use App\Services\SeatAllocationService;
+use App\Support\PhoneNumber;
 use Carbon\Carbon;
+use Closure;
 use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -237,7 +239,7 @@ trait HandlesEventBookingFlow
                 ? ($this->requireEmail ? 'required' : 'nullable').'|email|max:255'
                 : 'nullable';
             $rules["attendees.$i.phone"] = $this->showPhone
-                ? [$this->requirePhone ? 'required' : 'nullable', 'string', 'regex:/^\+?\d{7,15}$/']
+                ? [$this->requirePhone ? 'required' : 'nullable', 'string', fn (string $attribute, mixed $value, Closure $fail) => PhoneNumber::normalize($value) ?? $fail(__('event_booking.step5.phone_invalid'))]
                 : 'nullable';
             $rules["attendees.$i.date_of_birth"] = $this->showDateOfBirth
                 ? ($this->requireDateOfBirth ? 'required' : 'nullable')."|date|before_or_equal:today|after_or_equal:{$this->minBirthDate()}"
@@ -271,7 +273,6 @@ trait HandlesEventBookingFlow
             'attendees.*.date_of_birth.date' => __('event_booking.step5.date_of_birth_invalid'),
             'attendees.*.date_of_birth.after_or_equal' => __('event_booking.step5.date_of_birth_max_age', ['age' => $this->maxAttendeeAge]),
             'attendees.*.date_of_birth.before_or_equal' => __('event_booking.step5.date_of_birth_future'),
-            'attendees.*.phone.regex' => __('event_booking.step5.phone_invalid'),
         ];
     }
 

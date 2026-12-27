@@ -11,6 +11,7 @@ use App\Mail\AllTickets;
 use App\Mail\BookingConfirmation;
 use App\Services\PromoCodeService;
 use App\Support\MpdfAlmarai;
+use App\Support\PhoneNumber;
 use DeviceDetector\DeviceDetector;
 use Endroid\QrCode\Builder\Builder;
 use Endroid\QrCode\Encoding\Encoding;
@@ -27,6 +28,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Support\Traits\Localizable;
 use Mpdf\Mpdf;
 use Mpdf\Output\Destination;
 use Picqer\Barcode\BarcodeGenerator;
@@ -36,7 +38,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 
 class Booking extends Model
 {
-    use HasFactory, LogsActivity;
+    use HasFactory, Localizable, LogsActivity;
 
     // Values of the bookings.status enum. New and touched code uses these (AUDIT #22).
     public const STATUS_PENDING = 'pending';
@@ -208,6 +210,49 @@ class Booking extends Model
         return $this->belongsToMany(ExtraService::class, 'booking_extra_services')
             ->withPivot('quantity', 'price')
             ->withTimestamps();
+    }
+
+    /**
+     * What the customer is told they bought, e.g. "Circus × 2", services sold later with the ticket included.
+     *
+     * @return Collection<int, string>
+     */
+    public function boughtServiceLabels(): Collection
+    {
+        return $this->laterSales->whereIn('status', [self::STATUS_CONFIRMED, self::STATUS_CHECKED_IN])
+            ->prepend($this)
+            ->flatMap->extraServices
+            ->groupBy('id')
+            ->map(fn (Collection $bought) => "{$bought->first()->name} × {$bought->sum('pivot.quantity')}")
+            ->values();
+    }
+
+    // The text that takes the customer to their tickets, in their language.
+    public function ticketMessage(): string
+    {
+        return $this->withLocale($this->locale ?: config('app.locale'), function () {
+            $services = $this->boughtServiceLabels();
+
+            return __('booking.ticket_message', [
+                'reference' => $this->booking_reference,
+                'event' => $this->event->title,
+                'date' => $this->event_date->format('d/m/Y'),
+                'time' => $this->timeRangeLabel(),
+                'services' => $services->isEmpty() ? '' : "\n".__('booking.ticket_message_services', ['services' => $services->implode(', ')]),
+                'link' => route('booking.success', $this->booking_reference),
+            ]);
+        });
+    }
+
+    // Opens the chat with the customer, that text already written; staff press send. Null when there is
+    // nobody to write to or the booking is not confirmed.
+    public function whatsappUrl(): ?string
+    {
+        $phone = PhoneNumber::normalize($this->attendees->first()?->phone);
+
+        return $phone && in_array($this->status, [self::STATUS_CONFIRMED, self::STATUS_CHECKED_IN], true)
+            ? "https://wa.me/{$phone}?text=".rawurlencode($this->ticketMessage())
+            : null;
     }
 
     public function payments()

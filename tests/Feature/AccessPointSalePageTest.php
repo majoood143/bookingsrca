@@ -422,6 +422,35 @@ class AccessPointSalePageTest extends TestCase
         Queue::assertNothingPushed();
     }
 
+    public function test_recent_sales_come_twenty_at_a_time(): void
+    {
+        $first = $this->soldBy($this->ahmed);
+        for ($i = 0; $i < 20; $i++) {
+            $first->replicate(['booking_reference', 'sale_token'])->save();
+        }
+
+        $this->recent()->assertDontSee($first->booking_reference)->assertSee(__('access_point.sale.more_sales'))
+            ->call('showMoreSales')->assertSee($first->booking_reference)->assertDontSee(__('access_point.sale.more_sales'));
+    }
+
+    public function test_a_uae_number_is_shown_with_its_code_and_opens_whatsapp(): void
+    {
+        $page = $this->pageWithTicket()->set('customer.phone', '0501234567')->assertSee('+971501234567');
+        $page->call('confirm')->assertSee('https://wa.me/971501234567?text=', false);
+
+        $this->assertSame('971501234567', Booking::sole()->attendees->first()->phone);
+        $this->recent()->assertSee('https://wa.me/971501234567?text=', false);
+    }
+
+    public function test_my_cash_moves_with_every_sale(): void
+    {
+        $page = $this->pageWithTicket()->call('confirm');
+        $this->assertSame(15.0, $page->instance()->myMoney['cash']);
+
+        $page->call('nextCustomer')->call('changeQuantity', $this->adult->id, 2)->call('confirm');
+        $this->assertSame(45.0, $page->instance()->myMoney['cash']);
+    }
+
     public function test_reprint_uses_the_current_gate(): void
     {
         $booking = $this->soldBy($this->ahmed);

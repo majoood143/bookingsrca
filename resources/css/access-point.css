@@ -96,12 +96,7 @@ th{font-size:14px;color:var(--soft)}tbody tr{border-top:1px solid #e4ece6}tfoot 
 .act button{min-height:44px;padding:0 14px;border-radius:9px;background:#e4ece6;font-weight:700;margin-inline-start:6px}
 .hint{color:var(--soft);font-size:14px}
 .mbar{display:none}
-@media(max-width:1000px){.sell{grid-template-columns:1fr;padding-bottom:96px}.ticket{position:static}
- .mbar{display:flex;position:fixed;inset:auto 0 0;background:var(--ink);color:#fff;padding:10px 16px;justify-content:space-between;align-items:center;font-weight:800;font-size:20px}
- .mbar a{display:grid;place-items:center;background:#fff;color:var(--ink);min-height:48px;border-radius:10px;padding:0 18px;font-weight:800;font-size:16px}}
-@media(max-width:620px){header,.sell,.sheet{padding-inline:14px}.mine{margin:0;width:100%;justify-content:space-between}.events{grid-template-columns:1fr}.nav{flex-wrap:wrap}.head{flex-wrap:wrap;gap:6px}}
 
-header .home{display:grid;place-items:center;padding:0 14px}
 .gate button{display:block;text-align:start}
 .gate small{font-size:14px;opacity:.85}
 .days input{height:44px;border:2px solid var(--line);border-radius:22px;background:var(--paper);padding:0 14px;font-size:16px}
@@ -124,13 +119,13 @@ legend{font-weight:800;font-size:15px}
 details.act{display:block}details.act summary{cursor:pointer;min-height:44px;line-height:44px;font-weight:700}
 .save{background:var(--brand);color:#fff;height:48px;margin-top:26px}
 [x-cloak]{display:none}
-.share-open{margin-top:10px;background:var(--paper)}
+.share-open{background:var(--paper)}
 .share{display:grid;grid-template-columns:200px minmax(0,1fr);gap:22px;margin-top:10px;align-items:start}
 .share img{width:200px;height:200px}.share p{margin:0 0 12px}
 .share form,.share .link{display:flex;gap:8px;align-items:end;margin-bottom:12px}
 .share form label.f{flex:1;margin:0}.share form .small,.share .link .small{height:48px}
 .share .send{background:var(--brand);color:#fff}.share .send:disabled{opacity:.5}
-.share .link input{flex:1;min-width:0;height:48px;border:2px solid var(--line);border-radius:10px;padding:0 12px;font-size:14px;color:var(--soft)}
+.share .link input{flex:1;min-width:0;height:48px;border:2px solid var(--line);border-radius:10px;padding:0 12px;font-size:16px;color:var(--soft)}
 .note.good{background:var(--on);color:var(--brand)}
 .share .hint{margin:0}
 @media(max-width:620px){.share{grid-template-columns:1fr}.share img{margin:0 auto}}
@@ -140,7 +135,61 @@ details.act{display:block}details.act summary{cursor:pointer;min-height:44px;lin
 .ways [aria-pressed=true]{background:var(--paper);color:var(--brand)}
 .owner p{margin:0}
 .scan form{display:flex;gap:8px;align-items:end}.scan form label.f{flex:1;margin:0}
-.scan .send{height:48px;background:var(--brand);color:#fff}
+.scan .send{height:48px;background:var(--brand);color:#fff}.scan [role=alert] button{background:var(--brand)!important}
 [wire\:loading]{display:none}
+
+/* Icons sit beside the words; only .brief buttons drop the words, on phones. */
+svg{width:22px;height:22px;flex:none}
+.nav button,.home,.ways button,.pay button,.small,.act button,.go,.go span[wire\:loading\.remove],.mbar a{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.home{min-height:46px;padding:0 14px;border-radius:10px;font-weight:700}
+.gate button b{display:flex;align-items:center;gap:4px}
+.opts button svg{margin-inline-start:auto;color:var(--soft)}.opts [aria-pressed=true] svg{color:var(--brand)}
+.step button{display:grid;place-items:center}.step button svg{width:26px;height:26px;stroke-width:2.4}
+.go svg{width:26px;height:26px}
+.act svg,.small svg{width:20px;height:20px}
+.act a.small{flex:0 1 auto}.chat{margin-bottom:12px;width:100%}.used{margin:-4px 0 10px}
+.more{display:flex;margin:16px auto 0;background:var(--paper);min-height:52px;padding:0 22px}
+button:active:not(:disabled){transform:scale(.97)}
+.progress{display:none;position:fixed;inset:0 0 auto;height:4px;z-index:30;background:linear-gradient(90deg,transparent,#ffb81c,transparent) 0/40% 100% no-repeat;animation:slide 1s linear infinite}
+
+/* The confirm button stays in reach when the ticket is taller than the screen. */
+.stub:has(.pin){padding-bottom:0}
+.pin{position:sticky;bottom:0;background:var(--paper);padding:8px 0 20px}
+.pin.wait{opacity:.6;pointer-events:none}
+@media(min-width:760px){.ticket:not(.done){max-height:calc(100dvh - 106px);overflow-y:auto;overscroll-behavior:contain;border-radius:16px}}
+
+/* Tablet held upright: still two columns, so tickets and payment are on one screen. */
+@media(max-width:1100px){
+ header,.sell,.sheet{padding-inline:16px}header{gap:14px}
+ .sell{grid-template-columns:minmax(0,1fr) 336px;gap:16px}
+ .events{grid-template-columns:1fr 1fr}.body,.stub{padding-inline:16px}
+ .nav button,.home{padding:0 12px}.brief span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .total .num{font-size:30px}.opts button{padding:0 9px;gap:7px;font-size:14px}.go{font-size:18px}
+ .head{flex-wrap:wrap;gap:6px 10px}
 }
+/* Phone: one column, the order in a bar at the bottom. */
+@media(max-width:759px){
+ header,.sell,.sheet{padding-inline:14px}
+ header{gap:8px 12px;padding-block:8px}
+ .gate{flex:1;min-width:0}.gate b{font-size:18px}
+ .mine{margin:0;gap:14px;text-align:end}.mine div{font-size:12px}.mine b{font-size:16px}
+ .nav{width:100%}.nav button:not(.brief){flex:1 1 auto}.nav button,.home{padding:0 11px;font-size:15px;gap:6px}
+ .sell{grid-template-columns:minmax(0,1fr);padding-block:14px calc(92px + env(safe-area-inset-bottom))}
+ .ways{margin-bottom:16px}.ways button{font-size:14px;gap:5px;padding:0 4px}.ways svg{width:19px;height:19px}
+ section{margin-bottom:20px;scroll-margin-top:14px}
+ .events .pick{padding:10px 12px}
+ .slots{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.slots .pick{padding:10px 8px;font-size:15px}
+ .ticket,.pin{position:static}.stub{scroll-margin-top:14px}
+ .days{flex:1 1 100%}.days input{flex:1;min-width:0}
+ .waiting{display:none}
+ .mbar{display:flex;position:fixed;inset:auto 0 0;z-index:20;background:var(--ink);color:#fff;padding:10px 14px calc(10px + env(safe-area-inset-bottom));justify-content:space-between;align-items:center;font-weight:800;font-size:20px;line-height:1.25}
+ .mbar small{display:block;font-size:14px;font-weight:400;opacity:.85}
+ .mbar a{background:#fff;color:var(--ink);min-height:50px;border-radius:10px;padding:0 18px;font-size:16px}
+ .sale{gap:8px 14px}.sale p{min-width:0}
+ .act button,.act a.small{flex:1 1 auto;padding:6px 10px;font-size:15px}
+ details.act button{width:100%;margin-top:6px}
+}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;animation-iteration-count:1!important}button:active:not(:disabled){transform:none}}
+}
+@keyframes slide{from{background-position:-70% 0}to{background-position:170% 0}}
 @keyframes tear{to{transform:translateY(16px) rotate(-1.4deg)}}

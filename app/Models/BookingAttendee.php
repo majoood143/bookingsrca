@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Jobs\GenerateAttendeeTicketAssets;
 use App\Mail\IndividualTicket;
 use App\Support\MpdfAlmarai;
+use App\Support\PhoneNumber;
 use Endroid\QrCode\Builder\Builder;
 use Endroid\QrCode\Encoding\Encoding;
 use Endroid\QrCode\ErrorCorrectionLevel;
@@ -118,6 +119,12 @@ class BookingAttendee extends Model
     public function ticketType()
     {
         return $this->belongsTo(TicketType::class);
+    }
+
+    // Saved with its country code however it was typed or sold; what cannot be read stays as typed.
+    public function setPhoneAttribute(?string $phone): void
+    {
+        $this->attributes['phone'] = PhoneNumber::normalize($phone) ?? $phone;
     }
 
     // Helper methods

@@ -561,7 +561,8 @@ class BookingWizard extends Page implements HasForms
                             ->tel()
                             ->maxLength(20)
                             ->extraInputAttributes(['class' => 'text-lg'])
-                            ->placeholder(__('booking.placeholders.phone')),
+                            ->placeholder(__('booking.placeholders.phone'))
+                            ->helperText(__('event_booking.step5.phone_hint')),
                     ]),
 
                 // A field booker needs a name and phone only.

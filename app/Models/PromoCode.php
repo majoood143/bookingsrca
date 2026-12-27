@@ -34,11 +34,11 @@ class PromoCode extends Model
     protected $casts = [
         'discount_value' => 'decimal:3',
         'max_discount_amount' => 'decimal:3',
-        'max_uses'       => 'integer',
-        'used_count'     => 'integer',
-        'is_active'      => 'boolean',
-        'valid_from'     => 'datetime',
-        'valid_until'    => 'datetime',
+        'max_uses' => 'integer',
+        'used_count' => 'integer',
+        'is_active' => 'boolean',
+        'valid_from' => 'datetime',
+        'valid_until' => 'datetime',
     ];
 
     public function event(): BelongsTo
@@ -59,11 +59,11 @@ class PromoCode extends Model
     /**
      * Check if the code is currently valid for the given event.
      *
-     * @param int|null $eventId The event being booked (null skips the event check)
+     * @param  int|null  $eventId  The event being booked (null skips the event check)
      */
     public function isValid(?int $eventId = null): bool
     {
-        if (!$this->is_active) {
+        if (! $this->is_active) {
             return false;
         }
         if ($this->valid_from && now()->lt($this->valid_from)) {
@@ -93,7 +93,7 @@ class PromoCode extends Model
             return true;
         }
 
-        return PhoneNumber::normalize($phone) === $this->restricted_mobile;
+        return PhoneNumber::normalize($phone) === (PhoneNumber::normalize($this->restricted_mobile) ?? $this->restricted_mobile);
     }
 
     /**
@@ -118,9 +118,9 @@ class PromoCode extends Model
     public function getDiscountLabelAttribute(): string
     {
         if ($this->discount_type === 'percentage') {
-            return (float) $this->discount_value . '%';
+            return (float) $this->discount_value.'%';
         }
 
-        return number_format((float) $this->discount_value, 3) . ' OMR';
+        return number_format((float) $this->discount_value, 3).' OMR';
     }
 }

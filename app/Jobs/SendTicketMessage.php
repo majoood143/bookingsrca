@@ -31,21 +31,7 @@ class SendTicketMessage implements ShouldQueue
             return;
         }
 
-        $locale = app()->getLocale();
-        app()->setLocale($booking->locale ?: config('app.locale'));
-
-        try {
-            $result = $messenger->send($phone, __('booking.ticket_message', [
-                'reference' => $booking->booking_reference,
-                'event' => $booking->event->title,
-                'date' => $booking->event_date->format('d/m/Y'),
-                'time' => $booking->timeRangeLabel(),
-                'link' => route('booking.success', $booking->booking_reference),
-            ]), 'tickets');
-        } finally {
-            app()->setLocale($locale);
-        }
-
+        $result = $messenger->send($phone, $booking->ticketMessage(), 'tickets');
         $booking->recordTicketSend('message', $result->ok);
 
         if ($result->ok && $result->channel === MessageResult::WHATSAPP) {

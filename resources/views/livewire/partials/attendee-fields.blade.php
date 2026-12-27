@@ -80,16 +80,18 @@
                 <span class="text-red-500">*</span>
             @endif
         </label>
-        <input type="tel" pattern="\+?\d{7,15}" inputmode="numeric"
+        <input type="tel" dir="ltr"
             autocomplete="tel"
             wire:model.live="attendees.{{ $i }}.phone"
-            placeholder="+968 00000000"
+            placeholder="+968 / +971"
             {{ $locked('phone') ? 'readonly' : '' }}
             class="w-full px-4 py-2.5 border rounded-xl text-gray-900 placeholder-gray-300 focus:ring-2 focus:ring-brand-hover focus:border-brand-hover outline-none transition
                 {{ $locked('phone') ? $lockedClass : '' }}
                 {{ $errors->has("attendees.$i.phone") ? 'border-red-400 bg-red-50 ring-1 ring-red-300' : 'border-gray-300' }}">
         @error("attendees.$i.phone")
             <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
+        @else
+            <p class="text-gray-500 text-xs mt-1">{{ __('event_booking.step5.phone_hint') }}</p>
         @enderror
     </div>
 @endif

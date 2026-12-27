@@ -109,6 +109,24 @@
                 </div>
             @endif
 
+            <!-- Extra services: sold per booking, any of its tickets can use them -->
+            @php $services = $booking->boughtServiceLabels(); @endphp
+            @if ($services->isNotEmpty())
+                <div class="px-8 pb-6">
+                    <div class="border border-gray-200 rounded-xl p-4">
+                        <p class="text-sm font-semibold text-gray-900 mb-2">{{ __('event_booking.email.extra_services') }}</p>
+                        <ul class="space-y-1">
+                            @foreach ($services as $service)
+                                <li class="text-sm text-gray-700">{{ $service }}</li>
+                            @endforeach
+                        </ul>
+                        @if ($booking->attendees->count() > 1)
+                            <p class="text-xs text-gray-500 mt-3">{{ __('event_booking.success.services_shared') }}</p>
+                        @endif
+                    </div>
+                </div>
+            @endif
+
             <!-- Tickets: QR, QR download and PDF per attendee -->
             @php $ticketsPending = $booking->attendees->contains(fn ($a) => ! $a->pdf_path); @endphp
             <div id="tickets" class="px-8 pb-6 space-y-4" @if ($ticketsPending) data-pending @endif

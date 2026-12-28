@@ -51,6 +51,9 @@ class ThawaniService
      */
     public function createSession(array $params, Booking|PosOrder|null $payable = null): array
     {
+        // Thawani rejects lines under 1 baisa; free items add nothing to the charge.
+        $params['products'] = array_values(array_filter($params['products'], fn (array $line) => $line['unit_amount'] > 0));
+
         $response = Http::withHeaders([
             'thawani-api-key' => $this->secretKey,
             'Content-Type' => 'application/json',

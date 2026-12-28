@@ -254,6 +254,45 @@ class PaymentSecurityTest extends TestCase
         $this->assertSame(1, $order->payments()->count());
     }
 
+    public function test_thawani_session_leaves_out_free_tickets_but_the_booking_keeps_them(): void
+    {
+        $this->withoutVite();
+        BookingSetting::set('thawani.secret_key', 'sk_test');
+        BookingSetting::set('thawani.publishable_key', 'pk_test');
+        BookingSetting::set('enabled_gateways', json_encode(['thawani']));
+        Http::fake(['*checkout/session' => Http::response(['success' => true, 'data' => ['session_id' => 'SESS1']])]);
+
+        // The free type sits in the middle, so a gap in the keys would turn the JSON list into an object.
+        $this->child->update(['price' => 0]);
+        $senior = $this->makeTicketType($this->event, 'Senior', 0.3, 100);
+
+        $test = Livewire::test(EventBooking::class, ['event' => $this->event])
+            ->call('selectDate', $this->slot->date->format('Y-m-d'))
+            ->call('selectSlot', $this->slot->id);
+        foreach ([$this->adult, $this->child, $senior] as $type) {
+            $test->call('incrementQuantity', $type->id);
+        }
+        $test->call('nextStep')->assertSet('step', 5);
+        foreach (range(0, 2) as $i) {
+            $test->set("attendees.$i.first_name", 'Sara')
+                ->set("attendees.$i.last_name", 'Ali')
+                ->set("attendees.$i.email", 'sara@example.com')
+                ->set("attendees.$i.phone", '+96899999999')
+                ->set("attendees.$i.gender", 'female')
+                ->set("attendees.$i.identity_number", "1234567$i");
+        }
+        $test->call('goToPaymentStep')->assertHasNoErrors()->call('submitBooking');
+
+        Http::assertSent(fn ($request) => $request['products'] === [
+            ['name' => 'Adult', 'quantity' => 1, 'unit_amount' => 5000],
+            ['name' => 'Senior', 'quantity' => 1, 'unit_amount' => 300],
+        ]);
+        $booking = Booking::sole();
+        $this->assertSame('SESS1', $booking->payment_session_id);
+        $this->assertSame(5.3, (float) $booking->total_price);
+        $this->assertSame(3, $booking->attendees()->count());
+    }
+
     public function test_nbo_payment_start_sends_the_same_request_for_bookings_and_orders(): void
     {
         BookingSetting::set('nbo.tranportal_id', 'TID');

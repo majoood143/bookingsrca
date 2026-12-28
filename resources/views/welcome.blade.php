@@ -112,7 +112,9 @@
                     @php
                         $remaining = max(0, $event->max_attendees - ($event->booked_quantity ?? 0));
                         $soldOut = $remaining <= 0;
-                        $minPrice = $event->ticketTypes->where('is_active', true)->min('price');
+                        $activeTypes = $event->ticketTypes->where('is_active', true);
+                        // A free child ticket must not hide what everyone else pays.
+                        $minPrice = $activeTypes->where('price', '>', 0)->min('price') ?? $activeTypes->min('price');
                     @endphp
                     <a href="{{ route('event.booking', $event->slug) }}"
                         class="group bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-lg transition-shadow overflow-hidden flex flex-col">

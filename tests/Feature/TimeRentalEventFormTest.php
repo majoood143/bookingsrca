@@ -117,4 +117,18 @@ class TimeRentalEventFormTest extends TestCase
         $court = $this->makeRentalEvent();
         $this->assertArrayHasKey(Event::BOOKING_TYPE_TIME_RENTAL, EventResource::bookingTypeOptions($court));
     }
+
+    public function test_a_court_must_be_open_at_least_one_day(): void
+    {
+        $closed = array_fill_keys(['0', '1', '2', '3', '4', '5', '6'], ['open' => null, 'close' => null]);
+
+        $this->edit()->fillForm($this->rentalForm(['rental_opening_hours' => $closed]))
+            ->call('save')
+            ->assertHasFormErrors(['rental_opening_hours.0.open']);
+
+        $closed['5'] = ['open' => '16:00', 'close' => '23:00'];
+        $this->edit()->fillForm($this->rentalForm(['rental_opening_hours' => $closed]))
+            ->call('save')
+            ->assertHasNoFormErrors();
+    }
 }

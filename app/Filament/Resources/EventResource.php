@@ -294,7 +294,11 @@ class EventResource extends Resource
                                                 TextInput::make("rental_opening_hours.{$day}.open")
                                                     ->label(Carbon::now()->startOfWeek(Carbon::SUNDAY)->addDays($day)->translatedFormat('l').' · '.__('event.fields.rental_open'))
                                                     ->placeholder(__('event.placeholders.rental_closed'))
-                                                    ->regex(self::TIME_REGEX),
+                                                    ->regex(self::TIME_REGEX)
+                                                    // A court with no open day gets no slots, and the nightly sync clears any made by hand.
+                                                    ->required(fn (Get $get) => $day === 0 && ! collect($get('rental_opening_hours') ?? [])
+                                                        ->contains(fn ($h) => filled($h['open'] ?? null) && filled($h['close'] ?? null)))
+                                                    ->validationMessages(['required' => __('event.validation.rental_no_open_day')]),
                                                 TextInput::make("rental_opening_hours.{$day}.close")
                                                     ->label(__('event.fields.rental_close'))
                                                     ->placeholder('24:00')

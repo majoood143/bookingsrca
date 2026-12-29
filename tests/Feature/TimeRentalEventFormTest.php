@@ -131,4 +131,21 @@ class TimeRentalEventFormTest extends TestCase
             ->call('save')
             ->assertHasNoFormErrors();
     }
+
+    public function test_break_needs_both_times_and_is_saved(): void
+    {
+        $hours = $this->rentalForm()['rental_opening_hours'];
+        $hours['1'] += ['break_from' => '18:00', 'break_to' => null];
+
+        $this->edit()->fillForm($this->rentalForm(['rental_opening_hours' => $hours]))
+            ->call('save')
+            ->assertHasFormErrors(['rental_opening_hours.1.break_to']);
+
+        $hours['1']['break_to'] = '19:00';
+        $this->edit()->fillForm($this->rentalForm(['rental_opening_hours' => $hours]))
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame('19:00', $this->event->fresh()->rental_opening_hours['1']['break_to']);
+    }
 }

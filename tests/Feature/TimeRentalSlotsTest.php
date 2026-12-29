@@ -123,4 +123,53 @@ class TimeRentalSlotsTest extends TestCase
 
         $this->assertSame(0, $event->timeSlots()->count());
     }
+
+    private function startsOn(Event $event, string $businessDate): array
+    {
+        return $event->timeSlots()->where('business_date', $businessDate)->orderBy('date')->orderBy('start_time')
+            ->get()->map(fn ($s) => $s->start_time->format('H:i'))->all();
+    }
+
+    public function test_daily_break_leaves_its_hours_out(): void
+    {
+        $event = $this->makeRentalEvent([
+            'rental_opening_hours' => array_fill_keys(['0', '1', '2', '3', '4', '5', '6'], ['open' => '10:00', 'close' => '18:00', 'break_from' => '13:00', 'break_to' => '14:00']),
+        ]);
+
+        $this->assertSame(['10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00'], $this->startsOn($event, today()->format('Y-m-d')));
+    }
+
+    public function test_break_skips_any_slot_it_touches(): void
+    {
+        $event = $this->makeRentalEvent([
+            'rental_slot_minutes' => 90,
+            'rental_durations' => [90],
+            'rental_opening_hours' => array_fill_keys(['0', '1', '2', '3', '4', '5', '6'], ['open' => '10:00', 'close' => '17:00', 'break_from' => '13:00', 'break_to' => '13:30']),
+        ]);
+
+        // 13:00 would overlap the break, so the grid restarts when it ends; 16:30 would run past closing.
+        $this->assertSame(['10:00', '11:30', '13:30', '15:00'], $this->startsOn($event, today()->format('Y-m-d')));
+    }
+
+    public function test_break_after_midnight_on_an_overnight_day(): void
+    {
+        $event = $this->makeRentalEvent([
+            'rental_opening_hours' => array_fill_keys(['0', '1', '2', '3', '4', '5', '6'], ['open' => '20:00', 'close' => '02:00', 'break_from' => '00:00', 'break_to' => '01:00']),
+        ]);
+
+        $this->assertSame(['20:00', '21:00', '22:00', '23:00', '01:00'], $this->startsOn($event, today()->format('Y-m-d')));
+    }
+
+    public function test_adding_a_break_later_removes_free_slots_and_keeps_booked_ones(): void
+    {
+        $event = $this->makeRentalEvent();
+        $date = today()->addDay()->format('Y-m-d');
+        $booked = $this->rentalSlot($event, $date, '18:00');
+        $this->rentalBooking($event, [$booked]);
+
+        $event->update(['rental_opening_hours' => array_fill_keys(['0', '1', '2', '3', '4', '5', '6'], ['open' => '16:00', 'close' => '22:00', 'break_from' => '18:00', 'break_to' => '20:00'])]);
+
+        $this->assertFalse($booked->fresh()->is_active);
+        $this->assertFalse($event->timeSlots()->where('date', $date)->where('start_time', '19:00:00')->exists());
+    }
 }

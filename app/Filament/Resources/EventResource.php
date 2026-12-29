@@ -289,7 +289,7 @@ class EventResource extends Resource
 
                                         Fieldset::make(__('event.fields.rental_opening_hours'))
                                             ->visible(fn (Get $get) => $get('booking_type') === Event::BOOKING_TYPE_TIME_RENTAL)
-                                            ->columns(2)
+                                            ->columns(4)
                                             ->schema(collect(range(0, 6))->flatMap(fn (int $day) => [
                                                 TextInput::make("rental_opening_hours.{$day}.open")
                                                     ->label(Carbon::now()->startOfWeek(Carbon::SUNDAY)->addDays($day)->translatedFormat('l').' · '.__('event.fields.rental_open'))
@@ -316,6 +316,17 @@ class EventResource extends Resource
                                                             $fail(__('event.validation.rental_close_overnight_limit'));
                                                         }
                                                     }),
+                                                // An optional daily break, e.g. 13:00-14:00: those hours are never offered.
+                                                TextInput::make("rental_opening_hours.{$day}.break_from")
+                                                    ->label(__('event.fields.rental_break_from'))
+                                                    ->placeholder(__('event.placeholders.rental_no_break'))
+                                                    ->regex(self::TIME_REGEX)
+                                                    ->requiredWith("rental_opening_hours.{$day}.break_to"),
+                                                TextInput::make("rental_opening_hours.{$day}.break_to")
+                                                    ->label(__('event.fields.rental_break_to'))
+                                                    ->regex(self::TIME_REGEX)
+                                                    ->requiredWith("rental_opening_hours.{$day}.break_from")
+                                                    ->different("rental_opening_hours.{$day}.break_from"),
                                             ])->all()),
 
                                         Repeater::make('rentalPriceRules')

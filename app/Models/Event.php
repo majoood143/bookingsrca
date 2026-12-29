@@ -408,8 +408,20 @@ class Event extends Model
             $close += 1440;
         }
 
+        // An optional daily break (e.g. 13:00-14:00), on the same clock: before the open = after midnight.
+        $breakFrom = $breakTo = null;
+        if (filled($hours['break_from'] ?? null) && filled($hours['break_to'] ?? null)) {
+            $breakFrom = $toMinutes($hours['break_from']) + ($toMinutes($hours['break_from']) < $open ? 1440 : 0);
+            $breakTo = $toMinutes($hours['break_to']) + ($toMinutes($hours['break_to']) < $open ? 1440 : 0);
+        }
+
         $times = [];
         for ($m = $open; $m + $length <= $close; $m += $length) {
+            if ($breakFrom !== null && $m < $breakTo && $breakFrom < $m + $length) {
+                $m = $breakTo - $length; // the grid restarts when the break ends
+
+                continue;
+            }
             $next = $m >= 1440;
             $end = $m + $length - ($next ? 1440 : 0);
             $times[] = [

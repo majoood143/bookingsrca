@@ -64,6 +64,8 @@ return [
         'rental_opening_hours' => 'Opening hours (leave a day empty to close it)',
         'rental_open' => 'Opens',
         'rental_close' => 'Closes',
+        'rental_break_from' => 'Break from',
+        'rental_break_to' => 'Break to',
         'rental_price_rules' => 'Peak / off-peak prices',
         'rental_price_rules_helper' => 'An hour not covered by a rule uses the base price. A rule for specific days wins over an every-day rule.',
         'rental_rule_days' => 'Days',
@@ -183,6 +185,7 @@ return [
 
     'placeholders' => [
         'rental_closed' => 'Closed',
+        'rental_no_break' => 'No break',
         'organizer_en' => 'Organization or person organizing the event',
         'organizer_ar' => 'الجهة أو الشخص المنظم للفعالية',
         'location_en' => 'e.g., Dubai World Trade Centre',

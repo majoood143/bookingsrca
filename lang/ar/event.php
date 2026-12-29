@@ -64,6 +64,8 @@ return [
         'rental_opening_hours' => 'ساعات العمل (اترك اليوم فارغاً لإغلاقه)',
         'rental_open' => 'يفتح',
         'rental_close' => 'يغلق',
+        'rental_break_from' => 'استراحة من',
+        'rental_break_to' => 'استراحة إلى',
         'rental_price_rules' => 'أسعار الذروة وخارجها',
         'rental_price_rules_helper' => 'الساعة غير المشمولة بقاعدة تأخذ السعر الأساسي. قاعدة أيام محددة تتقدم على قاعدة كل الأيام.',
         'rental_rule_days' => 'الأيام',
@@ -183,6 +185,7 @@ return [
 
     'placeholders' => [
         'rental_closed' => 'مغلق',
+        'rental_no_break' => 'بدون استراحة',
         'organizer_en' => 'Organization or person organizing the event',
         'organizer_ar' => 'المنظمة أو الشخص المسؤول عن الفعالية',
         'location_en' => 'e.g., Dubai World Trade Centre',

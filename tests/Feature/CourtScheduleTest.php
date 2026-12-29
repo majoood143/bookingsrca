@@ -2,13 +2,16 @@
 
 namespace Tests\Feature;
 
+use App\Filament\Pages\BookingWizard;
 use App\Filament\Pages\CourtSchedule;
 use App\Models\Booking;
 use App\Models\BookingSetting;
 use App\Models\Event;
 use App\Models\User;
 use App\Services\SeatAllocationService;
+use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Spatie\Permission\Models\Permission;
@@ -80,7 +83,8 @@ class CourtScheduleTest extends TestCase
 
         $this->assertSame([$this->court1->id, $this->court2->id], $grid['courts']->pluck('id')->all());
         $this->assertSame('booked', $rows['18:00']['cells'][$this->court1->id]['state']);
-        $this->assertSame($booking->id, $rows['19:00']['cells'][$this->court1->id]['booking']->id);
+        $this->assertSame($booking->id, $rows['18:00']['cells'][$this->court1->id]['booking']->id);
+        $this->assertSame('covered', $rows['19:00']['cells'][$this->court1->id]['state']);
         $this->assertSame('blocked', $rows['21:00']['cells'][$this->court2->id]['state']);
         $this->assertSame('free', $rows['16:00']['cells'][$this->court2->id]['state']);
     }
@@ -138,5 +142,102 @@ class CourtScheduleTest extends TestCase
 
         $this->assertFalse($this->rentalSlot($this->court2, $this->date, '17:00')->is_active);
         $this->assertTrue($this->rentalSlot($this->court2, $this->date, '18:00')->is_active);
+    }
+
+    public function test_a_two_hour_booking_is_one_block(): void
+    {
+        $booking = $this->bookCourt1(['18:00', '19:00']);
+        $rows = collect(CourtSchedule::grid($this->date)['rows'])->keyBy('time');
+
+        $this->assertSame(2, $rows['18:00']['cells'][$this->court1->id]['span']);
+        $this->assertSame('covered', $rows['19:00']['cells'][$this->court1->id]['state']);
+        $this->assertSame($booking->id, $rows['18:00']['cells'][$this->court1->id]['booking']->id);
+        $this->assertSame(1, $rows['18:00']['cells'][$this->court2->id]['span']);
+
+        Livewire::actingAs($this->userWith(['View:CourtSchedule']))->test(CourtSchedule::class)
+            ->set('date', $this->date)
+            ->assertSeeHtml('rowspan="2"');
+    }
+
+    public function test_booked_cells_say_paid_balance_or_unpaid(): void
+    {
+        $this->bookCourt1(['18:00']);                                          // 9 of 30 paid
+        $paid = $this->rentalBooking($this->court2, [$this->rentalSlot($this->court2, $this->date, '18:00')], ['status' => Booking::STATUS_CONFIRMED, 'total_price' => 15]);
+        $paid->payments()->create(['payment_method' => 'cash', 'amount' => 15]);
+        $this->rentalBooking($this->court2, [$this->rentalSlot($this->court2, $this->date, '19:00')]); // pending, awaiting payment
+
+        $rows = collect(CourtSchedule::grid($this->date)['rows'])->keyBy('time');
+
+        $this->assertSame('balance', $rows['18:00']['cells'][$this->court1->id]['payment']);
+        $this->assertEquals(21.0, $rows['18:00']['cells'][$this->court1->id]['balance']);
+        $this->assertSame('paid', $rows['18:00']['cells'][$this->court2->id]['payment']);
+        $this->assertSame('unpaid', $rows['19:00']['cells'][$this->court2->id]['payment']);
+    }
+
+    public function test_rows_know_past_and_now(): void
+    {
+        $this->travelTo(Carbon::parse($this->date.' 18:30'));
+        $rows = collect(CourtSchedule::grid($this->date)['rows'])->keyBy('time');
+
+        $this->assertSame('past', $rows['17:00']['when']);
+        $this->assertSame('now', $rows['18:00']['when']);
+        $this->assertSame('later', $rows['19:00']['when']);
+    }
+
+    public function test_day_summary(): void
+    {
+        $this->bookCourt1(['18:00', '19:00']);                                 // 30 total, 9 paid
+        CourtSchedule::blockRange($this->court2, $this->date, '21:00', '22:00', true);
+
+        $summary = CourtSchedule::grid($this->date)['summary'];
+
+        // 2 courts × 6 hours, one blocked = 11 bookable hours; 2 booked.
+        $this->assertSame(11.0, $summary['open_hours']);
+        $this->assertSame(2.0, $summary['booked_hours']);
+        $this->assertSame(18, $summary['percent']);
+        $this->assertEquals(9.0, $summary['paid']);
+        $this->assertEquals(21.0, $summary['to_collect']);
+    }
+
+    public function test_clicking_a_cell_blocks_or_unblocks_that_hour(): void
+    {
+        $slot = $this->rentalSlot($this->court1, $this->date, '17:00');
+        $page = Livewire::actingAs($this->userWith(['View:CourtSchedule']))->test(CourtSchedule::class)->set('date', $this->date);
+
+        $page->call('setBlocked', $slot->id, true);
+        $this->assertFalse($slot->fresh()->is_active);
+
+        $page->call('setBlocked', $slot->id, false);
+        $this->assertTrue($slot->fresh()->is_active);
+
+        $booked = $this->bookCourt1(['18:00'])->timeSlots->first();
+        $page->call('setBlocked', $booked->id, true);
+        $this->assertTrue($booked->fresh()->is_active);
+    }
+
+    public function test_block_range_after_midnight_uses_the_evening(): void
+    {
+        $late = $this->makeRentalEvent(['rental_opening_hours' => array_fill_keys(['0', '1', '2', '3', '4', '5', '6'], ['open' => '20:00', 'close' => '02:00'])]);
+        $next = Carbon::parse($this->date)->addDay()->format('Y-m-d');
+
+        $result = CourtSchedule::blockRange($late, $this->date, '00:00', '01:00', true);
+
+        $this->assertSame(1, $result['changed']);
+        $this->assertFalse($this->rentalSlot($late, $next, '00:00')->is_active);
+        $this->assertTrue($this->rentalSlot($late, $next, '01:00')->is_active);
+    }
+
+    public function test_book_this_hour_opens_the_wizard_filled_in(): void
+    {
+        $user = $this->userWith(['View:CourtSchedule', 'View:BookingWizard']);
+        Filament::setCurrentPanel(Filament::getPanel('admin'));
+        $slot = $this->rentalSlot($this->court2, $this->date, '20:00');
+
+        Livewire::actingAs($user)->withQueryParams(['time_slot_id' => $slot->id])->test(BookingWizard::class)
+            ->assertSet('data.event_id', $this->court2->id)
+            ->assertSet('data.event_date', $this->date)
+            ->assertSet('data.time_slot_id', $slot->id)
+            ->assertSet('data.rental_duration', 60)
+            ->assertSet('data.total_price', '15.000');
     }
 }

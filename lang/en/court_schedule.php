@@ -11,9 +11,22 @@ return [
     'paid' => 'Paid',
     'balance' => 'Balance',
     'empty' => 'No court hours on this day.',
+    'today' => 'Today',
+    'now' => 'Now',
+    'awaiting_payment' => 'Awaiting payment',
+    'summary' => [
+        'booked' => 'Booked',
+        'hours' => 'h',
+        'occupancy' => 'Occupancy',
+        'paid' => 'Paid so far',
+        'to_collect' => 'To collect at the field',
+    ],
     'actions' => [
         'block' => 'Block time',
         'unblock' => 'Unblock time',
+        'book_hour' => 'Book this hour',
+        'block_hour' => 'Block this hour',
+        'unblock_hour' => 'Unblock this hour',
     ],
     'fields' => [
         'court' => 'Court',

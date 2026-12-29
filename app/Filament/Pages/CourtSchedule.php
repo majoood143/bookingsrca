@@ -65,7 +65,10 @@ class CourtSchedule extends Page
     }
 
     /**
-     * @return array{courts: Collection<int, Event>, rows: list<array{time: string, label: string, after_midnight: bool, cells: array<int, array{state: string, booking: ?Booking, slot: TimeSlot}>}>}
+     * The day's grid. A booking spanning several rows is one cell (span) and the rows it covers
+     * are 'covered'. Rows say whether they are past, now or later; summary totals the day.
+     *
+     * @return array{courts: Collection<int, Event>, rows: list<array>, summary: array{open_hours: float, booked_hours: float, percent: int, paid: float, to_collect: float}}
      */
     public static function grid(string $businessDate): array
     {
@@ -75,11 +78,13 @@ class CourtSchedule extends Page
             ->where('business_date', $businessDate)
             ->orderBy('date')->orderBy('start_time')
             ->with(['rentalBookings' => fn ($q) => $q->whereIn('bookings.id', Booking::holdingCapacity()->select('id'))
-                ->with('firstAttendee')->withSum('payments', 'amount')])
+                ->with(['firstAttendee', 'timeSlots'])->withSum('payments', 'amount')])
             ->get();
 
         $courtsById = $courts->keyBy('id');
         $rows = [];
+        $openMinutes = $bookedMinutes = 0;
+        $bookings = [];
         foreach ($slots as $slot) {
             $booking = $slot->rentalBookings->first();
             // A switched-off slot from an older grid is neither free nor blocked: leave it out.
@@ -91,39 +96,112 @@ class CourtSchedule extends Page
                 'time' => $slot->start_time->format('H:i'),
                 'label' => $slot->getStartTimeLabel(),
                 'after_midnight' => $slot->isAfterMidnight(),
+                'when' => match (true) {
+                    $slot->getEndDateTime()->lte(now()) => 'past',
+                    $slot->getStartDateTime()->lte(now()) => 'now',
+                    default => 'later',
+                },
                 'cells' => [],
             ];
-            $rows[$key]['cells'][$slot->event_id] = [
-                'state' => $booking ? 'booked' : ($slot->is_active ? 'free' : 'blocked'),
-                'booking' => $booking,
-                'slot' => $slot,
-            ];
+
+            $minutes = $slot->getStartDateTime()->diffInMinutes($slot->getEndDateTime());
+            $cell = ['state' => $booking ? 'booked' : ($slot->is_active ? 'free' : 'blocked'), 'booking' => $booking, 'slot' => $slot, 'span' => 1];
+            if ($booking) {
+                $balance = max(0, round((float) $booking->total_price - (float) $booking->payments_sum_amount, 3));
+                $cell['balance'] = $balance;
+                $cell['payment'] = $booking->status === Booking::STATUS_PENDING ? 'unpaid' : ($balance > 0 ? 'balance' : 'paid');
+                $bookings[$booking->id] = $cell;
+                $bookedMinutes += $minutes;
+            }
+            if ($cell['state'] !== 'blocked') {
+                $openMinutes += $minutes;
+            }
+            $rows[$key]['cells'][$slot->event_id] = $cell;
         }
         ksort($rows);
+        $rows = array_values($rows);
 
-        return ['courts' => $courts, 'rows' => array_values($rows)];
+        // One cell per booking: the first row spans down to its last row; rows between are covered.
+        foreach ($courts as $court) {
+            $first = [];
+            foreach ($rows as $i => $row) {
+                $id = ($row['cells'][$court->id]['booking'] ?? null)?->id;
+                if ($id === null) {
+                    continue;
+                }
+                if (! isset($first[$id])) {
+                    $first[$id] = $i;
+
+                    continue;
+                }
+                $rows[$first[$id]]['cells'][$court->id]['span'] = $i - $first[$id] + 1;
+                for ($j = $first[$id] + 1; $j <= $i; $j++) {
+                    $rows[$j]['cells'][$court->id] = ['state' => 'covered'];
+                }
+            }
+        }
+
+        $collect = collect($bookings);
+
+        return [
+            'courts' => $courts,
+            'rows' => $rows,
+            'summary' => [
+                'open_hours' => round($openMinutes / 60, 1),
+                'booked_hours' => round($bookedMinutes / 60, 1),
+                'percent' => $openMinutes ? (int) round($bookedMinutes / $openMinutes * 100) : 0,
+                'paid' => round((float) $collect->sum(fn ($c) => $c['booking']->payments_sum_amount), 3),
+                'to_collect' => round((float) $collect->where('payment', 'balance')->sum('balance'), 3),
+            ],
+        ];
     }
 
     /**
-     * Block (or free) a court's slots whose start falls in [$from, $to) of the business day; a $to
-     * at or before $from runs past midnight. Slots holding a booking are never touched.
+     * Block (or free) a court's slots whose start falls in [$from, $to) of the business day. Times
+     * before the day's opening are after midnight (00:00 on a 20:00-02:00 day), as is a $to at or
+     * before $from. Slots holding a booking are never touched.
      *
      * @return array{changed: int, skipped: list<string>}
      */
     public static function blockRange(Event $court, string $businessDate, string $from, string $to, bool $block): array
     {
-        $toMinutes = fn (string $t) => (int) substr($t, 0, 2) * 60 + (int) substr($t, 3, 2);
-        $start = $toMinutes($from);
-        $end = $toMinutes($to);
+        $toMinutes = fn (?string $t) => (int) substr((string) $t, 0, 2) * 60 + (int) substr((string) $t, 3, 2);
+        $open = $toMinutes(($court->rental_opening_hours ?? [])[(string) Carbon::parse($businessDate)->dayOfWeek]['open'] ?? '00:00');
+        $start = $toMinutes($from) + ($toMinutes($from) < $open ? 1440 : 0);
+        $end = $toMinutes($to) + ($toMinutes($to) < $open ? 1440 : 0);
         if ($end <= $start) {
             $end += 1440;
         }
 
-        return DB::transaction(function () use ($court, $businessDate, $start, $end, $block) {
+        $ids = $court->timeSlots()->where('business_date', $businessDate)->get()
+            ->filter(fn (TimeSlot $s) => $start <= $s->businessMinutes() && $s->businessMinutes() < $end)
+            ->pluck('id')->all();
+
+        return static::applyBlock($court, $ids, $block);
+    }
+
+    // Block or free one cell of the grid.
+    public function setBlocked(int $slotId, bool $block): void
+    {
+        abort_unless(static::canAccess(), 403);
+
+        $slot = TimeSlot::whereKey($slotId)->whereHas('event', fn ($q) => $q->where('booking_type', Event::BOOKING_TYPE_TIME_RENTAL))->firstOrFail();
+        $result = static::applyBlock($slot->event, [$slot->id], $block);
+
+        if ($result['skipped']) {
+            Notification::make()->title(__('court_schedule.notify.skipped', ['times' => implode(', ', $result['skipped'])]))->warning()->send();
+        }
+    }
+
+    /**
+     * @param  list<int>  $slotIds  slots of $court
+     * @return array{changed: int, skipped: list<string>}
+     */
+    private static function applyBlock(Event $court, array $slotIds, bool $block): array
+    {
+        return DB::transaction(function () use ($court, $slotIds, $block) {
             // Same lock a sale takes first, so a booking and a block can't cross.
-            $slots = $court->timeSlots()->where('business_date', $businessDate)
-                ->orderBy('id')->lockForUpdate()->get()
-                ->filter(fn (TimeSlot $s) => $start <= $s->businessMinutes() && $s->businessMinutes() < $end);
+            $slots = $court->timeSlots()->whereIn('id', $slotIds)->orderBy('id')->lockForUpdate()->get();
 
             $held = DB::table('booking_time_slots')
                 ->whereIn('time_slot_id', $slots->pluck('id'))

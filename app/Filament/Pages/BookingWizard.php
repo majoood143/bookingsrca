@@ -78,6 +78,22 @@ class BookingWizard extends Page implements HasForms
     public function mount(): void
     {
         $this->resetWizardForm();
+        $this->prefillCourtHour((int) request()->query('time_slot_id'));
+    }
+
+    // "Book this hour" on the court schedule: start with that court, its day and the hour picked.
+    protected function prefillCourtHour(int $slotId): void
+    {
+        $slot = $slotId ? TimeSlot::with('event')->find($slotId) : null;
+        if (! $slot?->event?->isTimeRental()) {
+            return;
+        }
+
+        $this->data['event_id'] = $slot->event_id;
+        $this->form->callAfterStateUpdated('data.event_id');
+        $this->data['event_date'] = $slot->business_date->format('Y-m-d');
+        $this->data['time_slot_id'] = $slot->id;
+        $this->form->callAfterStateUpdated('data.time_slot_id');
     }
 
     protected function resetWizardForm(): void

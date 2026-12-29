@@ -94,6 +94,15 @@ class AccessPointSalePageTest extends TestCase
             ->assertDontSee('data-slots', false);
     }
 
+    public function test_staff_see_who_a_special_day_is_for(): void
+    {
+        $this->event->update(['special_days' => [['type' => 'females', 'dates' => [today()->format('Y-m-d')]]]]);
+        $label = __('event.special_days.types.females');
+
+        $this->page()->assertSee($label)
+            ->call('chooseDate', today()->addDay()->format('Y-m-d'))->assertDontSee($label);
+    }
+
     public function test_several_access_points_ask_which_one(): void
     {
         $second = AccessPoint::create(['name' => ['en' => 'Gate 2', 'ar' => '2']]);

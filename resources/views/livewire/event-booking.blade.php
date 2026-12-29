@@ -500,6 +500,8 @@
             @endif
         @endif
 
+        @includeWhen($step > 1, 'livewire.partials.special-day-banner')
+
         @include('livewire.partials.booking-wizard-steps')
 
         {{-- ════════════════════════════

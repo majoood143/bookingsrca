@@ -26,6 +26,8 @@ return [
         'location_schedule' => 'Location & Schedule',
         'location_desc' => 'Set the event location and dates',
         'dates_only' => 'Dates Only',
+        'special_days' => 'Special Days',
+        'special_days_desc' => 'Keep some days for females, males, kids, families or any group you name. Customers see it on the calendar, confirm it before booking, and find it on their ticket. It informs customers; it does not block a booking.',
         'dates_only_desc' => 'For events sold per day, with no time slots',
         'entry' => 'Entry & Gates',
         'entry_desc' => 'How many times one ticket can enter, and the key your gates use',
@@ -55,7 +57,32 @@ return [
         'field_visibility_kiosk_desc' => 'Applies to the self-service kiosk booking flow for this event.',
     ],
 
+    'special_days' => [
+        'types' => [
+            'females' => 'Females only',
+            'males' => 'Males only',
+            'kids' => 'Kids day',
+            'families' => 'Families only',
+            'custom' => 'Custom day',
+        ],
+        'notes' => [
+            'females' => 'This day is reserved for females. Please make sure everyone in your booking is female.',
+            'males' => 'This day is reserved for males. Please make sure everyone in your booking is male.',
+            'kids' => 'This day is dedicated to kids.',
+            'families' => 'This day is reserved for families.',
+        ],
+    ],
+
     'fields' => [
+        'special_day_type' => 'Who is this day for?',
+        'special_day_dates' => 'Days',
+        'special_day_name_en' => 'Name (English)',
+        'special_day_name_ar' => 'Name (Arabic)',
+        'special_day_icon' => 'Emoji',
+        'special_day_color' => 'Color',
+        'special_day_note_en' => 'Message to customers (English, optional)',
+        'special_day_note_ar' => 'Message to customers (Arabic, optional)',
+        'special_day_add' => 'Add special days',
         'booking_type' => 'Booking type',
         'booking_type_locked' => 'Locked while the event has upcoming bookings.',
         'rental_slot_minutes' => 'Slot length',

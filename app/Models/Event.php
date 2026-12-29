@@ -28,6 +28,7 @@ class Event extends Model
         'end_date',
         'is_recurring',
         'recurring_days',
+        'special_days',
         'image',
         'status',
         'password',
@@ -65,12 +66,22 @@ class Event extends Model
 
     public const RENTAL_PAYMENT_DEPOSIT = 'deposit';
 
+    // Who a special day is for. Names and notes: event.special_days.*; "custom" brings its own name.
+    public const SPECIAL_DAY_TYPES = [
+        'females' => ['icon' => '👩', 'color' => '#db2777'],
+        'males' => ['icon' => '👨', 'color' => '#2563eb'],
+        'kids' => ['icon' => '🧒', 'color' => '#f59e0b'],
+        'families' => ['icon' => '👪', 'color' => '#059669'],
+        'custom' => ['icon' => '⭐', 'color' => '#7c3aed'],
+    ];
+
     protected $hidden = ['password', 'gate_token'];
 
     protected $translatable = ['title', 'description', 'location', 'organizer', 'timeline', 'terms_and_conditions', 'terms_url', 'admission_policies'];
 
     protected $casts = [
         'recurring_days' => 'array',
+        'special_days' => 'array',
         'start_date' => 'date',
         'end_date' => 'date',
         'is_recurring' => 'boolean',
@@ -141,7 +152,7 @@ class Event extends Model
                 'title', 'description', 'location', 'location_link', 'organizer', 'organizer_phone',
                 'status', 'start_date', 'end_date', 'max_attendees', 'dates_only', 'daily_capacity', 'entries_per_ticket', 'reentry_wait_minutes', 'checkin_mode',
                 'booking_cutoff_enabled', 'booking_cutoff_value', 'booking_cutoff_unit',
-                'is_recurring', 'recurring_days',
+                'is_recurring', 'recurring_days', 'special_days',
                 'timeline', 'faq', 'terms_and_conditions', 'terms_url', 'admission_policies', 'promotional_video_url',
             ])
             ->logOnlyDirty()
@@ -536,6 +547,32 @@ class Event extends Model
     public function hasUpcomingBookings(): bool
     {
         return $this->bookings()->holdingCapacity()->whereDate('event_date', '>=', today())->exists();
+    }
+
+    // What makes this date special (females only, kids day...), ready to show, or null for a normal day.
+    // Informs only: nobody is refused a booking because of it.
+    public function specialDay(string $date, ?string $locale = null): ?array
+    {
+        $locale ??= app()->getLocale();
+
+        foreach ($this->special_days ?? [] as $key => $day) {
+            if (! in_array($date, $day['dates'] ?? [], true)) {
+                continue;
+            }
+
+            $type = isset(self::SPECIAL_DAY_TYPES[$day['type'] ?? '']) ? $day['type'] : 'custom';
+            $custom = $type === 'custom';
+
+            return [
+                'key' => (string) $key,
+                'label' => $custom ? ($day['name'][$locale] ?? $day['name']['en'] ?? '') : __("event.special_days.types.{$type}", [], $locale),
+                'note' => ($day['note'][$locale] ?? null) ?: ($custom ? null : __("event.special_days.notes.{$type}", [], $locale)),
+                'icon' => ($custom ? $day['icon'] ?? null : null) ?: self::SPECIAL_DAY_TYPES[$type]['icon'],
+                'color' => ($custom ? $day['color'] ?? null : null) ?: self::SPECIAL_DAY_TYPES[$type]['color'],
+            ];
+        }
+
+        return null;
     }
 
     // Helper methods

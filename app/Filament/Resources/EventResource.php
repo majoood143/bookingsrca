@@ -23,6 +23,7 @@ use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\CheckboxList;
+use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Radio;
@@ -194,7 +195,8 @@ class EventResource extends Resource
                                                     ->required()
                                                     ->native(false)
                                                     ->displayFormat('Y-m-d')
-                                                    ->default(now()),
+                                                    ->default(now())
+                                                    ->live(),
 
                                                 DatePicker::make('end_date')
                                                     ->label(__('event.fields.end_date'))
@@ -202,7 +204,8 @@ class EventResource extends Resource
                                                     ->native(false)
                                                     ->displayFormat('Y-m-d')
                                                     ->after('start_date')
-                                                    ->default(now()->addDays(1)),
+                                                    ->default(now()->addDays(1))
+                                                    ->live(),
 
                                                 TextInput::make('max_attendees')
                                                     ->label(__('event.fields.max_attendees'))
@@ -213,6 +216,54 @@ class EventResource extends Resource
                                                     ->suffix(__('event.suffix.people'))
                                                     ->helperText(__('event.fields.max_attendees_helper')),
                                             ]),
+                                    ])
+                                    ->columns(1)
+                                    ->collapsible(),
+
+                                Section::make(__('event.sections.special_days'))
+                                    ->description(__('event.sections.special_days_desc'))
+                                    ->schema([
+                                        Repeater::make('special_days')
+                                            ->hiddenLabel()
+                                            ->schema([
+                                                Select::make('type')
+                                                    ->label(__('event.fields.special_day_type'))
+                                                    ->options(fn () => collect(Event::SPECIAL_DAY_TYPES)
+                                                        ->map(fn (array $type, string $key) => $type['icon'].' '.__("event.special_days.types.{$key}"))->all())
+                                                    ->default('females')
+                                                    ->required()
+                                                    ->native(false)
+                                                    ->live(),
+
+                                                // The event's own days, so a day outside it or listed twice can't be saved.
+                                                Select::make('dates')
+                                                    ->label(__('event.fields.special_day_dates'))
+                                                    ->options(fn (Get $get) => self::dayOptions($get('../../start_date'), $get('../../end_date')))
+                                                    ->multiple()
+                                                    ->required()
+                                                    ->disableOptionsWhenSelectedInSiblingRepeaterItems(),
+
+                                                Grid::make(2)
+                                                    ->visible(fn (Get $get) => $get('type') === 'custom')
+                                                    ->columnSpanFull()
+                                                    ->schema([
+                                                        TextInput::make('name.en')->label(__('event.fields.special_day_name_en'))->required()->maxLength(40),
+                                                        TextInput::make('name.ar')->label(__('event.fields.special_day_name_ar'))->required()->maxLength(40),
+                                                        TextInput::make('icon')->label(__('event.fields.special_day_icon'))->placeholder('⭐')->maxLength(12),
+                                                        ColorPicker::make('color')->label(__('event.fields.special_day_color'))
+                                                            ->default(Event::SPECIAL_DAY_TYPES['custom']['color'])
+                                                            ->regex('/^#[0-9a-f]{6}$/i'),
+                                                    ]),
+
+                                                Textarea::make('note.en')->label(__('event.fields.special_day_note_en'))
+                                                    ->placeholder(fn (Get $get) => self::specialDayNote($get('type'), 'en'))->rows(2)->maxLength(300),
+                                                Textarea::make('note.ar')->label(__('event.fields.special_day_note_ar'))
+                                                    ->placeholder(fn (Get $get) => self::specialDayNote($get('type'), 'ar'))->rows(2)->maxLength(300),
+                                            ])
+                                            ->columns(2)
+                                            ->defaultItems(0)
+                                            ->reorderable(false)
+                                            ->addActionLabel(__('event.fields.special_day_add')),
                                     ])
                                     ->columns(1)
                                     ->collapsible(),
@@ -887,6 +938,29 @@ class EventResource extends Resource
                 ->columns(2))
             ->values()
             ->all();
+    }
+
+    // Every day of the event, 'Y-m-d' => 'Wed 30 Dec 2026'.
+    private static function dayOptions(?string $start, ?string $end): array
+    {
+        if (blank($start) || blank($end)) {
+            return [];
+        }
+
+        $day = Carbon::parse($start)->startOfDay();
+        // shortcut: lists the first two years only, raise it if a longer event needs special days.
+        $last = Carbon::parse($end)->startOfDay()->min($day->copy()->addYears(2));
+
+        for ($options = []; $day->lte($last); $day->addDay()) {
+            $options[$day->format('Y-m-d')] = $day->translatedFormat('D j M Y');
+        }
+
+        return $options;
+    }
+
+    private static function specialDayNote(?string $type, string $locale): ?string
+    {
+        return $type && $type !== 'custom' ? __("event.special_days.notes.{$type}", [], $locale) : null;
     }
 
     public static function table(Table $table): Table

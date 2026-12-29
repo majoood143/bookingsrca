@@ -100,7 +100,7 @@
     <div class="divider"></div>
 
     <div class="row"><span class="label">{{ __('booking.receipt.event') }}</span><span class="value">{{ $booking->event->getTranslation('title', $locale) }}</span></div>
-    <div class="row"><span class="label">{{ __('booking.receipt.date') }}</span><span class="value">{{ $booking->event_date->format('Y-m-d') }}</span></div>
+    <div class="row"><span class="label">{{ __('booking.receipt.date') }}</span><span class="value">{{ $booking->event_date->format('Y-m-d') }}{{ $booking->specialDaySuffix($locale) }}</span></div>
     <div class="row"><span class="label">{{ __('booking.receipt.time') }}</span><span class="value">{{ $booking->timeRangeLabel($locale) }}</span></div>
     <div class="row"><span class="label">{{ __('booking.receipt.qty') }}</span><span class="value">{{ $booking->quantity }}</span></div>
 

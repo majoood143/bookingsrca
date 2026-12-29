@@ -25,13 +25,40 @@
                         <p class="mt-1 text-gray-400">{{ __('event_booking.step1.no_dates_body') }}</p>
                     </div>
                 @else
+                    @php
+                        $specialDays = $availableDates->mapWithKeys(fn ($date) => [$date => $event->specialDay($date)])->filter();
+                    @endphp
+                    <div x-data="{ only: null }">
+                    {{-- What the colours mean; tapping one fades every other day. --}}
+                    @if ($specialDays->isNotEmpty())
+                        <div class="flex flex-wrap gap-2 mb-5" role="group" aria-label="{{ __('event_booking.special_day.legend') }}">
+                            @foreach ($specialDays->unique('key') as $day)
+                                <button type="button" wire:key="legend-{{ $day['key'] }}"
+                                    x-on:click="only = only === '{{ $day['key'] }}' ? null : '{{ $day['key'] }}'"
+                                    x-bind:aria-pressed="only === '{{ $day['key'] }}'"
+                                    class="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-gray-800 border-2 rounded-full touch-manipulation"
+                                    style="border-color: {{ $day['color'] }}; background-color: {{ $day['color'] }}14;">
+                                    <span aria-hidden="true">{{ $day['icon'] }}</span> {{ $day['label'] }}
+                                </button>
+                            @endforeach
+                            @if ($specialDays->count() < $availableDates->count())
+                                <button type="button" x-on:click="only = only === 'open' ? null : 'open'"
+                                    x-bind:aria-pressed="only === 'open'"
+                                    class="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-gray-800 bg-white border-2 border-gray-200 rounded-full touch-manipulation">
+                                    {{ __('event_booking.special_day.open') }}
+                                </button>
+                            @endif
+                        </div>
+                    @endif
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
                         @foreach ($availableDates as $date)
                             @php
                                 $d = \Carbon\Carbon::parse($date)->locale(app()->getLocale());
                                 $isSoldOut = $soldOutDates->contains($date);
+                                $specialDay = $specialDays[$date] ?? null;
                             @endphp
                             <button wire:key="date-{{ $date }}"
+                                x-bind:style="only !== null && only !== '{{ $specialDay['key'] ?? 'open' }}' ? 'opacity: .3' : ''"
                                 wire:click="{{ $isSoldOut ? '' : "selectDate('{$date}')" }}"
                                 {{ $isSoldOut ? 'disabled' : '' }}
                                 class="group relative p-4 border-2 rounded-2xl text-center transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-brand-hover overflow-hidden touch-manipulation
@@ -55,6 +82,12 @@
                                     {{ $isSoldOut ? 'text-gray-300' : ($selectedDate === $date ? 'text-gray-500' : 'text-gray-500') }}">
                                     {{ $d->translatedFormat('M Y') }}
                                 </div>
+                                @if ($specialDay)
+                                    <div class="px-2 py-1 mt-2 text-xs font-bold text-gray-900 border-2 rounded-lg"
+                                        style="border-color: {{ $specialDay['color'] }}; background-color: {{ $specialDay['color'] }}22;">
+                                        <span aria-hidden="true">{{ $specialDay['icon'] }}</span> {{ $specialDay['label'] }}
+                                    </div>
+                                @endif
                                 @if ($selectedDate === $date && !$isSoldOut)
                                     <div class="mt-2">
                                         <span class="inline-block w-2 h-2 rounded-full bg-brand-hover"></span>
@@ -72,8 +105,34 @@
                             </button>
                         @endforeach
                     </div>
+                    </div>
                 @endif
             </div>
+
+            {{-- A special day is confirmed before going on, so nobody books it by mistake. --}}
+            @if ($pendingDate && ($specialDay = $event->specialDay($pendingDate)))
+                <div wire:key="special-day-confirm" x-data x-trap.noscroll="true" x-on:keydown.escape.window="$wire.set('pendingDate', null)"
+                    role="dialog" aria-modal="true" aria-labelledby="special-day-title"
+                    class="fixed inset-0 z-50 flex items-center justify-center p-4" style="background-color: rgb(0 0 0 / .5);">
+                    <div class="w-full max-w-md p-6 text-center bg-white border-t-8 shadow-xl rounded-2xl" style="border-color: {{ $specialDay['color'] }};">
+                        <div class="mb-3 text-5xl" aria-hidden="true">{{ $specialDay['icon'] }}</div>
+                        <h3 id="special-day-title" class="text-2xl font-bold text-gray-900">{{ $specialDay['label'] }}</h3>
+                        <p class="mt-1 font-semibold text-gray-600">
+                            {{ \Carbon\Carbon::parse($pendingDate)->locale(app()->getLocale())->translatedFormat('l, j F Y') }}</p>
+                        @if ($specialDay['note'])
+                            <p class="mt-3 text-gray-700">{{ $specialDay['note'] }}</p>
+                        @endif
+                        <button type="button" wire:click="selectDate('{{ $pendingDate }}', true)"
+                            class="w-full px-6 py-3 mt-6 font-bold text-white bg-brand rounded-xl hover:bg-brand-hover touch-manipulation">
+                            {{ __('event_booking.special_day.confirm') }}
+                        </button>
+                        <button type="button" wire:click="$set('pendingDate', null)"
+                            class="w-full px-6 py-3 mt-2 font-semibold text-gray-700 bg-gray-100 rounded-xl hover:bg-gray-200 touch-manipulation">
+                            {{ __('event_booking.special_day.other') }}
+                        </button>
+                    </div>
+                </div>
+            @endif
 
             <div wire:loading wire:target="selectDate"
                 class="fixed inset-0 z-50 flex items-center justify-center bg-white/60">

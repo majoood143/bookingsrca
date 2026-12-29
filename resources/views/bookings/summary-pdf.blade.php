@@ -396,7 +396,7 @@
                 <td class="lbl">Event Name:</td>
                 <td class="val">{{ $booking->event->getTranslation('title', 'en') }}</td>
                 <td class="lbl">Date:</td>
-                <td class="val">{{ $booking->event_date->format('M j, Y') }}</td>
+                <td class="val">{{ $booking->event_date->format('M j, Y') }}{{ $booking->specialDaySuffix('en') }}</td>
             </tr>
             <tr>
                 <td class="lbl">Time:</td>

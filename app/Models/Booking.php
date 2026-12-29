@@ -227,6 +227,14 @@ class Booking extends Model
             ->values();
     }
 
+    // Written after the date wherever it is shown, e.g. " · Females only"; empty on a normal day.
+    public function specialDaySuffix(?string $locale = null): string
+    {
+        $day = $this->event_date ? $this->event?->specialDay($this->event_date->format('Y-m-d'), $locale) : null;
+
+        return $day ? " · {$day['label']}" : '';
+    }
+
     // The text that takes the customer to their tickets, in their language.
     public function ticketMessage(): string
     {
@@ -236,7 +244,7 @@ class Booking extends Model
             return __('booking.ticket_message', [
                 'reference' => $this->booking_reference,
                 'event' => $this->event->title,
-                'date' => $this->event_date->format('d/m/Y'),
+                'date' => $this->event_date->format('d/m/Y').$this->specialDaySuffix(),
                 'time' => $this->timeRangeLabel(),
                 'services' => $services->isEmpty() ? '' : "\n".__('booking.ticket_message_services', ['services' => $services->implode(', ')]),
                 'link' => route('booking.success', $this->booking_reference),

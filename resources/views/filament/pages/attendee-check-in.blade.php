@@ -119,7 +119,7 @@
                 </div>
                 <p class="text-sm text-gray-700">{{ $booking->event?->getTranslation('title', $locale) }}</p>
                 <p class="text-sm text-gray-600">
-                    {{ $booking->event_date?->format('Y-m-d') }} · {{ $booking->timeRangeLabel() }}
+                    {{ $booking->event_date?->format('Y-m-d') }}<strong>{{ $booking->specialDaySuffix() }}</strong> · {{ $booking->timeRangeLabel() }}
                 </p>
                 <p class="text-sm text-gray-600">{{ $booking->ticketType?->getTranslation('name', $locale) }}</p>
                 <p class="text-sm text-gray-600">

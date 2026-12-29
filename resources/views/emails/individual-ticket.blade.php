@@ -110,7 +110,7 @@
                 </tr>
                 <tr>
                     <td class="label">{{ __('event_booking.email.date') }}:</td>
-                    <td>{{ $booking->event_date->format('l, F j, Y') }}</td>
+                    <td>{{ $booking->event_date->format('l, F j, Y') }}{{ $booking->specialDaySuffix($locale) }}</td>
                 </tr>
                 <tr>
                     <td class="label">{{ __('event_booking.email.time') }}:</td>

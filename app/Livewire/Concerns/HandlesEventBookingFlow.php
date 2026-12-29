@@ -41,6 +41,9 @@ trait HandlesEventBookingFlow
 
     public $selectedSlot = null;
 
+    // A special day (e.g. females only) the customer tapped and still has to confirm.
+    public ?string $pendingDate = null;
+
     // Time rental: minutes the customer wants (one of the event's rental_durations);
     // $selectedSlot is then the first slot. Re-checked server-side on every use.
     public ?int $rentalDuration = null;
@@ -435,8 +438,10 @@ trait HandlesEventBookingFlow
         }
     }
 
-    public function selectDate($date)
+    public function selectDate($date, bool $specialDayConfirmed = false)
     {
+        $this->pendingDate = null;
+
         if (! in_array($date, $this->event->getBookableDates())) {
             session()->flash('error', __('That date is no longer available. Please choose another date.'));
 
@@ -445,6 +450,13 @@ trait HandlesEventBookingFlow
 
         if ($this->enforcesCapacity() && in_array($date, $this->event->getSoldOutDates())) {
             session()->flash('error', __('event_booking.step1.sold_out_error'));
+
+            return;
+        }
+
+        // The kiosk only sells today, so it has no other day to offer: its banner says who today is for.
+        if (! $specialDayConfirmed && ! $this->isKioskContext() && $this->event->specialDay($date)) {
+            $this->pendingDate = $date;
 
             return;
         }

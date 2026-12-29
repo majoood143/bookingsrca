@@ -57,6 +57,13 @@ return [
     ],
 
     // ── Step 1 — Select Date ──────────────────────────────────────────────────
+    'special_day' => [
+        'legend' => 'Special days',
+        'open' => 'Open to everyone',
+        'confirm' => 'I understand, continue',
+        'other' => 'Choose another day',
+    ],
+
     'step1' => [
         'heading' => 'Select a Date',
         'subheading' => 'Choose your preferred event date',

@@ -6,6 +6,7 @@
     $dateFormatted = $isAr
         ? $booking->event_date->locale('ar')->translatedFormat('l، j F Y')
         : $booking->event_date->format('l, F j, Y');
+    $dateFormatted .= $booking->specialDaySuffix($lang);
 @endphp
 <!DOCTYPE html>
 <html lang="{{ $lang }}" dir="{{ $dir }}">

@@ -154,6 +154,11 @@ class BookingWizard extends Page implements HasForms
                                         ->native(false)
                                         ->displayFormat('Y-m-d')
                                         ->default(fn () => now()->toDateString())
+                                        ->helperText(function (Get $get) {
+                                            $day = $get('event_date') ? Event::find($get('event_id'))?->specialDay(substr($get('event_date'), 0, 10)) : null;
+
+                                            return $day ? trim("{$day['icon']} {$day['label']} · {$day['note']}", ' ·') : null;
+                                        })
                                         ->live()
                                         ->extraInputAttributes(['class' => 'text-lg'])
                                         ->afterStateUpdated(function (Set $set, Get $get) {

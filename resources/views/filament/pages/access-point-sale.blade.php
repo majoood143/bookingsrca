@@ -100,6 +100,9 @@
                                 <input type="date" id="other-day" aria-label="{{ __('access_point.sale.other_day') }}" value="{{ $date }}" min="{{ $today }}" max="{{ $this->event->end_date->format('Y-m-d') }}" wire:change="chooseDate($event.target.value)" wire:key="day-{{ $date }}">
                             </div>
                         </div>
+                        @if ($specialDay = $this->event->specialDay($date))
+                            <p class="panel"><strong>{{ $specialDay['icon'] }} {{ $specialDay['label'] }}</strong> {{ $specialDay['note'] }}</p>
+                        @endif
                         @if ($this->slots->isEmpty())
                             <p class="panel">{{ __('access_point.sale.no_times') }}</p>
                         @elseif (! $this->event->dates_only)

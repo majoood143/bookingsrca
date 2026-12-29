@@ -6,7 +6,7 @@
             @endunless
             <h2 role="status">{{ $sold->parent_booking_id ? __('access_point.sale.added') : __('access_point.sale.confirmed') }}</h2>
             <div class="t-event num">{{ $sold->booking_reference }}</div>
-            <div class="t-when">{{ $sold->event->title }}<br><bdi>{{ $sold->event_date->format('d/m/Y') }}</bdi> <bdi>{{ $sold->timeRangeLabel() }}</bdi></div>
+            <div class="t-when">{{ $sold->event->title }}<br><bdi>{{ $sold->event_date->format('d/m/Y') }}</bdi>{{ $sold->specialDaySuffix() }} <bdi>{{ $sold->timeRangeLabel() }}</bdi></div>
         </div>
         <div class="stub">
             @if ($sold->parent_booking_id)

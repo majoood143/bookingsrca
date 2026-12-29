@@ -61,7 +61,7 @@
                 <div class="flex justify-between items-center">
                     <span class="text-sm text-gray-500">{{ __('event_booking.success.date') }}</span>
                     <span class="text-sm font-semibold text-gray-900">
-                        {{ $booking->event_date->locale(app()->getLocale())->translatedFormat('l, F j, Y') }}
+                        {{ $booking->event_date->locale(app()->getLocale())->translatedFormat('l, F j, Y') }}{{ $booking->specialDaySuffix() }}
                     </span>
                 </div>
                 <div class="flex justify-between items-center">

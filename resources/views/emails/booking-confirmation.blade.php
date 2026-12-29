@@ -124,7 +124,7 @@
                 </div>
                 <div class="detail-row">
                     <span class="detail-label">{{ __('event_booking.email.date') }}</span>
-                    <span class="detail-value">{{ $booking->event_date->format('l, F j, Y') }}</span>
+                    <span class="detail-value">{{ $booking->event_date->format('l, F j, Y') }}{{ $booking->specialDaySuffix($locale) }}</span>
                 </div>
                 <div class="detail-row">
                     <span class="detail-label">{{ __('event_booking.email.time') }}</span>

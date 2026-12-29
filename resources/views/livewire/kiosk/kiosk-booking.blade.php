@@ -253,6 +253,8 @@
             </div>
         @endif
 
+        @includeWhen($step >= 2 && $step <= 6, 'livewire.partials.special-day-banner')
+
         {{-- ════════════════════════════
              STEPS 1–5 — shared with the public web booking flow
         ════════════════════════════ --}}

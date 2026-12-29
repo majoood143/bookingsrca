@@ -24,12 +24,7 @@ return [
         'sales_overview_desc' => 'View current sales and availability',
     ],
 
-    'not_sold_on' => ':name is not sold for :date.',
-
     'fields' => [
-        'day_types' => 'Sold for which days?',
-        'day_types_helper' => 'Leave empty to sell this ticket every day. To give special days their own price, set this ticket to Normal days and add another ticket for the special day. Every kind of day needs at least one ticket.',
-        'day_types_all' => 'All days',
         'event'                      => 'Event',
         'event_helper'               => 'Select the event for this ticket type',
         'name_en'                    => 'Name (English)',

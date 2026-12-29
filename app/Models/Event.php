@@ -5,6 +5,7 @@ namespace App\Models;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -562,14 +563,19 @@ class Event extends Model
     }
 
     // What makes this date special (females only, kids day...), ready to show, or null for a normal day.
-    // Informs only: nobody is refused a booking because of it. Which tickets it sells: sellsTicketOn().
+    // Which tickets it sells: sellsOn(). Who may be booked: admissionProblems().
     public function specialDay(string $date, ?string $locale = null): ?array
     {
-        $locale ??= app()->getLocale();
+        $day = $this->specialDayRow($date);
 
+        return $day ? $this->describeSpecialDay($day, $locale ?? app()->getLocale()) : null;
+    }
+
+    private function specialDayRow(string $date): ?array
+    {
         foreach ($this->special_days ?? [] as $day) {
             if (in_array($date, $day['dates'] ?? [], true)) {
-                return $this->describeSpecialDay($day, $locale);
+                return $day;
             }
         }
 
@@ -581,17 +587,84 @@ class Event extends Model
     {
         $type = isset(self::SPECIAL_DAY_TYPES[$day['type'] ?? '']) ? $day['type'] : 'custom';
         $custom = $type === 'custom';
+        $rules = self::rulesOf($day);
+        // The gender rule says exactly who may come, so it replaces the ready-made note.
+        $note = ($day['note'][$locale] ?? null)
+            ?: ($custom || isset($rules['gender']) ? null : __("event.special_days.notes.{$type}", [], $locale));
 
         return [
             'key' => $custom ? 'custom-'.($day['id'] ?? '') : $type,
             'label' => $custom ? ($day['name'][$locale] ?? $day['name']['en'] ?? '') : __("event.special_days.types.{$type}", [], $locale),
-            'note' => ($day['note'][$locale] ?? null) ?: ($custom ? null : __("event.special_days.notes.{$type}", [], $locale)),
+            'note' => trim($note.' '.implode(' ', self::describeRules($rules, $locale))) ?: null,
             'icon' => ($custom ? $day['icon'] ?? null : null) ?: self::SPECIAL_DAY_TYPES[$type]['icon'],
             'color' => ($custom ? $day['color'] ?? null : null) ?: self::SPECIAL_DAY_TYPES[$type]['color'],
         ];
     }
 
-    /** @return array<string, string> the kinds of day this event has, to choose which ones a ticket is sold for */
+    /** @return array{gender?: string, gender_free_under?: int, min_age?: int, max_age?: int} only what the admin set */
+    private static function rulesOf(array $day): array
+    {
+        $ages = array_map(intval(...), array_filter(Arr::only($day, ['gender_free_under', 'min_age', 'max_age']), filled(...)));
+
+        return in_array($day['gender'] ?? null, ['female', 'male'], true)
+            ? ['gender' => $day['gender']] + $ages
+            : Arr::except($ages, 'gender_free_under');
+    }
+
+    /** @return array<string, string> keyed by rule */
+    private static function describeRules(array $rules, string $locale): array
+    {
+        $lines = [];
+        foreach ($rules as $rule => $value) {
+            $lines[$rule] = match ($rule) {
+                'gender' => __("event.admission.{$value}_only", [], $locale),
+                'gender_free_under' => __("event.admission.{$rules['gender']}_free_under", ['age' => $value], $locale),
+                default => __("event.admission.{$rule}", ['age' => $value], $locale),
+            };
+        }
+
+        return $lines;
+    }
+
+    /** Who may be booked on this date; empty when everyone may. See rulesOf(). */
+    public function admissionRules(string $date): array
+    {
+        return self::rulesOf($this->specialDayRow($date) ?? []);
+    }
+
+    /**
+     * Why this person can't be booked on this date, by the field to correct; ages are on that date.
+     *
+     * @param  array{gender?: ?string, date_of_birth?: mixed}  $person
+     * @param  bool  $strict  a missing detail is a problem too; staff see the person, so for them it is not
+     * @return array{gender?: string, date_of_birth?: string}
+     */
+    public function admissionProblems(string $date, array $person, bool $strict = false): array
+    {
+        if (! $rules = $this->admissionRules($date)) {
+            return [];
+        }
+
+        $text = self::describeRules($rules, app()->getLocale());
+        $gender = ($person['gender'] ?? null) ?: null;
+        $born = filled($person['date_of_birth'] ?? null) ? rescue(fn () => Carbon::parse($person['date_of_birth']), report: false) : null;
+        $age = $born && $born->lte(Carbon::parse($date)) ? (int) $born->diffInYears(Carbon::parse($date)) : null;
+        $problems = [];
+
+        if (isset($rules['gender']) && $gender !== $rules['gender'] && ($gender || $strict)
+            && ! ($gender && $age !== null && $age < ($rules['gender_free_under'] ?? 0))) {
+            $problems['gender'] = trim($text['gender'].' '.($text['gender_free_under'] ?? ''));
+        }
+
+        $outside = $age === null ? $strict : $age < ($rules['min_age'] ?? 0) || $age > ($rules['max_age'] ?? PHP_INT_MAX);
+        if ($outside && $ageText = array_intersect_key($text, ['min_age' => 1, 'max_age' => 1])) {
+            $problems['date_of_birth'] = implode(' ', $ageText);
+        }
+
+        return $problems;
+    }
+
+    /** @return array<string, string> the kinds of day this event has, to choose which ones a ticket or service is sold for */
     public function dayTypeOptions(): array
     {
         return [self::NORMAL_DAY => __('event.special_days.normal')] + collect($this->special_days)
@@ -599,11 +672,30 @@ class Event extends Model
             ->pluck('label', 'key')->all();
     }
 
-    // A ticket type with no day_types is sold on every day.
-    public function sellsTicketOn(TicketType $type, string $date): bool
+    /** @return array<string, string> the kinds of day any event can have, for a promo code that is not tied to one */
+    public static function commonDayTypeOptions(): array
     {
-        return ! $type->day_types
-            || in_array($this->specialDay($date)['key'] ?? self::NORMAL_DAY, $type->day_types, true);
+        return [self::NORMAL_DAY => __('event.special_days.normal')]
+            + Arr::except(__('event.special_days.types'), 'custom');
+    }
+
+    // A ticket type, service or promo code with no day_types is for every day.
+    public function sellsOn(TicketType|ExtraService|PromoCode $item, string $date): bool
+    {
+        return ! $item->day_types
+            || in_array($this->specialDay($date)['key'] ?? self::NORMAL_DAY, $item->day_types, true);
+    }
+
+    /** @return list<string> kinds of upcoming day customers can pick but that have no ticket on sale */
+    public function dayTypesWithoutTickets(): array
+    {
+        $types = $this->ticketTypes()->where('is_system', false)->where('is_active', true)->get();
+
+        // An event still being set up has no tickets at all; that needs no warning.
+        return $types->isEmpty() || $this->isTimeRental() ? [] : collect($this->getAvailableDates())
+            ->reject(fn (string $date) => $types->contains(fn (TicketType $type) => $this->sellsOn($type, $date)))
+            ->map(fn (string $date) => $this->specialDay($date)['label'] ?? __('event.special_days.normal'))
+            ->unique()->values()->all();
     }
 
     // Helper methods

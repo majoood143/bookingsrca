@@ -72,6 +72,7 @@ class SeatAllocationService
         $ticketPrice = 0;
         $servicesPrice = 0;
         $lockedTicketTypes = collect();
+        $date = $timeSlot->business_date->format('Y-m-d');
         $lockedExtraServices = collect();
 
         foreach ($ticketQuantities as $typeId => $qty) {
@@ -88,9 +89,7 @@ class SeatAllocationService
             }
 
             // Not a capacity rule, so it holds for staff and the kiosk too: the ticket carries that day's price.
-            if ($ticketType->day_types && ! $timeSlot->event->sellsTicketOn($ticketType, $date = $timeSlot->business_date->format('Y-m-d'))) {
-                throw new Exception(__('ticket_type.not_sold_on', ['name' => $ticketType->name, 'date' => $date]));
-            }
+            $this->assertSoldOn($ticketType, $date);
 
             if ($enforceCapacity && ! $ticketType->isAvailable($qty)) {
                 throw new Exception(__('Ticket type :name is not available.', [
@@ -102,7 +101,7 @@ class SeatAllocationService
             $lockedTicketTypes->put($typeId, $ticketType);
 
             if (! empty($extraServiceCounts[$typeId])) {
-                [$services, $price] = $this->lockExtraServices($eventId, $extraServiceCounts[$typeId], $enforceCapacity);
+                [$services, $price] = $this->lockExtraServices($eventId, $extraServiceCounts[$typeId], $date, $enforceCapacity);
                 $servicesPrice += $price;
                 $lockedExtraServices = $lockedExtraServices->union($services);
             }
@@ -173,7 +172,7 @@ class SeatAllocationService
             $s->id => $event->rentalSlotPrice($s),
         ])->all();
 
-        [$extraServices, $servicesPrice] = $this->lockExtraServices($eventId, $extraServiceCounts, $enforceCapacity);
+        [$extraServices, $servicesPrice] = $this->lockExtraServices($eventId, $extraServiceCounts, $slots->first()->business_date->format('Y-m-d'), $enforceCapacity);
 
         return [
             'timeSlots' => $slots,
@@ -190,9 +189,10 @@ class SeatAllocationService
      * Same contract as lockAndPrice(): call inside the caller's DB::transaction().
      *
      * @param  array<int,int>  $counts  [serviceId => count]
+     * @param  string  $date  the day they are for, Y-m-d
      * @return array{0: Collection<int,ExtraService>, 1: float}
      */
-    public function lockExtraServices(int $eventId, array $counts, bool $enforceCapacity): array
+    public function lockExtraServices(int $eventId, array $counts, string $date, bool $enforceCapacity): array
     {
         $locked = collect();
         $price = 0;
@@ -221,10 +221,19 @@ class SeatAllocationService
                 ]));
             }
 
+            $this->assertSoldOn($service, $date);
+
             $price += ($service->price ?? 0) * $count;
             $locked->put($serviceId, $service);
         }
 
         return [$locked, $price];
+    }
+
+    private function assertSoldOn(TicketType|ExtraService $item, string $date): void
+    {
+        if ($item->day_types && ! $item->event->sellsOn($item, $date)) {
+            throw new Exception(__('event.not_sold_on', ['name' => $item->name, 'date' => $date]));
+        }
     }
 }

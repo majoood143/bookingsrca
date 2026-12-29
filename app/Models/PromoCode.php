@@ -27,6 +27,7 @@ class PromoCode extends Model
         'valid_until',
         'is_active',
         'event_id',
+        'day_types',
         'restricted_mobile',
         'source',
     ];
@@ -37,6 +38,7 @@ class PromoCode extends Model
         'max_uses' => 'integer',
         'used_count' => 'integer',
         'is_active' => 'boolean',
+        'day_types' => 'array',
         'valid_from' => 'datetime',
         'valid_until' => 'datetime',
     ];
@@ -81,6 +83,12 @@ class PromoCode extends Model
         }
 
         return true;
+    }
+
+    // The day being visited, not the day of buying; a code with no day_types works on every day.
+    public function allowsDate(?int $eventId, ?string $date): bool
+    {
+        return ! $this->day_types || ! $date || (Event::find($eventId)?->sellsOn($this, $date) ?? false);
     }
 
     /**

@@ -224,7 +224,8 @@ class StaffBookingService
                 if ($counts === []) {
                     throw new SaleException('nothing_chosen');
                 }
-                if ($offered->count() !== count($counts) || $offered->contains(fn (ExtraService $service) => ! $service->isAvailable(0))) {
+                $date = $owner->event_date->format('Y-m-d');
+                if ($offered->count() !== count($counts) || $offered->contains(fn (ExtraService $service) => ! $service->isAvailable(0) || ! $owner->event->sellsOn($service, $date))) {
                     throw new SaleException('event_unavailable');
                 }
                 if ($offered->contains(fn (ExtraService $service) => $counts[$service->id] > $service->allowanceFor($owner))) {
@@ -232,7 +233,7 @@ class StaffBookingService
                 }
 
                 try {
-                    [$services, $price] = $this->allocation->lockExtraServices($owner->event_id, $counts, enforceCapacity: true);
+                    [$services, $price] = $this->allocation->lockExtraServices($owner->event_id, $counts, $date, enforceCapacity: true);
                 } catch (Exception $e) {
                     // SeatAllocationService reports capacity with a plain Exception.
                     throw $e::class === Exception::class ? new SaleException('sold_out', $e->getMessage()) : $e;
@@ -351,7 +352,7 @@ class StaffBookingService
             $found = $model::where('event_id', $event->id)->findMany($ids);
 
             if ($found->count() !== $ids->count() || $found->contains(fn ($item) => ! $item->isAvailable(0)
-                || ($item instanceof TicketType && ! $event->sellsTicketOn($item, $date)))) {
+                || ! $event->sellsOn($item, $date))) {
                 throw new SaleException('event_unavailable');
             }
         }
@@ -406,6 +407,13 @@ class StaffBookingService
             enforceCapacity: $enforceCapacity,
             extraTimeSlotConstraints: ['date' => $data['event_date']],
         );
+
+        // Staff see the person, so only details they entered can refuse a booking.
+        foreach ($attendees as $attendee) {
+            if ($problems = $allocation['timeSlot']->event->admissionProblems($data['event_date'], $attendee)) {
+                throw new SaleException('not_admitted', trim("{$attendee['first_name']}: ".reset($problems)));
+            }
+        }
 
         $booking = Booking::create($attributes + [
             'event_id' => $data['event_id'],

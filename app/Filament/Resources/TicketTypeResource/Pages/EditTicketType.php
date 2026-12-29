@@ -2,11 +2,10 @@
 
 namespace App\Filament\Resources\TicketTypeResource\Pages;
 
+use App\Filament\Resources\EventResource;
+use App\Filament\Resources\TicketTypeResource;
 use Filament\Actions\DeleteAction;
 use Filament\Notifications\Notification;
-use App\Filament\Resources\TicketTypeResource;
-use App\Filament\Resources\TicketTypeResource\Pages\ListTicketTypeActivities;
-use Filament\Actions;
 use Filament\Resources\Pages\EditRecord;
 
 class EditTicketType extends EditRecord
@@ -42,6 +41,11 @@ class EditTicketType extends EditRecord
                     }
                 }),
         ];
+    }
+
+    protected function afterSave(): void
+    {
+        EventResource::warnAboutDaysWithoutTickets($this->getRecord()->event);
     }
 
     protected function getRedirectUrl(): string

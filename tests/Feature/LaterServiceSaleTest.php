@@ -70,6 +70,22 @@ class LaterServiceSaleTest extends TestCase
         );
     }
 
+    public function test_a_service_not_sold_on_the_tickets_day_cannot_be_added(): void
+    {
+        $entry = $this->entry();
+        $this->guide->update(['day_types' => ['females']]);
+
+        try {
+            $this->add($entry);
+            $this->fail('Sold a service on a day it is not for.');
+        } catch (SaleException) {
+            $this->assertSame(1, Booking::count());
+        }
+
+        $this->event->update(['special_days' => [['type' => 'females', 'dates' => [today()->format('Y-m-d')]]]]);
+        $this->assertEquals(4, $this->add($entry)->total_price);
+    }
+
     public function test_every_confirmation_lists_the_services_and_how_many(): void
     {
         BookingSetting::set('ticket_message_enabled', 'true');

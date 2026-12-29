@@ -71,6 +71,7 @@ return [
     'code_not_started'  => 'This promo code is not valid yet.',
     'code_expired'      => 'This promo code has expired.',
     'code_used_up'      => 'This promo code has reached its usage limit.',
+    'code_other_day' => 'This promo code is not valid for the day you chose.',
     'code_restricted_mobile' => 'This voucher only works with the winner\'s mobile number. Enter it as the first attendee\'s phone.',
     'code_applied'      => 'Promo code applied! You save :amount OMR.',
 

@@ -560,6 +560,12 @@ class Booking extends Model
                 throw new Exception(__('booking.reschedule.unavailable'));
             }
 
+            foreach ($booking->attendees as $attendee) {
+                if ($problems = $booking->event->admissionProblems($slot->date->format('Y-m-d'), $attendee->only(['gender', 'date_of_birth']))) {
+                    throw new Exception($attendee->getFullName().': '.reset($problems));
+                }
+            }
+
             // Live capacity follows time_slot_id; only the denormalized counter needs moving.
             if ($booking->status === self::STATUS_CONFIRMED) {
                 $booking->timeSlot->decrement('current_bookings', $booking->quantity);

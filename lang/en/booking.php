@@ -339,6 +339,7 @@ return [
     ],
 
     'reschedule' => [
+        'other_price' => 'What this customer bought is not normally sold on that day. The price paid stays the same; settle any difference with them.',
         'later_sale' => 'This was sold to someone who already had a ticket. Move the booking with the ticket instead.',
         'rental' => 'Rental bookings cannot be rescheduled. Cancel and rebook instead.',
         'label' => 'Reschedule',

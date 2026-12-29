@@ -7,6 +7,7 @@ use App\Models\BookingAttendee;
 use App\Models\BookingSetting;
 use App\Models\Event;
 use App\Models\EventFieldVisibilitySetting;
+use App\Models\ExtraService;
 use App\Models\PromoCode;
 use App\Models\TicketType;
 use App\Models\TimeSlot;
@@ -222,12 +223,13 @@ trait HandlesEventBookingFlow
         }
 
         return $this->cachedTicketTypes ??= $this->event->ticketTypes()->with('dependsOnMany')->where('is_active', true)->get()
-            ->filter(fn (TicketType $type) => ! $this->selectedDate || $this->event->sellsTicketOn($type, $this->selectedDate))->values();
+            ->filter(fn (TicketType $type) => ! $this->selectedDate || $this->event->sellsOn($type, $this->selectedDate))->values();
     }
 
     protected function loadedExtraServices(): Collection
     {
-        return $this->cachedExtraServices ??= $this->event->extraServices()->where('is_active', true)->get();
+        return $this->cachedExtraServices ??= $this->event->extraServices()->where('is_active', true)->get()
+            ->filter(fn (ExtraService $service) => ! $this->selectedDate || $this->event->sellsOn($service, $this->selectedDate))->values();
     }
 
     public function rules(): array
@@ -268,6 +270,18 @@ trait HandlesEventBookingFlow
             $rules["attendees.$i.passport_upload"] = $this->showPassportUpload
                 ? [$this->requirePassportUpload ? 'required' : 'nullable', 'image', 'max:5120']
                 : 'nullable';
+        }
+
+        if ($this->selectedDate && ! $this->isRentalFlow() && $this->event?->admissionRules($this->selectedDate)) {
+            foreach ($this->attendees as $i => $attendee) {
+                $problems = $this->event->admissionProblems($this->selectedDate, $attendee);
+                foreach (['gender', 'date_of_birth'] as $field) {
+                    $rules["attendees.$i.$field"] = [
+                        ...explode('|', $rules["attendees.$i.$field"]),
+                        fn (string $attribute, mixed $value, Closure $fail) => isset($problems[$field]) ? $fail($problems[$field]) : null,
+                    ];
+                }
+            }
         }
 
         return $rules;
@@ -393,6 +407,16 @@ trait HandlesEventBookingFlow
             $this->requirePassportUpload = $overrides['require_passport_upload'];
         }
 
+        // A day kept for a gender or an age needs those details, whatever the settings above say.
+        $dayRules = $this->selectedDate ? $this->event?->admissionRules($this->selectedDate) ?? [] : [];
+        if (isset($dayRules['gender'])) {
+            $this->showGender = $this->requireGender = true;
+        }
+        if (array_diff_key($dayRules, ['gender' => true])) {
+            $this->showDateOfBirth = true;
+            $this->requireDateOfBirth = $this->requireDateOfBirth || isset($dayRules['min_age']) || isset($dayRules['max_age']);
+        }
+
         // A field is booked by one person: name and phone, email optional, nothing else.
         if ($this->isRentalFlow()) {
             $this->showEmail = true;
@@ -466,14 +490,15 @@ trait HandlesEventBookingFlow
 
         $this->selectedDate = $date;
         $this->selectedSlot = null;
+        // The day may ask for gender or date of birth.
+        $this->loadBookingFieldSettings();
 
-        // Coming back to change the day drops tickets the new day doesn't sell.
-        $this->cachedTicketTypes = null;
-        $kept = array_intersect_key($this->ticketQuantities, $this->loadedTicketTypes()->keyBy('id')->all());
-        if (count($kept) !== count($this->ticketQuantities)) {
-            $this->ticketQuantities = $kept;
-            $this->calculateTotal();
-        }
+        // Coming back to change the day drops tickets and services the new day doesn't sell.
+        $this->cachedTicketTypes = $this->cachedExtraServices = null;
+        $this->ticketQuantities = array_intersect_key($this->ticketQuantities, $this->loadedTicketTypes()->keyBy('id')->all());
+        $services = $this->loadedExtraServices()->keyBy('id')->all();
+        $this->ticketTypeServices = array_map(fn ($counts) => array_intersect_key($counts, $services), $this->ticketTypeServices);
+        $this->calculateTotal();
 
         // Sold per day: there is no time to choose, so take the day's slot and go to tickets.
         if ($this->event->dates_only) {
@@ -715,7 +740,7 @@ trait HandlesEventBookingFlow
             // longer have any of their required dependencies selected (OR logic).
             if ($this->ticketQuantities[$typeId] === 0) {
                 foreach ($this->loadedTicketTypes() as $type) {
-                    $dependencyIds = $type->dependsOnMany->pluck('id')->all();
+                    $dependencyIds = $this->requiredTicketIds($type);
 
                     if (! in_array((int) $typeId, $dependencyIds)
                         || ($this->ticketQuantities[$type->id] ?? 0) <= 0
@@ -830,7 +855,7 @@ trait HandlesEventBookingFlow
         }
 
         // The first attendee's phone: a game winner's voucher only works with the winner's mobile.
-        $result = app(PromoCodeService::class)->validate($this->promoCode, $this->event->id, (float) $this->totalPrice, $this->attendees[0]['phone'] ?? null);
+        $result = app(PromoCodeService::class)->validate($this->promoCode, $this->event->id, (float) $this->totalPrice, $this->attendees[0]['phone'] ?? null, $this->selectedDate);
 
         if (! $result['valid']) {
             $this->promoApplied = false;
@@ -869,6 +894,13 @@ trait HandlesEventBookingFlow
 
         if (! $promoCode || ! $promoCode->isValid($this->event->id)) {
             $this->removePromoCode();
+
+            return;
+        }
+
+        if (! $promoCode->allowsDate($this->event->id, $this->selectedDate)) {
+            $this->removePromoCode();
+            $this->promoMessage = __('promo.code_other_day');
 
             return;
         }
@@ -957,6 +989,15 @@ trait HandlesEventBookingFlow
         $this->step++;
     }
 
+    // The tickets of which one must be bought with this one. None on a day that sells none of them,
+    // when the admin allows this ticket on its own then.
+    public function requiredTicketIds(TicketType $type): array
+    {
+        $ids = $type->dependsOnMany->pluck('id')->all();
+
+        return $type->dependency_optional_by_day && $this->loadedTicketTypes()->whereIn('id', $ids)->isEmpty() ? [] : $ids;
+    }
+
     // Min-ticket and dependency rules for the current selection, or null when
     // it's fine. Checked again in persistBooking(), since every public Livewire
     // method can be called without stepping through nextStep() first.
@@ -973,7 +1014,7 @@ trait HandlesEventBookingFlow
         // Enforce ticket dependencies — at least one of the required
         // dependency ticket types must be selected (OR logic).
         foreach ($this->loadedTicketTypes() as $type) {
-            $dependencyIds = $type->dependsOnMany->pluck('id')->all();
+            $dependencyIds = $this->requiredTicketIds($type);
 
             if (empty($dependencyIds) || ($this->ticketQuantities[$type->id] ?? 0) <= 0) {
                 continue;
@@ -1069,6 +1110,18 @@ trait HandlesEventBookingFlow
             throw new Exception($error);
         }
 
+        // The browser holds the attendees: their tickets must be exactly the ones being paid for.
+        $attendeeTickets = array_count_values(array_column($this->attendees, 'ticket_type_id'));
+        if (! $rental && $attendeeTickets != array_filter($this->ticketQuantities)) {
+            throw new Exception(__('event_booking.step3.changed'));
+        }
+
+        foreach ($rental ? [] : $this->attendees as $attendee) {
+            if ($problems = $this->event->admissionProblems($this->selectedDate, $attendee, strict: true)) {
+                throw new Exception(reset($problems));
+            }
+        }
+
         if (! in_array($this->selectedDate, $this->event->getBookableDates())) {
             throw new Exception(__('The selected date is no longer available. Please start over.'));
         }
@@ -1124,7 +1177,7 @@ trait HandlesEventBookingFlow
             $promoCodeId = null;
 
             if ($this->promoApplied && $this->promoCodeId) {
-                $promoResult = app(PromoCodeService::class)->validate($this->promoCode, $this->event->id, $subtotal, $this->attendees[0]['phone'] ?? null);
+                $promoResult = app(PromoCodeService::class)->validate($this->promoCode, $this->event->id, $subtotal, $this->attendees[0]['phone'] ?? null, $this->selectedDate);
 
                 if ($promoResult['valid']) {
                     $discountAmount = $promoResult['discount_amount'];

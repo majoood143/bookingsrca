@@ -39,6 +39,11 @@ class EditEvent extends EditRecord
         return [...$data, 'gate_token' => $this->getRecord()->gate_token];
     }
 
+    protected function afterSave(): void
+    {
+        EventResource::warnAboutDaysWithoutTickets($this->getRecord());
+    }
+
     protected function getRedirectUrl(): string
     {
         return $this->getResource()::getUrl('index');

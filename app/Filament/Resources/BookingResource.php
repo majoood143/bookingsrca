@@ -413,6 +413,24 @@ class BookingResource extends Resource
             ])]);
     }
 
+    // Who the new day is for, and whether what was bought is normally sold then: moving keeps the price paid.
+    protected static function rescheduleDayHint(Booking $record, ?string $date): ?string
+    {
+        if (! $date) {
+            return null;
+        }
+
+        $date = substr($date, 0, 10);
+        $day = $record->event->specialDay($date);
+        $otherPrice = $record->attendees->pluck('ticketType')->filter()->concat($record->extraServices)
+            ->contains(fn ($item) => ! $record->event->sellsOn($item, $date));
+
+        return implode(' · ', array_filter([
+            $day ? "{$day['icon']} {$day['label']}" : null,
+            $otherPrice ? __('booking.reschedule.other_price') : null,
+        ])) ?: null;
+    }
+
     // Cancels or refunds from the table or the view page; a refusal is shown and stops the action.
     public static function closeOrExplain(Action $action, Closure $close): void
     {
@@ -435,6 +453,7 @@ class BookingResource extends Resource
             ->schema(fn (Booking $record) => [
                 DatePicker::make('event_date')
                     ->label(__('booking.reschedule.date'))
+                    ->helperText(fn (Get $get) => self::rescheduleDayHint($record, $get('event_date')))
                     ->native(false)
                     ->minDate(today())
                     ->default($record->event_date)

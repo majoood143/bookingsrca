@@ -257,7 +257,7 @@
                             $typeAvailable = $capacityOk ? $realAvailable : true;
                             $typeRemaining = $ticketTypeRemaining[$ticketType->id] ?? 0;
                             $atTypeLimit = $capacityOk && $qty >= $typeRemaining;
-                            $dependencyIds = $ticketType->dependsOnMany->pluck('id')->all();
+                            $dependencyIds = $this->requiredTicketIds($ticketType);
                             $isBlocked =
                                 !empty($dependencyIds) &&
                                 collect($dependencyIds)->every(fn($id) => ($ticketQuantities[$id] ?? 0) <= 0);

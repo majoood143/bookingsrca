@@ -6,7 +6,6 @@ use App\Filament\Resources\TicketTypeResource\Pages\CreateTicketType;
 use App\Filament\Resources\TicketTypeResource\Pages\EditTicketType;
 use App\Filament\Resources\TicketTypeResource\Pages\ListTicketTypeActivities;
 use App\Filament\Resources\TicketTypeResource\Pages\ListTicketTypes;
-use App\Models\Event;
 use App\Models\TicketType;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -196,13 +195,7 @@ class TicketTypeResource extends Resource
                                     ->visible(fn ($record) => $record !== null),
                             ]),
 
-                        Select::make('day_types')
-                            ->label(__('ticket_type.fields.day_types'))
-                            ->helperText(__('ticket_type.fields.day_types_helper'))
-                            ->placeholder(__('ticket_type.fields.day_types_all'))
-                            ->multiple()
-                            ->native(false)
-                            ->options(fn (Get $get) => Event::find($get('event_id'))?->dayTypeOptions() ?? []),
+                        EventResource::dayTypesSelect(__('event.day_types.ticket_helper')),
                     ])
                     ->columns(1)
                     ->collapsible(),
@@ -294,6 +287,10 @@ class TicketTypeResource extends Resource
                             ->multiple()
                             ->preload()
                             ->searchable(),
+
+                        Toggle::make('dependency_optional_by_day')
+                            ->label(__('event.day_types.dependency_optional'))
+                            ->helperText(__('event.day_types.dependency_optional_helper')),
                     ])
                     ->collapsible()
                     ->collapsed(fn ($record) => ! $record?->dependsOnMany()->exists()),
@@ -385,9 +382,7 @@ class TicketTypeResource extends Resource
                     ->searchable(['name->en', 'name->ar'])
                     ->sortable()
                     ->weight('bold')
-                    ->description(fn (TicketType $record) => $record->day_types
-                        ? implode(', ', array_intersect_key($record->event->dayTypeOptions(), array_flip($record->day_types)))
-                        : null)
+                    ->description(fn (TicketType $record) => EventResource::dayTypesLabel($record))
                     ->icon('heroicon-o-ticket'),
 
                 TextColumn::make('price')

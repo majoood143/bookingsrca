@@ -20,6 +20,7 @@ class ExtraService extends Model
         'price',
         'quantity_available',
         'quantity_used',
+        'day_types',
         'is_active',
         'requires_checkin',
     ];
@@ -29,13 +30,14 @@ class ExtraService extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['event_id', 'name', 'description', 'price', 'quantity_available', 'is_active', 'requires_checkin'])
+            ->logOnly(['event_id', 'name', 'description', 'price', 'quantity_available', 'day_types', 'is_active', 'requires_checkin'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();
     }
 
     protected $casts = [
         'price' => 'decimal:3',
+        'day_types' => 'array',
         'is_active' => 'boolean',
         'requires_checkin' => 'boolean',
     ];

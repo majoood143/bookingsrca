@@ -163,7 +163,7 @@ class BookingWizard extends Page implements HasForms
                                         ->extraInputAttributes(['class' => 'text-lg'])
                                         ->afterStateUpdated(function (Set $set, Get $get) {
                                             $set('time_slot_id', null);
-                                            self::dropTicketsNotSoldThatDay($set, $get);
+                                            self::dropWhatThatDayDoesNotSell($set, $get);
                                             self::autoSelectTimeSlot($set, $get);
                                             self::dropMainSlotFromExtras($set, $get);
                                             self::calculateTotal($set, $get);
@@ -446,14 +446,37 @@ class BookingWizard extends Page implements HasForms
         $types = TicketType::where('event_id', $eventId)->where('is_active', true)->orderBy('id')->get();
         $event = $date ? Event::find($eventId) : null;
 
-        return $event ? $types->filter(fn (TicketType $type) => $event->sellsTicketOn($type, substr($date, 0, 10)))->values() : $types;
+        return $event ? $types->filter(fn (TicketType $type) => $event->sellsOn($type, substr($date, 0, 10)))->values() : $types;
     }
 
-    protected static function dropTicketsNotSoldThatDay(Set $set, Get $get): void
+    /** @return Collection<int, ExtraService> */
+    protected static function servicesFor(int|string|null $eventId, ?string $date): Collection
     {
-        $quantities = $get('ticket_quantities') ?? [];
+        $services = ExtraService::where('event_id', $eventId)->where('is_active', true)->get();
+        $event = $date ? Event::find($eventId) : null;
 
-        if (! $get('event_id') || ! $quantities || self::rentalEvent($get('event_id'))) {
+        return $event ? $services->filter(fn (ExtraService $service) => $event->sellsOn($service, substr($date, 0, 10)))->values() : $services;
+    }
+
+    protected static function dropWhatThatDayDoesNotSell(Set $set, Get $get): void
+    {
+        if (! $get('event_id')) {
+            return;
+        }
+
+        $services = self::servicesFor($get('event_id'), $get('event_date'))->modelKeys();
+        $attendees = $get('attendees') ?? [];
+        foreach ($attendees as $typeId => $group) {
+            foreach ($group as $i => $attendee) {
+                if ($attendee['extra_service_ids'] ?? []) {
+                    $attendees[$typeId][$i]['extra_service_ids'] = array_values(array_intersect($attendee['extra_service_ids'], $services));
+                }
+            }
+        }
+        $set('attendees', $attendees);
+
+        $quantities = $get('ticket_quantities') ?? [];
+        if (! $quantities || self::rentalEvent($get('event_id'))) {
             return;
         }
 
@@ -649,9 +672,7 @@ class BookingWizard extends Page implements HasForms
                             return [];
                         }
 
-                        return ExtraService::where('event_id', $eventId)
-                            ->where('is_active', true)
-                            ->get()
+                        return self::servicesFor($eventId, $get('../../../event_date'))
                             ->mapWithKeys(fn ($service) => [
                                 $service->id => $service->getTranslation('name', app()->getLocale()).
                                     ' — '.BookingSetting::currencySymbol().' '.number_format($service->price, 3),
@@ -661,7 +682,7 @@ class BookingWizard extends Page implements HasForms
                     ->gridDirection('row')
                     ->live()
                     ->afterStateUpdated(fn (Set $set, Get $get) => self::calculateTotal($set, $get, '../../../'))
-                    ->visible(fn (Get $get) => filled($get('../../../event_id')) && ExtraService::where('event_id', $get('../../../event_id'))->where('is_active', true)->exists())
+                    ->visible(fn (Get $get) => filled($get('../../../event_id')) && self::servicesFor($get('../../../event_id'), $get('../../../event_date'))->isNotEmpty())
                     ->columnSpanFull(),
             ])
             ->itemLabel(fn (array $state): ?string => trim(

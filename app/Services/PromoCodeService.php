@@ -13,9 +13,10 @@ class PromoCodeService
      * Validate a promo code against a specific event and subtotal, and against the booking's
      * phone when the code is bound to a mobile (game vouchers).
      *
+     * @param  string|null  $date  the day being booked, Y-m-d; null skips the day check
      * @return array{valid: bool, message: string, reason?: string, promo_code_id?: int, discount_amount?: float, discount_type?: string, discount_value?: float}
      */
-    public function validate(string $code, int $eventId, float $subtotal, ?string $phone = null): array
+    public function validate(string $code, int $eventId, float $subtotal, ?string $phone = null, ?string $date = null): array
     {
         // Locked so two checkouts inside the booking transaction can't both take the last use.
         $promoCode = PromoCode::where('code', strtoupper(trim($code)))->lockForUpdate()->first();
@@ -49,6 +50,10 @@ class PromoCodeService
         // Event-scoped code: reject if it doesn't match the booked event
         if ($promoCode->event_id !== null && $promoCode->event_id !== $eventId) {
             return ['valid' => false, 'message' => __('promo.invalid_code')];
+        }
+
+        if (! $promoCode->allowsDate($eventId, $date)) {
+            return ['valid' => false, 'message' => __('promo.code_other_day')];
         }
 
         if (! $promoCode->allowsMobile($phone)) {

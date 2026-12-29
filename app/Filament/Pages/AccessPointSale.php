@@ -8,6 +8,7 @@ use App\Models\Booking;
 use App\Models\BookingAttendee;
 use App\Models\BookingSetting;
 use App\Models\Event;
+use App\Models\ExtraService;
 use App\Models\TicketType;
 use App\Models\TimeSlot;
 use App\Services\Messaging\CustomerMessenger;
@@ -253,14 +254,20 @@ class AccessPointSale extends Page
     public function ticketTypes(): Collection
     {
         return $this->event?->ticketTypes()->orderBy('id')->get()
-            ->filter(fn (TicketType $type) => $type->isAvailable(0) && $this->event->sellsTicketOn($type, $this->date))
+            ->filter(fn (TicketType $type) => $type->isAvailable(0) && $this->event->sellsOn($type, $this->date))
             ->values() ?? collect();
     }
 
     #[Computed]
     public function extraServices(): Collection
     {
-        return $this->saleEvent()?->extraServices()->orderBy('id')->get()->filter->isAvailable(0)->values() ?? collect();
+        $event = $this->saleEvent();
+        // For a ticket already bought, the day it is for.
+        $date = $this->hasTicket ? $this->owner?->event_date->format('Y-m-d') : $this->date;
+
+        return $event?->extraServices()->orderBy('id')->get()
+            ->filter(fn (ExtraService $service) => $service->isAvailable(0) && $event->sellsOn($service, $date))
+            ->values() ?? collect();
     }
 
     // The event being sold: for a ticket that is already bought it may have nothing left on sale itself.
@@ -310,11 +317,14 @@ class AccessPointSale extends Page
     {
         $day = rescue(fn () => Carbon::createFromFormat('!Y-m-d', $date), report: false);
         $this->date = ($day && $day->gte(today()) ? $day : today())->format('Y-m-d');
-        unset($this->slots, $this->ticketTypes);
-        // Tickets the new day doesn't sell leave the order, and their services with them.
+        unset($this->slots, $this->ticketTypes, $this->extraServices);
+        // What the new day doesn't sell leaves the order, and a dropped ticket's services with it.
         $this->quantities = array_intersect_key($this->quantities, $this->ticketTypes->keyBy('id')->all());
         if (! $this->hasTicket) {
-            $this->services = array_map(fn ($count) => min($count, $this->ticketCount()), $this->services);
+            $this->services = array_map(
+                fn ($count) => min($count, $this->ticketCount()),
+                array_intersect_key($this->services, $this->extraServices->keyBy('id')->all()),
+            );
         }
         $this->slotId = $this->slots->count() === 1 ? $this->slots->first()->id : null;
     }

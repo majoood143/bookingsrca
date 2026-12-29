@@ -3,13 +3,16 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\BookingWizard;
+use App\Filament\Resources\BookingResource\Pages\ListBookings;
 use App\Filament\Resources\EventResource\Pages\EditEvent;
+use App\Filament\Resources\ExtraServiceResource\Pages\EditExtraService;
 use App\Filament\Resources\TicketTypeResource\Pages\EditTicketType;
 use App\Livewire\EventBooking;
 use App\Livewire\Kiosk\KioskBooking;
 use App\Models\Booking;
 use App\Models\BookingSetting;
 use App\Models\Event;
+use App\Models\ExtraService;
 use App\Models\Kiosk;
 use App\Models\TicketType;
 use App\Models\User;
@@ -17,6 +20,7 @@ use App\Services\StaffBookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -170,6 +174,23 @@ class DayPricingTest extends TestCase
             ->assertSet("data.ticket_quantities.{$this->normal->id}", null);
     }
 
+    public function test_staff_wizard_drops_the_other_days_service(): void
+    {
+        Gate::before(fn () => true);
+        $this->actingAs(User::factory()->create(['is_active' => true]));
+        $any = $this->type('Any day pass', 9, null);
+        $circus = $this->service('Circus show', 4, ['normal']);
+        $parking = $this->service('Parking', 1, null);
+
+        Livewire::test(BookingWizard::class)
+            ->set('data.event_id', $this->event->id)
+            ->set("data.ticket_quantities.{$any->id}", 1)
+            ->set("data.attendees.{$any->id}.0.extra_service_ids", [$circus->id, $parking->id])
+            ->set('data.event_date', $this->tomorrow)
+            ->assertSet("data.attendees.{$any->id}.0.extra_service_ids", [$parking->id])
+            ->assertSet('data.total_price', '10.000');
+    }
+
     public function test_admin_links_a_ticket_to_a_custom_day_that_can_be_renamed(): void
     {
         Gate::before(fn () => true);
@@ -190,7 +211,138 @@ class DayPricingTest extends TestCase
 
         $event = $this->event->fresh();
         $this->assertSame('University', $event->specialDay($this->tomorrow, 'en')['label']);
-        $this->assertTrue($event->sellsTicketOn($this->females->fresh(), $this->tomorrow));
-        $this->assertFalse($event->sellsTicketOn($this->females->fresh(), $this->today));
+        $this->assertTrue($event->sellsOn($this->females->fresh(), $this->tomorrow));
+        $this->assertFalse($event->sellsOn($this->females->fresh(), $this->today));
+    }
+
+    private function service(string $name, float $price, ?array $days): ExtraService
+    {
+        return ExtraService::create([
+            'event_id' => $this->event->id, 'name' => ['en' => $name, 'ar' => $name], 'price' => $price,
+            'is_active' => true, 'day_types' => $days,
+        ]);
+    }
+
+    private function details(Testable $page): Testable
+    {
+        foreach (['first_name' => 'Sara', 'last_name' => 'Ali', 'email' => 's@example.com', 'phone' => '91234567', 'gender' => 'female', 'identity_number' => '1'] as $field => $value) {
+            $page->set("attendees.0.{$field}", $value);
+        }
+
+        return $page;
+    }
+
+    public function test_customer_is_offered_only_the_services_of_the_chosen_day(): void
+    {
+        BookingSetting::set('enabled_gateways', json_encode(['cash']));
+        $circus = $this->service('Circus show', 4, ['normal']);
+        $henna = $this->service('Henna corner', 2, ['females']);
+
+        $page = Livewire::test(EventBooking::class, ['event' => $this->event])
+            ->call('selectDate', $this->today)
+            ->call('incrementQuantity', $this->normal->id)
+            ->call('nextStep')
+            ->assertSee('Circus show')->assertDontSee('Henna corner')
+            ->call('incrementServiceQty', $this->normal->id, $circus->id)
+            ->assertSet('totalPrice', 9);
+
+        // The females ticket and its service, at their own prices, all the way to the booking.
+        $page->set('step', 1)
+            ->call('selectDate', $this->tomorrow, true)
+            ->assertSet('totalPrice', 0)
+            ->call('incrementQuantity', $this->females->id)
+            ->call('nextStep')
+            ->assertSee('Henna corner')->assertDontSee('Circus show')
+            ->call('incrementServiceQty', $this->females->id, $henna->id)
+            ->assertSet('totalPrice', 5)
+            ->call('nextStep');
+        $this->details($page)->set('agreedToTerms', true)->call('submitBooking')->assertHasNoErrors();
+
+        $this->assertEquals(5, Booking::sole()->total_price);
+        $this->assertSame([$henna->id], Booking::sole()->extraServices->modelKeys());
+    }
+
+    public function test_a_service_every_ticket_can_buy_survives_a_change_of_day(): void
+    {
+        $any = $this->type('Any day pass', 9, null);
+        $parking = $this->service('Parking', 1, null);
+
+        Livewire::test(EventBooking::class, ['event' => $this->event])
+            ->call('selectDate', $this->today)
+            ->call('incrementQuantity', $any->id)
+            ->call('nextStep')
+            ->call('incrementServiceQty', $any->id, $parking->id)
+            ->set('step', 1)
+            ->call('selectDate', $this->tomorrow, true)
+            ->assertSet('totalPrice', 10);
+    }
+
+    public function test_the_wrong_days_service_is_refused_even_for_staff(): void
+    {
+        $henna = $this->service('Henna corner', 2, ['females']);
+        $this->expectExceptionMessage('Henna corner is not sold for');
+
+        app(StaffBookingService::class)->create([
+            'event_id' => $this->event->id,
+            'time_slot_id' => $this->event->timeSlots()->where('date', $this->today)->value('id'),
+            'event_date' => $this->today,
+        ], [['ticket_type_id' => $this->normal->id, 'first_name' => 'A', 'last_name' => 'B', 'extra_service_ids' => [$henna->id]]], enforceCapacity: false);
+    }
+
+    public function test_the_browser_cannot_swap_a_paid_ticket_for_a_dearer_one(): void
+    {
+        BookingSetting::set('enabled_gateways', json_encode(['cash']));
+        $vip = $this->type('VIP pass', 50, null);
+
+        $page = Livewire::test(EventBooking::class, ['event' => $this->event])
+            ->call('selectDate', $this->today)
+            ->call('incrementQuantity', $this->normal->id)
+            ->call('nextStep');
+        $this->details($page)->set('agreedToTerms', true)
+            ->set('attendees.0.ticket_type_id', $vip->id)
+            ->call('submitBooking');
+        $this->assertSame(0, Booking::count());
+
+        $page->set('attendees.0.ticket_type_id', $this->normal->id)->call('submitBooking');
+        $this->assertSame(1, Booking::count());
+    }
+
+    public function test_admin_is_warned_about_a_day_with_no_ticket(): void
+    {
+        Gate::before(fn () => true);
+        $this->actingAs(User::factory()->create(['is_active' => true]));
+        $save = fn () => Livewire::test(EditTicketType::class, ['record' => $this->normal->getRouteKey()])->call('save');
+
+        $this->assertSame([], $this->event->dayTypesWithoutTickets());
+        $save()->assertNotNotified(__('event.day_types.no_ticket'));
+
+        $this->females->update(['is_active' => false]);
+        $this->assertSame(['Females only'], $this->event->dayTypesWithoutTickets());
+        $save()->assertNotified();
+    }
+
+    public function test_admin_sets_a_services_days(): void
+    {
+        Gate::before(fn () => true);
+        $this->actingAs(User::factory()->create(['is_active' => true]));
+        $henna = $this->service('Henna corner', 2, null);
+
+        Livewire::test(EditExtraService::class, ['record' => $henna->getRouteKey()])
+            ->set('data.day_types', ['females'])->call('save')->assertHasNoFormErrors();
+        $this->assertSame(['females'], $henna->fresh()->day_types);
+    }
+
+    public function test_staff_moving_a_booking_see_who_the_day_is_for_and_that_the_price_differs(): void
+    {
+        Gate::before(fn () => true);
+        $this->actingAs(User::factory()->create(['is_active' => true]));
+        $booking = $this->sell($this->normal, $this->today);
+
+        Livewire::test(ListBookings::class)
+            ->mountTableAction('reschedule', $booking)
+            ->assertMountedActionModalDontSee(__('booking.reschedule.other_price'))
+            ->setTableActionData(['event_date' => $this->tomorrow])
+            ->assertMountedActionModalSee('Females only')
+            ->assertMountedActionModalSee(__('booking.reschedule.other_price'));
     }
 }

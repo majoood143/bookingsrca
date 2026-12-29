@@ -10,6 +10,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Filters\TernaryFilter;
@@ -158,8 +159,12 @@ class PromoCodeResource extends Resource
                         ->searchable(['title->en', 'title->ar'])
                         ->preload()
                         ->native(false)
+                        ->live()
+                        ->afterStateUpdated(fn (Set $set) => $set('day_types', []))
                         ->relationship('event', 'title')
                         ->getOptionLabelFromRecordUsing(fn($record) => $record->getTranslation('title', app()->getLocale())),
+
+                    EventResource::dayTypesSelect(__('event.day_types.promo_helper')),
 
                     TextInput::make('restricted_mobile')
                         ->label(__('promo.field_restricted_mobile'))
@@ -182,6 +187,7 @@ class PromoCodeResource extends Resource
                 TextColumn::make('code')
                     ->label(__('promo.col_code'))
                     ->searchable()
+                    ->description(fn (PromoCode $record) => EventResource::dayTypesLabel($record))
                     ->copyable()
                     ->badge()
                     ->color('primary'),

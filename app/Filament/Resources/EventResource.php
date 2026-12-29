@@ -11,6 +11,9 @@ use App\Filament\Resources\EventResource\RelationManagers;
 use App\Models\BookingSetting;
 use App\Models\Event;
 use App\Models\EventFieldVisibilitySetting;
+use App\Models\ExtraService;
+use App\Models\PromoCode;
+use App\Models\TicketType;
 use App\Services\CommissionService;
 use Carbon\Carbon;
 use Filament\Actions\Action;
@@ -263,6 +266,31 @@ class EventResource extends Resource
                                                     ->placeholder(fn (Get $get) => self::specialDayNote($get('type'), 'en'))->rows(2)->maxLength(300),
                                                 Textarea::make('note.ar')->label(__('event.fields.special_day_note_ar'))
                                                     ->placeholder(fn (Get $get) => self::specialDayNote($get('type'), 'ar'))->rows(2)->maxLength(300),
+
+                                                // A court is booked by one person for players we don't know, so these don't apply there.
+                                                Fieldset::make(__('event.admission.heading'))
+                                                    ->visible(fn (Get $get) => $get('../../booking_type') !== Event::BOOKING_TYPE_TIME_RENTAL)
+                                                    ->columnSpanFull()
+                                                    ->columns(2)
+                                                    ->schema([
+                                                        Select::make('gender')
+                                                            ->label(__('event.admission.gender'))
+                                                            ->helperText(__('event.admission.gender_helper'))
+                                                            ->placeholder(__('event.admission.everyone'))
+                                                            ->options(['female' => __('event.admission.females'), 'male' => __('event.admission.males')])
+                                                            ->native(false)
+                                                            ->live(),
+                                                        TextInput::make('gender_free_under')
+                                                            ->label(__('event.admission.free_under'))
+                                                            ->helperText(__('event.admission.free_under_helper'))
+                                                            ->integer()->minValue(1)->maxValue(120)
+                                                            ->visible(fn (Get $get) => filled($get('gender'))),
+                                                        TextInput::make('min_age')->label(__('event.admission.min_age_label'))
+                                                            ->integer()->minValue(1)->maxValue(120)->columnStart(1),
+                                                        TextInput::make('max_age')->label(__('event.admission.max_age_label'))
+                                                            ->helperText(__('event.admission.age_helper'))
+                                                            ->integer()->minValue(fn (Get $get) => (int) $get('min_age') ?: 1)->maxValue(120),
+                                                    ]),
                                             ])
                                             ->columns(2)
                                             ->defaultItems(0)
@@ -942,6 +970,39 @@ class EventResource extends Resource
                 ->columns(2))
             ->values()
             ->all();
+    }
+
+    // On ticket types, extra services and promo codes: the kinds of day it is sold for, each with its own price that way.
+    public static function dayTypesSelect(string $helper): Select
+    {
+        return Select::make('day_types')
+            ->label(__('event.day_types.label'))
+            ->helperText($helper)
+            ->placeholder(__('event.day_types.all'))
+            ->multiple()
+            ->native(false)
+            ->options(fn (Get $get) => Event::find($get('event_id'))?->dayTypeOptions() ?? Event::commonDayTypeOptions());
+    }
+
+    // The day types of a ticket type or service in a table, or null when it is sold every day.
+    public static function dayTypesLabel(TicketType|ExtraService|PromoCode $record): ?string
+    {
+        return $record->day_types
+            ? implode(', ', array_intersect_key($record->event?->dayTypeOptions() ?? Event::commonDayTypeOptions(), array_flip($record->day_types)))
+            : null;
+    }
+
+    // Customers could pick these days and find nothing to buy.
+    public static function warnAboutDaysWithoutTickets(?Event $event): void
+    {
+        if ($days = $event?->dayTypesWithoutTickets()) {
+            Notification::make()
+                ->warning()
+                ->title(__('event.day_types.no_ticket'))
+                ->body(implode(', ', $days))
+                ->persistent()
+                ->send();
+        }
     }
 
     // Every day of the event, 'Y-m-d' => 'Wed 30 Dec 2026'.

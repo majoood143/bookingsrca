@@ -27,7 +27,7 @@ return [
         'location_desc' => 'Set the event location and dates',
         'dates_only' => 'Dates Only',
         'special_days' => 'Special Days',
-        'special_days_desc' => 'Keep some days for females, males, kids, families or any group you name. Customers see it on the calendar, confirm it before booking, and find it on their ticket. It informs customers; it does not block a booking.',
+        'special_days_desc' => 'Keep some days for females, males, kids, families or any group you name. Customers see it on the calendar, confirm it before booking, and find it on their ticket. You can also limit who can be booked by gender or age.',
         'dates_only_desc' => 'For events sold per day, with no time slots',
         'entry' => 'Entry & Gates',
         'entry_desc' => 'How many times one ticket can enter, and the key your gates use',
@@ -55,6 +55,39 @@ return [
         'field_visibility_event_booking_desc' => 'Applies to the public online booking flow for this event.',
         'field_visibility_kiosk' => 'Kiosk Booking',
         'field_visibility_kiosk_desc' => 'Applies to the self-service kiosk booking flow for this event.',
+    ],
+
+    'not_sold_on' => ':name is not sold for :date.',
+
+    'admission' => [
+        'heading' => 'Who can be booked (optional)',
+        'gender' => 'Only allow',
+        'gender_helper' => 'Leave empty to only inform customers. When set, gender is asked for and anyone else is refused.',
+        'everyone' => 'Everyone',
+        'females' => 'Females',
+        'males' => 'Males',
+        'free_under' => 'Except children under this age',
+        'free_under_helper' => 'For example 10: on a females day, boys under 10 can come with their mothers. Age is checked by date of birth.',
+        'min_age_label' => 'Minimum age',
+        'max_age_label' => 'Maximum age',
+        'age_helper' => 'Applies to every person booked, parents too. Age is checked by date of birth, on the day of the visit.',
+        'female_only' => 'Only females can be booked for this day.',
+        'male_only' => 'Only males can be booked for this day.',
+        'female_free_under' => 'Boys under :age may also come; enter their date of birth.',
+        'male_free_under' => 'Girls under :age may also come; enter their date of birth.',
+        'min_age' => 'Everyone must be :age or older.',
+        'max_age' => 'Everyone must be :age or younger.',
+    ],
+
+    'day_types' => [
+        'promo_helper' => 'Leave empty and the code works on every day. Otherwise it works only for visits on these days. To use a custom day, choose its event first.',
+        'dependency_optional' => 'Allow this ticket on its own when none of the required tickets is sold that day',
+        'dependency_optional_helper' => 'Off: on those days this ticket cannot be booked. On: for example, a child ticket can be booked alone on a kids day that sells no adult tickets.',
+        'label' => 'Sold for which days?',
+        'all' => 'All days',
+        'ticket_helper' => 'Leave empty to sell this ticket every day. To give special days their own price, set this ticket to Normal days and add another ticket for the special day. If another ticket is required with this one, add one for each kind of day.',
+        'service_helper' => 'Leave empty to offer this service every day. To give special days their own price, set this service to Normal days and add another one for the special day.',
+        'no_ticket' => 'Customers can pick these days, but no ticket is on sale for them',
     ],
 
     'special_days' => [

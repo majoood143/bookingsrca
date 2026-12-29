@@ -28,6 +28,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Size;
 use Filament\Tables\Columns\IconColumn;
@@ -88,6 +89,7 @@ class ExtraServiceResource extends Resource
                             ->required()
                             ->native(false)
                             ->live()
+                            ->afterStateUpdated(fn (Set $set) => $set('day_types', []))
                             ->helperText(__('extra_service.fields.event_helper'))
                             ->createOptionForm([
                                 TextInput::make('title.en')
@@ -179,6 +181,8 @@ class ExtraServiceResource extends Resource
                                     ->helperText(__('extra_service.fields.quantity_used_helper'))
                                     ->visible(fn ($record) => $record !== null),
                             ]),
+
+                        EventResource::dayTypesSelect(__('event.day_types.service_helper')),
 
                         Placeholder::make('quantity_info')
                             ->label('')
@@ -335,6 +339,7 @@ class ExtraServiceResource extends Resource
                     ->searchable(['name->en', 'name->ar'])
                     ->sortable()
                     ->weight('bold')
+                    ->description(fn (ExtraService $record) => EventResource::dayTypesLabel($record))
                     ->icon('heroicon-o-shopping-bag'),
 
                 TextColumn::make('price')

@@ -163,6 +163,7 @@ class BookingWizard extends Page implements HasForms
                                         ->extraInputAttributes(['class' => 'text-lg'])
                                         ->afterStateUpdated(function (Set $set, Get $get) {
                                             $set('time_slot_id', null);
+                                            self::dropTicketsNotSoldThatDay($set, $get);
                                             self::autoSelectTimeSlot($set, $get);
                                             self::dropMainSlotFromExtras($set, $get);
                                             self::calculateTotal($set, $get);
@@ -232,12 +233,7 @@ class BookingWizard extends Page implements HasForms
                                         return [];
                                     }
 
-                                    $ticketTypes = TicketType::where('event_id', $eventId)
-                                        ->where('is_active', true)
-                                        ->orderBy('id')
-                                        ->get();
-
-                                    return $ticketTypes->map(fn (TicketType $ticketType) => self::ticketQuantityCard($ticketType))->all();
+                                    return self::ticketTypesFor($eventId, $get('event_date'))->map(fn (TicketType $ticketType) => self::ticketQuantityCard($ticketType))->all();
                                 })
                                 ->columns(1),
 
@@ -442,6 +438,31 @@ class BookingWizard extends Page implements HasForms
     protected static function dropMainSlotFromExtras(Set $set, Get $get): void
     {
         $set('extra_time_slot_ids', array_values(array_diff($get('extra_time_slot_ids') ?? [], [$get('time_slot_id')])));
+    }
+
+    /** @return Collection<int, TicketType> */
+    protected static function ticketTypesFor(int|string $eventId, ?string $date): Collection
+    {
+        $types = TicketType::where('event_id', $eventId)->where('is_active', true)->orderBy('id')->get();
+        $event = $date ? Event::find($eventId) : null;
+
+        return $event ? $types->filter(fn (TicketType $type) => $event->sellsTicketOn($type, substr($date, 0, 10)))->values() : $types;
+    }
+
+    protected static function dropTicketsNotSoldThatDay(Set $set, Get $get): void
+    {
+        $quantities = $get('ticket_quantities') ?? [];
+
+        if (! $get('event_id') || ! $quantities || self::rentalEvent($get('event_id'))) {
+            return;
+        }
+
+        $kept = array_intersect_key($quantities, self::ticketTypesFor($get('event_id'), $get('event_date'))->keyBy('id')->all());
+
+        if (count($kept) !== count($quantities)) {
+            $set('ticket_quantities', $kept);
+            self::syncAttendeesFromQuantities($set, $get);
+        }
     }
 
     // Auto-selects the time slot when only one is available for the chosen

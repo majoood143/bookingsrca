@@ -8,6 +8,7 @@ use App\Models\BookingSetting;
 use App\Models\Event;
 use App\Models\EventFieldVisibilitySetting;
 use App\Models\PromoCode;
+use App\Models\TicketType;
 use App\Models\TimeSlot;
 use App\Services\PromoCodeService;
 use App\Services\SeatAllocationService;
@@ -15,6 +16,7 @@ use App\Support\PhoneNumber;
 use Carbon\Carbon;
 use Closure;
 use Exception;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -219,7 +221,8 @@ trait HandlesEventBookingFlow
             return $this->cachedTicketTypes ??= new \Illuminate\Database\Eloquent\Collection([$this->event->rentalTicketType()->load('dependsOnMany')]);
         }
 
-        return $this->cachedTicketTypes ??= $this->event->ticketTypes()->with('dependsOnMany')->where('is_active', true)->get();
+        return $this->cachedTicketTypes ??= $this->event->ticketTypes()->with('dependsOnMany')->where('is_active', true)->get()
+            ->filter(fn (TicketType $type) => ! $this->selectedDate || $this->event->sellsTicketOn($type, $this->selectedDate))->values();
     }
 
     protected function loadedExtraServices(): Collection
@@ -463,6 +466,14 @@ trait HandlesEventBookingFlow
 
         $this->selectedDate = $date;
         $this->selectedSlot = null;
+
+        // Coming back to change the day drops tickets the new day doesn't sell.
+        $this->cachedTicketTypes = null;
+        $kept = array_intersect_key($this->ticketQuantities, $this->loadedTicketTypes()->keyBy('id')->all());
+        if (count($kept) !== count($this->ticketQuantities)) {
+            $this->ticketQuantities = $kept;
+            $this->calculateTotal();
+        }
 
         // Sold per day: there is no time to choose, so take the day's slot and go to tickets.
         if ($this->event->dates_only) {
@@ -896,7 +907,8 @@ trait HandlesEventBookingFlow
         // valid across requests within the same component lifecycle.
         foreach ($newAttendees as $i => &$attendee) {
             if (isset($this->attendees[$i])) {
-                $attendee = array_merge($attendee, array_intersect_key($this->attendees[$i], $attendee));
+                // The ticket type always follows the quantities, which may have changed since.
+                $attendee = array_merge($attendee, Arr::except(array_intersect_key($this->attendees[$i], $attendee), 'ticket_type_id'));
             }
         }
 

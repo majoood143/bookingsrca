@@ -345,11 +345,13 @@ class StaffBookingService
         }
 
         $attendees = collect($attendees);
+        $date = $slot->business_date->format('Y-m-d');
         foreach ([TicketType::class => $attendees->pluck('ticket_type_id'), ExtraService::class => $attendees->pluck('extra_service_ids')->flatten()->filter()] as $model => $ids) {
             $ids = $ids->unique();
             $found = $model::where('event_id', $event->id)->findMany($ids);
 
-            if ($found->count() !== $ids->count() || $found->contains(fn ($item) => ! $item->isAvailable(0))) {
+            if ($found->count() !== $ids->count() || $found->contains(fn ($item) => ! $item->isAvailable(0)
+                || ($item instanceof TicketType && ! $event->sellsTicketOn($item, $date)))) {
                 throw new SaleException('event_unavailable');
             }
         }

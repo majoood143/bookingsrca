@@ -22,6 +22,7 @@ class TicketType extends Model
         'quantity_sold',
         'sale_start_date',
         'sale_end_date',
+        'day_types',
         'is_active',
         'is_system',
     ];
@@ -31,7 +32,7 @@ class TicketType extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['event_id', 'name', 'admission_policies', 'price', 'quantity_available', 'sale_start_date', 'sale_end_date', 'is_active'])
+            ->logOnly(['event_id', 'name', 'admission_policies', 'price', 'quantity_available', 'sale_start_date', 'sale_end_date', 'day_types', 'is_active'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();
     }
@@ -40,6 +41,7 @@ class TicketType extends Model
         'price' => 'decimal:3',
         'sale_start_date' => 'date',
         'sale_end_date' => 'date',
+        'day_types' => 'array',
         'is_active' => 'boolean',
         'is_system' => 'boolean',
     ];

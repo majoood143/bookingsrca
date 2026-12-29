@@ -108,8 +108,9 @@ class SpecialDaysTest extends TestCase
             'name' => ['en' => 'Students day', 'ar' => 'يوم الطلاب'], 'note' => ['en' => null, 'ar' => 'أحضر بطاقتك'],
         ]]]);
 
+        $id = $this->event->special_days[0]['id'];
         $this->assertSame(
-            ['key' => '0', 'label' => 'Students day', 'note' => null, 'icon' => '🎓', 'color' => '#112233'],
+            ['key' => "custom-{$id}", 'label' => 'Students day', 'note' => null, 'icon' => '🎓', 'color' => '#112233'],
             $this->event->specialDay($this->tomorrow, 'en'),
         );
         $this->assertSame('يوم الطلاب', $this->event->specialDay($this->tomorrow, 'ar')['label']);

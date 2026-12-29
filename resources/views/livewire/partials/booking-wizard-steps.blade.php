@@ -247,6 +247,9 @@
 
                 @php $capacityOk = $enforceCapacity ?? true; @endphp
                 <div class="space-y-4" wire:loading.class="opacity-50 pointer-events-none">
+                    @if ($ticketTypes->isEmpty())
+                        <p class="p-5 text-center text-gray-500 bg-white border border-gray-200 rounded-2xl">{{ __('event_booking.step3.none_for_day') }}</p>
+                    @endif
                     @foreach ($ticketTypes as $ticketType)
                         @php
                             $qty = $ticketQuantities[$ticketType->id] ?? 0;

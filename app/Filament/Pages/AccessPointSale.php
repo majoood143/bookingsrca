@@ -8,6 +8,7 @@ use App\Models\Booking;
 use App\Models\BookingAttendee;
 use App\Models\BookingSetting;
 use App\Models\Event;
+use App\Models\TicketType;
 use App\Models\TimeSlot;
 use App\Services\Messaging\CustomerMessenger;
 use App\Services\Printing\ThermalPrintService;
@@ -251,7 +252,9 @@ class AccessPointSale extends Page
     #[Computed]
     public function ticketTypes(): Collection
     {
-        return $this->event?->ticketTypes()->orderBy('id')->get()->filter->isAvailable(0)->values() ?? collect();
+        return $this->event?->ticketTypes()->orderBy('id')->get()
+            ->filter(fn (TicketType $type) => $type->isAvailable(0) && $this->event->sellsTicketOn($type, $this->date))
+            ->values() ?? collect();
     }
 
     #[Computed]
@@ -307,7 +310,12 @@ class AccessPointSale extends Page
     {
         $day = rescue(fn () => Carbon::createFromFormat('!Y-m-d', $date), report: false);
         $this->date = ($day && $day->gte(today()) ? $day : today())->format('Y-m-d');
-        unset($this->slots);
+        unset($this->slots, $this->ticketTypes);
+        // Tickets the new day doesn't sell leave the order, and their services with them.
+        $this->quantities = array_intersect_key($this->quantities, $this->ticketTypes->keyBy('id')->all());
+        if (! $this->hasTicket) {
+            $this->services = array_map(fn ($count) => min($count, $this->ticketCount()), $this->services);
+        }
         $this->slotId = $this->slots->count() === 1 ? $this->slots->first()->id : null;
     }
 

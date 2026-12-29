@@ -75,6 +75,9 @@ class Event extends Model
         'custom' => ['icon' => '⭐', 'color' => '#7c3aed'],
     ];
 
+    // The days that are not special, as a ticket type's day_types names them.
+    public const NORMAL_DAY = 'normal';
+
     protected $hidden = ['password', 'gate_token'];
 
     protected $translatable = ['title', 'description', 'location', 'organizer', 'timeline', 'terms_and_conditions', 'terms_url', 'admission_policies'];
@@ -166,6 +169,15 @@ class Event extends Model
         static::creating(function ($event) {
             if (empty($event->slug)) {
                 $event->slug = Str::slug($event->getTranslation('title', 'en'));
+            }
+        });
+
+        static::saving(function ($event) {
+            // Ticket types point at a custom day by its id, so renaming the day keeps its tickets.
+            if ($event->isDirty('special_days') && $event->special_days) {
+                $event->special_days = array_map(fn (array $day) => array_merge($day, [
+                    'id' => ctype_alnum((string) ($day['id'] ?? '')) ? $day['id'] : Str::random(8),
+                ]), array_values($event->special_days));
             }
         });
 
@@ -550,29 +562,48 @@ class Event extends Model
     }
 
     // What makes this date special (females only, kids day...), ready to show, or null for a normal day.
-    // Informs only: nobody is refused a booking because of it.
+    // Informs only: nobody is refused a booking because of it. Which tickets it sells: sellsTicketOn().
     public function specialDay(string $date, ?string $locale = null): ?array
     {
         $locale ??= app()->getLocale();
 
-        foreach ($this->special_days ?? [] as $key => $day) {
-            if (! in_array($date, $day['dates'] ?? [], true)) {
-                continue;
+        foreach ($this->special_days ?? [] as $day) {
+            if (in_array($date, $day['dates'] ?? [], true)) {
+                return $this->describeSpecialDay($day, $locale);
             }
-
-            $type = isset(self::SPECIAL_DAY_TYPES[$day['type'] ?? '']) ? $day['type'] : 'custom';
-            $custom = $type === 'custom';
-
-            return [
-                'key' => (string) $key,
-                'label' => $custom ? ($day['name'][$locale] ?? $day['name']['en'] ?? '') : __("event.special_days.types.{$type}", [], $locale),
-                'note' => ($day['note'][$locale] ?? null) ?: ($custom ? null : __("event.special_days.notes.{$type}", [], $locale)),
-                'icon' => ($custom ? $day['icon'] ?? null : null) ?: self::SPECIAL_DAY_TYPES[$type]['icon'],
-                'color' => ($custom ? $day['color'] ?? null : null) ?: self::SPECIAL_DAY_TYPES[$type]['color'],
-            ];
         }
 
         return null;
+    }
+
+    // `key` is what a ticket type's day_types holds: the type, or custom-{id} for a day the admin named.
+    private function describeSpecialDay(array $day, string $locale): array
+    {
+        $type = isset(self::SPECIAL_DAY_TYPES[$day['type'] ?? '']) ? $day['type'] : 'custom';
+        $custom = $type === 'custom';
+
+        return [
+            'key' => $custom ? 'custom-'.($day['id'] ?? '') : $type,
+            'label' => $custom ? ($day['name'][$locale] ?? $day['name']['en'] ?? '') : __("event.special_days.types.{$type}", [], $locale),
+            'note' => ($day['note'][$locale] ?? null) ?: ($custom ? null : __("event.special_days.notes.{$type}", [], $locale)),
+            'icon' => ($custom ? $day['icon'] ?? null : null) ?: self::SPECIAL_DAY_TYPES[$type]['icon'],
+            'color' => ($custom ? $day['color'] ?? null : null) ?: self::SPECIAL_DAY_TYPES[$type]['color'],
+        ];
+    }
+
+    /** @return array<string, string> the kinds of day this event has, to choose which ones a ticket is sold for */
+    public function dayTypeOptions(): array
+    {
+        return [self::NORMAL_DAY => __('event.special_days.normal')] + collect($this->special_days)
+            ->map(fn (array $day) => $this->describeSpecialDay($day, app()->getLocale()))
+            ->pluck('label', 'key')->all();
+    }
+
+    // A ticket type with no day_types is sold on every day.
+    public function sellsTicketOn(TicketType $type, string $date): bool
+    {
+        return ! $type->day_types
+            || in_array($this->specialDay($date)['key'] ?? self::NORMAL_DAY, $type->day_types, true);
     }
 
     // Helper methods

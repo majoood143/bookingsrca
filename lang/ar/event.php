@@ -58,6 +58,7 @@ return [
     ],
 
     'special_days' => [
+        'normal' => 'الأيام العادية',
         'types' => [
             'females' => 'للنساء فقط',
             'males' => 'للرجال فقط',

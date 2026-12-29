@@ -86,6 +86,7 @@ return [
 
     // ── Step 3 — Tickets ──────────────────────────────────────────────────────
     'step3' => [
+        'none_for_day' => 'No tickets are on sale for this day. Please choose another day.',
         'heading' => 'Pick Your Tickets',
         'subheading' => 'Select ticket types and how many of each you need',
         'n_selected' => ':n selected',

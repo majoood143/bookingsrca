@@ -103,6 +103,19 @@ class AccessPointSalePageTest extends TestCase
             ->call('chooseDate', today()->addDay()->format('Y-m-d'))->assertDontSee($label);
     }
 
+    public function test_each_day_sells_its_own_tickets(): void
+    {
+        $this->event->update(['special_days' => [['type' => 'females', 'dates' => [today()->addDay()->format('Y-m-d')]]]]);
+        $this->adult->update(['day_types' => ['normal']]);
+        $ladies = $this->makeTicketType($this->event, 'Ladies pass', 3);
+        $ladies->update(['day_types' => ['females']]);
+
+        $this->pageWithTicket()->assertDontSee('Ladies pass')
+            ->call('chooseDate', today()->addDay()->format('Y-m-d'))
+            ->assertSee('Ladies pass')
+            ->assertSet('quantities', []);
+    }
+
     public function test_several_access_points_ask_which_one(): void
     {
         $second = AccessPoint::create(['name' => ['en' => 'Gate 2', 'ar' => '2']]);

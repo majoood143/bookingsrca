@@ -26,6 +26,7 @@ use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\ColorPicker;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Radio;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\RichEditor;
@@ -226,6 +227,9 @@ class EventResource extends Resource
                                         Repeater::make('special_days')
                                             ->hiddenLabel()
                                             ->schema([
+                                                // Kept across saves: ticket types point at a custom day by it.
+                                                Hidden::make('id'),
+
                                                 Select::make('type')
                                                     ->label(__('event.fields.special_day_type'))
                                                     ->options(fn () => collect(Event::SPECIAL_DAY_TYPES)

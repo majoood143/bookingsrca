@@ -58,6 +58,7 @@ return [
     ],
 
     'special_days' => [
+        'normal' => 'Normal days',
         'types' => [
             'females' => 'Females only',
             'males' => 'Males only',

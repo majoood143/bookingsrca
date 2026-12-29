@@ -87,6 +87,11 @@ class SeatAllocationService
                 throw new Exception(__('Ticket type not found.'));
             }
 
+            // Not a capacity rule, so it holds for staff and the kiosk too: the ticket carries that day's price.
+            if ($ticketType->day_types && ! $timeSlot->event->sellsTicketOn($ticketType, $date = $timeSlot->business_date->format('Y-m-d'))) {
+                throw new Exception(__('ticket_type.not_sold_on', ['name' => $ticketType->name, 'date' => $date]));
+            }
+
             if ($enforceCapacity && ! $ticketType->isAvailable($qty)) {
                 throw new Exception(__('Ticket type :name is not available.', [
                     'name' => $ticketType->getTranslation('name', app()->getLocale()),

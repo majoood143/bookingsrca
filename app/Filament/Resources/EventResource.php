@@ -296,6 +296,11 @@ class EventResource extends Resource
                                             ->defaultItems(0)
                                             ->reorderable(false)
                                             ->addActionLabel(__('event.fields.special_day_add')),
+
+                                        Toggle::make('show_day_filter')
+                                            ->label(__('event.fields.show_day_filter'))
+                                            ->helperText(__('event.fields.show_day_filter_helper'))
+                                            ->default(true),
                                     ])
                                     ->columns(1)
                                     ->collapsible(),

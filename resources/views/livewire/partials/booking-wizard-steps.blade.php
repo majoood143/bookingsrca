@@ -30,7 +30,7 @@
                     @endphp
                     <div x-data="{ only: null }">
                     {{-- What the colours mean; tapping one fades every other day. --}}
-                    @if ($specialDays->isNotEmpty())
+                    @if ($event->show_day_filter && $specialDays->isNotEmpty())
                         <div class="flex flex-wrap gap-2 mb-5" role="group" aria-label="{{ __('event_booking.special_day.legend') }}">
                             @foreach ($specialDays->unique('key') as $day)
                                 <button type="button" wire:key="legend-{{ $day['key'] }}"

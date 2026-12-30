@@ -116,6 +116,8 @@ return [
         'special_day_color' => 'Color',
         'special_day_note_en' => 'Message to customers (English, optional)',
         'special_day_note_ar' => 'Message to customers (Arabic, optional)',
+        'show_day_filter' => 'Show the day filter above the calendar',
+        'show_day_filter_helper' => 'Buttons such as "Females only" and "Open to everyone" that fade the other days when tapped. When off, special days keep their colored label on the calendar.',
         'special_day_add' => 'Add special days',
         'booking_type' => 'Booking type',
         'booking_type_locked' => 'Locked while the event has upcoming bookings.',

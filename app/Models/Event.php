@@ -30,6 +30,7 @@ class Event extends Model
         'is_recurring',
         'recurring_days',
         'special_days',
+        'show_day_filter',
         'image',
         'status',
         'password',
@@ -86,6 +87,7 @@ class Event extends Model
     protected $casts = [
         'recurring_days' => 'array',
         'special_days' => 'array',
+        'show_day_filter' => 'boolean',
         'start_date' => 'date',
         'end_date' => 'date',
         'is_recurring' => 'boolean',
@@ -156,7 +158,7 @@ class Event extends Model
                 'title', 'description', 'location', 'location_link', 'organizer', 'organizer_phone',
                 'status', 'start_date', 'end_date', 'max_attendees', 'dates_only', 'daily_capacity', 'entries_per_ticket', 'reentry_wait_minutes', 'checkin_mode',
                 'booking_cutoff_enabled', 'booking_cutoff_value', 'booking_cutoff_unit',
-                'is_recurring', 'recurring_days', 'special_days',
+                'is_recurring', 'recurring_days', 'special_days', 'show_day_filter',
                 'timeline', 'faq', 'terms_and_conditions', 'terms_url', 'admission_policies', 'promotional_video_url',
             ])
             ->logOnlyDirty()

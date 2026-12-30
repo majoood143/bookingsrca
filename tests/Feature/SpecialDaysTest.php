@@ -79,6 +79,21 @@ class SpecialDaysTest extends TestCase
             ->assertSee('This day is reserved for females');
     }
 
+    public function test_the_day_filter_can_be_switched_off_for_an_event(): void
+    {
+        $open = __('event_booking.special_day.open');
+        Livewire::test(EventBooking::class, ['event' => $this->event->fresh()])->assertSee($open);
+
+        Gate::before(fn () => true);
+        $this->actingAs(User::factory()->create(['is_active' => true]));
+        Livewire::test(EditEvent::class, ['record' => $this->event->getRouteKey()])
+            ->assertSet('data.show_day_filter', true)
+            ->set('data.show_day_filter', false)->call('save')->assertHasNoFormErrors();
+
+        // The label on the day itself stays.
+        Livewire::test(EventBooking::class, ['event' => $this->event->fresh()])->assertDontSee($open)->assertSee('Females only');
+    }
+
     public function test_a_normal_day_goes_straight_on(): void
     {
         Livewire::test(EventBooking::class, ['event' => $this->event])

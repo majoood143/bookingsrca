@@ -35,6 +35,10 @@ class GenerateAttendeeTicketAssets implements ShouldQueue
 
         if (!$attendee->pdf_path) {
             $attendee->generatePdfTicket();
+
+            // mPDF's circular references keep ~3MB per ticket alive, which adds up
+            // over a backlog until a 128MB worker crashes.
+            gc_collect_cycles();
         }
     }
 }

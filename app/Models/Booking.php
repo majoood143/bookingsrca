@@ -751,14 +751,29 @@ class Booking extends Model
     // ticket (queued one job per attendee) plus once per summary PDF.
     public function getHeaderBackgroundBase64(): ?string
     {
-        return Cache::remember('ticket_header_background_base64', now()->addDay(), function () {
+        return Cache::remember('ticket_header_background_opaque_base64', now()->addDay(), function () {
             $path = storage_path('app/public/avatars/MasarTicket.png');
 
             if (! is_file($path)) {
                 return null;
             }
 
-            return 'data:image/png;base64,'.base64_encode(file_get_contents($path));
+            $image = @imagecreatefrompng($path);
+
+            if (! $image) {
+                return 'data:image/png;base64,'.base64_encode(file_get_contents($path));
+            }
+
+            // Flattened on white: mPDF splits an alpha channel pixel by pixel, which
+            // took ~35MB per ticket and crashed 128MB queue workers.
+            $opaque = imagecreatetruecolor(imagesx($image), imagesy($image));
+            imagefill($opaque, 0, 0, imagecolorallocate($opaque, 255, 255, 255));
+            imagecopy($opaque, $image, 0, 0, 0, 0, imagesx($image), imagesy($image));
+
+            ob_start();
+            imagepng($opaque);
+
+            return 'data:image/png;base64,'.base64_encode(ob_get_clean());
         });
     }
 

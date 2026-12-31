@@ -104,11 +104,14 @@ class SiteStatusSettingsTest extends TestCase
             ->set('data.site_maintenance_enabled', true)
             ->set('data.site_maintenance_message_ar', 'نعود قريباً')
             ->set('data.bookings_open', false)
+            ->assertSet('data.visa_reference_required', true)
+            ->set('data.visa_reference_required', false)
             ->set('data.admin_login_max_attempts', '3')
             ->call('save')
             ->assertHasNoErrors();
 
         $this->assertTrue(BookingSetting::isSiteInMaintenance());
+        $this->assertFalse(BookingSetting::visaReferenceRequired());
         $this->assertSame('false', BookingSetting::where('key', 'bookings_open')->value('value'));
         $this->assertSame('3', BookingSetting::where('key', 'admin_login_max_attempts')->value('value'));
         app()->setLocale('ar');

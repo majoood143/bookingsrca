@@ -510,7 +510,7 @@ class AccessPointSale extends Page
             $paid && $this->method !== 'visa' && filled($this->cashReceived) && self::amount($this->cashReceived) === null => 'amount',
             $paid && $this->method === 'split' && ($this->cashDue() <= 0 || $this->cashDue() >= $total) => 'split',
             $paid && $this->method !== 'visa' && filled($this->cashReceived) && self::amount($this->cashReceived) < $this->cashDue() => 'cash_received',
-            $paid && $this->method !== 'cash' && blank($this->reference) => 'reference',
+            $paid && $this->method !== 'cash' && blank($this->reference) && BookingSetting::visaReferenceRequired() => 'reference',
             $this->hasTicket => null,
             blank($this->customer['phone'] ?? '') && (in_array('message', $this->chosenChannels(), true) || $this->requires('phone')) => 'phone',
             blank($this->customer['email'] ?? '') && (in_array('email', $this->chosenChannels(), true) || $this->requires('email')) => 'email',

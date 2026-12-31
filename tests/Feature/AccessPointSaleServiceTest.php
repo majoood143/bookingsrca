@@ -6,6 +6,7 @@ use App\Exceptions\SaleException;
 use App\Models\AccessPoint;
 use App\Models\Booking;
 use App\Models\BookingPayment;
+use App\Models\BookingSetting;
 use App\Models\User;
 use App\Services\StaffBookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -84,6 +85,15 @@ class AccessPointSaleServiceTest extends TestCase
     {
         $this->assertRefused('reference_required', fn () => $this->sell($payment));
         $this->assertNothingSaved();
+    }
+
+    #[DataProvider('blankReferences')]
+    public function test_the_reference_can_be_made_optional(array $payment): void
+    {
+        BookingSetting::set('visa_reference_required', 'false');
+
+        $visa = $this->sell($payment)->payments()->where('payment_method', 'credit_debit')->sole();
+        $this->assertNull($visa->reference);
     }
 
     public static function blankReferences(): array

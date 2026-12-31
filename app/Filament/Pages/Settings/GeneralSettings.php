@@ -92,6 +92,7 @@ class GeneralSettings extends Page implements HasForms
             'show_identity_number' => (bool) BookingSetting::get('show_identity_number', true),
             'show_slot_end_time' => (bool) BookingSetting::get('show_slot_end_time', true),
             'show_free_label' => (bool) BookingSetting::get('show_free_label', true),
+            'visa_reference_required' => BookingSetting::visaReferenceRequired(),
 
             'checkin_mode' => BookingSetting::get('checkin_mode', 'manual'),
             'checkin_show_event_progress' => filter_var(BookingSetting::get('checkin_show_event_progress', true), FILTER_VALIDATE_BOOL),
@@ -365,6 +366,10 @@ class GeneralSettings extends Page implements HasForms
                                         Toggle::make('show_free_label')
                                             ->label(__('general_settings.fields.show_free_label'))
                                             ->helperText(__('general_settings.fields.show_free_label_helper')),
+
+                                        Toggle::make('visa_reference_required')
+                                            ->label(__('general_settings.fields.visa_reference_required'))
+                                            ->helperText(__('general_settings.fields.visa_reference_required_helper')),
                                     ]),
                             ]),
 
@@ -1044,6 +1049,7 @@ class GeneralSettings extends Page implements HasForms
             'show_identity_number',
             'show_slot_end_time',
             'show_free_label',
+            'visa_reference_required',
             'checkin_show_event_progress',
             'checkin_date_restriction_enabled',
             'module_kiosk_enabled',

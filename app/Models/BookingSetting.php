@@ -109,6 +109,14 @@ class BookingSetting extends Model
         return self::localized('bookings_closed_message') ?? __('general_settings.bookings_closed_default');
     }
 
+    /**
+     * Whether staff must type the Visa receipt number to finish an access point sale.
+     */
+    public static function visaReferenceRequired(): bool
+    {
+        return filter_var(self::get('visa_reference_required', true), FILTER_VALIDATE_BOOL);
+    }
+
     public static function currencySymbol(): string
     {
         return (string) self::get('currency_symbol', 'OMR');
@@ -204,6 +212,7 @@ class BookingSetting extends Model
             'show_identity_number',
             'show_slot_end_time',
             'show_free_label',
+            'visa_reference_required',
             'checkin_mode',
             'checkin_show_event_progress',
             'checkin_date_restriction_enabled',

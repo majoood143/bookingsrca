@@ -147,7 +147,7 @@
                     </div>
                 @endif
                 @if ($method !== 'cash')
-                    <label class="f">{{ __('access_point.sale.reference') }}<input id="reference" type="text" dir="ltr" autocomplete="off" maxlength="255" wire:model.live.debounce.150ms="reference"></label>
+                    <label class="f">{{ __(\App\Models\BookingSetting::visaReferenceRequired() ? 'access_point.sale.reference' : 'access_point.sale.reference_optional') }}<input id="reference" type="text" dir="ltr" autocomplete="off" maxlength="255" wire:model.live.debounce.150ms="reference"></label>
                     @if ($this->repeatedReference)
                         <p class="note" role="alert">{{ __('access_point.sale.repeated', ['reference' => $this->repeatedReference]) }}</p>
                     @endif

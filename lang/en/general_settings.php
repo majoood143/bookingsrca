@@ -117,6 +117,8 @@ return [
         'show_free_label' => 'Show "FREE" for Free Tickets',
         'show_free_label_helper' => 'When on, tickets priced 0 are shown as "FREE" instead of 0.000 in the booking flow, kiosk and confirmation emails.',
 
+        'visa_reference_required' => 'Require Visa reference number',
+        'visa_reference_required_helper' => 'When on, staff must enter the reference number from the receipt for every Visa or split sale at an access point. Turn off to make it optional.',
         'checkin_mode' => 'Check-In Mode',
         'checkin_mode_helper' => 'Manual: staff scan, then switch attendees on or off. Automatic: the camera stays open and each ticket scanned is checked in immediately. Applies to every event that does not set its own mode.',
         'checkin_mode_manual' => 'Manual (staff check in each attendee)',

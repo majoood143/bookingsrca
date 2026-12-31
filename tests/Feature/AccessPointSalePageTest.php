@@ -185,6 +185,18 @@ class AccessPointSalePageTest extends TestCase
         $this->assertSame(0, Booking::count());
     }
 
+    public function test_visa_sells_without_a_reference_when_the_setting_is_off(): void
+    {
+        $this->pageWithTicket()->set('method', 'visa')->assertDontSee(__('access_point.sale.reference_optional'));
+
+        BookingSetting::set('visa_reference_required', 'false');
+        $page = $this->pageWithTicket()->set('method', 'visa')->assertSee(__('access_point.sale.reference_optional'));
+        $this->assertNull($page->instance()->missing());
+
+        $page->call('confirm')->assertHasNoErrors();
+        $this->assertSame(1, Booking::count());
+    }
+
     public function test_a_phone_selects_whatsapp_and_is_saved_in_one_spelling(): void
     {
         $page = $this->pageWithTicket()->assertSet('channels.message', false)

@@ -116,6 +116,7 @@ return [
         'exact' => 'Exact',
         'change' => 'Change to give',
         'reference' => 'Visa reference number',
+        'reference_optional' => 'Visa reference number (optional)',
         'repeated' => 'This reference is already on booking :reference. Check the receipt before you confirm.',
         'free' => 'Nothing to pay.',
         'check_in' => 'Check in now',

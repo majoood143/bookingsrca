@@ -358,7 +358,7 @@ class StaffBookingService
         }
     }
 
-    /** @return list<array{payment_method: string, amount: float, reference?: string}> rows that add up to $total */
+    /** @return list<array{payment_method: string, amount: float, reference?: ?string}> rows that add up to $total */
     private function salePayments(array $payment, float $total): array
     {
         if ($total <= 0) {
@@ -379,10 +379,10 @@ class StaffBookingService
 
         if ($cash < $total) {
             $reference = trim((string) ($payment['reference'] ?? ''));
-            if ($reference === '') {
+            if ($reference === '' && BookingSetting::visaReferenceRequired()) {
                 throw new SaleException('reference_required');
             }
-            $rows[] = ['payment_method' => 'credit_debit', 'amount' => round($total - $cash, 3), 'reference' => $reference];
+            $rows[] = ['payment_method' => 'credit_debit', 'amount' => round($total - $cash, 3), 'reference' => $reference === '' ? null : $reference];
         }
 
         return $rows;

@@ -457,7 +457,10 @@
                     <td>{{ $index + 1 }}</td>
                     <td>{{ $attendee->getFullName() }}</td>
                     <td>{{ $attendee->email }}</td>
-                    <td style="font-family: monospace; font-size: 10px;">{{ $attendee->ticket_number }}</td>
+                    <td style="font-family: monospace; font-size: 10px; text-align: center;">
+                        <img src="{{ \App\Support\QrCode::dataUri($attendee->ticket_number, 260) }}" alt="{{ $attendee->ticket_number }}" style="width: 24mm; height: 24mm;"><br>
+                        {{ $attendee->ticket_number }}
+                    </td>
                     <td>{{ ($attendee->ticketType ?? $booking->ticketType)?->getTranslation('name', 'en') }}</td>
                     <td>@include('partials.currency-amount', ['amount' => $attendee->ticket_price ?? ($booking->ticket_price / $booking->quantity)])</td>
                     <td>

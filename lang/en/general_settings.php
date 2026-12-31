@@ -132,6 +132,8 @@ return [
         'checkin_date_grace_days' => 'Grace Period (Days)',
         'checkin_date_grace_days_helper' => 'Allow check-in this many days before and after the scheduled event date without triggering the restriction. Use 0 for single-day, exact-date-only events, or a higher number for multi-day festivals.',
 
+        'show_first_name' => 'Show First Name Field',
+        'show_last_name' => 'Show Last Name Field',
         'show_email' => 'Show Email Field',
         'show_phone' => 'Show Mobile Number Field',
         'show_date_of_birth' => 'Show Date of Birth Field',

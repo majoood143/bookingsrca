@@ -943,11 +943,13 @@ class EventResource extends Resource
             ->columns(1);
     }
 
-    // Builds the 6 Show/Required toggle pairs (one per attendee field) for a
+    // Builds the Show/Required toggle pairs (one per attendee field) for a
     // given override scope ("event_booking" or "kiosk") on the Event form.
     protected static function fieldVisibilityFieldset(string $prefix): array
     {
         $fields = [
+            'first_name' => __('event.fields.field_first_name'),
+            'last_name' => __('event.fields.field_last_name'),
             'email' => __('event.fields.field_email'),
             'phone' => __('event.fields.field_phone'),
             'date_of_birth' => __('event.fields.field_date_of_birth'),

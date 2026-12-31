@@ -411,7 +411,7 @@ class StaffBookingService
         // Staff see the person, so only details they entered can refuse a booking.
         foreach ($attendees as $attendee) {
             if ($problems = $allocation['timeSlot']->event->admissionProblems($data['event_date'], $attendee)) {
-                throw new SaleException('not_admitted', trim("{$attendee['first_name']}: ".reset($problems)));
+                throw new SaleException('not_admitted', ltrim(($attendee['first_name'] ?? '').': '.reset($problems), ': '));
             }
         }
 

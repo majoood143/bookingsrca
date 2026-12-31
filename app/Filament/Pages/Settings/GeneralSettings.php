@@ -82,6 +82,8 @@ class GeneralSettings extends Page implements HasForms
             'max_attendee_age_years' => (string) BookingSetting::get('max_attendee_age_years', 75),
             'pending_booking_expiry_minutes' => (string) BookingSetting::get('pending_booking_expiry_minutes', 15),
 
+            'show_first_name' => (bool) BookingSetting::get('show_first_name', true),
+            'show_last_name' => (bool) BookingSetting::get('show_last_name', true),
             'show_email' => (bool) BookingSetting::get('show_email', true),
             'show_phone' => (bool) BookingSetting::get('show_phone', true),
             'show_date_of_birth' => (bool) BookingSetting::get('show_date_of_birth', true),
@@ -425,6 +427,12 @@ class GeneralSettings extends Page implements HasForms
                                     ->description(__('general_settings.sections.attendee_fields_desc'))
                                     ->schema([
                                         Grid::make(3)->schema([
+                                            Toggle::make('show_first_name')
+                                                ->label(__('general_settings.fields.show_first_name')),
+
+                                            Toggle::make('show_last_name')
+                                                ->label(__('general_settings.fields.show_last_name')),
+
                                             Toggle::make('show_email')
                                                 ->label(__('general_settings.fields.show_email')),
 
@@ -1026,6 +1034,8 @@ class GeneralSettings extends Page implements HasForms
         }
 
         foreach ([
+            'show_first_name',
+            'show_last_name',
             'show_email',
             'show_phone',
             'show_date_of_birth',

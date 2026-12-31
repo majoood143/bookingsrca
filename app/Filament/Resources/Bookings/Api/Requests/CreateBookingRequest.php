@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Bookings\Api\Requests;
 
+use App\Models\BookingSetting;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,8 +25,9 @@ class CreateBookingRequest extends FormRequest
             'event_date' => 'required|date_format:Y-m-d',
             'attendees' => 'required|array|min:1|max:100',
             'attendees.*.ticket_type_id' => 'required_without:time_slot_ids|nullable|integer',
-            'attendees.*.first_name' => 'required|string|max:255',
-            'attendees.*.last_name' => 'required|string|max:255',
+            // A rental always needs its booker's name, as on the booking page.
+            'attendees.*.first_name' => [BookingSetting::get('show_first_name', true) || $this->has('time_slot_ids') ? 'required' : 'nullable', 'string', 'max:255'],
+            'attendees.*.last_name' => [BookingSetting::get('show_last_name', true) || $this->has('time_slot_ids') ? 'required' : 'nullable', 'string', 'max:255'],
             'attendees.*.email' => 'nullable|email|max:255',
             'attendees.*.phone' => 'nullable|string|max:30',
             'attendees.*.date_of_birth' => 'nullable|date_format:Y-m-d|before:today',

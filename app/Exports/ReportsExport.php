@@ -80,7 +80,7 @@ class ReportsExport implements FromCollection, ShouldAutoSize, WithHeadings, Wit
         $locale = app()->getLocale();
 
         $attendeeNames = $booking->attendees
-            ->map(fn ($a) => $a->first_name.' '.$a->last_name)
+            ->map(fn ($a) => $a->getFullName())
             ->implode(', ');
 
         $timeSlotLabel = $booking->timeSlot

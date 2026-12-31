@@ -260,7 +260,9 @@ class BookingWizard extends Page implements HasForms
                                                 ->label(__('booking.wizard.copy_contact_to_all'))
                                                 ->live()
                                                 ->dehydrated(false)
-                                                ->visible(fn (Get $get) => collect($get('ticket_quantities') ?? [])->sum() > 1)
+                                                ->visible(fn (Get $get) => collect($get('ticket_quantities') ?? [])->sum() > 1
+                                                    // It copies the names only.
+                                                    && (BookingSetting::get('show_first_name', true) || BookingSetting::get('show_last_name', true)))
                                                 ->afterStateUpdated(function (Set $set, Get $get, $state) {
                                                     if ($state) {
                                                         self::applyMainAttendeeNameToAll($set, $get);
@@ -581,6 +583,7 @@ class BookingWizard extends Page implements HasForms
                         TextInput::make('first_name')
                             ->label(__('booking.fields.first_name'))
                             ->required()
+                            ->visible(fn (Get $get) => (bool) BookingSetting::get('show_first_name', true) || self::rentalEvent($get('../../../event_id')))
                             ->maxLength(255)
                             ->live(onBlur: true)
                             ->extraInputAttributes(['class' => 'text-lg'])
@@ -597,6 +600,7 @@ class BookingWizard extends Page implements HasForms
                         TextInput::make('last_name')
                             ->label(__('booking.fields.last_name'))
                             ->required()
+                            ->visible(fn (Get $get) => (bool) BookingSetting::get('show_last_name', true) || self::rentalEvent($get('../../../event_id')))
                             ->maxLength(255)
                             ->live(onBlur: true)
                             ->extraInputAttributes(['class' => 'text-lg'])
@@ -920,8 +924,8 @@ class BookingWizard extends Page implements HasForms
         $rows[] = ['label' => __('booking.wizard.tickets_heading'), 'value' => $ticketBreakdown ?: '—'];
 
         $attendeeNames = $attendees
-            ->filter(fn ($a) => ! empty($a['first_name']))
             ->map(fn ($a) => trim(($a['first_name'] ?? '').' '.($a['last_name'] ?? '')))
+            ->filter()
             ->implode(', ');
 
         $rows[] = ['label' => __('booking.wizard.attendee_names'), 'value' => $attendeeNames ?: '—'];

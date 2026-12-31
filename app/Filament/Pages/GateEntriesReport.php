@@ -58,7 +58,7 @@ class GateEntriesReport extends Page implements HasTable
             ->columns([
                 TextColumn::make('ticket_number')->label(__('gate_entries.columns.ticket'))->searchable()->copyable(),
                 TextColumn::make('first_name')->label(__('gate_entries.columns.name'))
-                    ->formatStateUsing(fn (BookingAttendee $record) => trim($record->first_name.' '.$record->last_name))
+                    ->getStateUsing(fn (BookingAttendee $record) => $record->getFullName())
                     ->searchable(['first_name', 'last_name', 'phone']),
                 TextColumn::make('booking.event.title')->label(__('gate_entries.columns.event')),
                 TextColumn::make('booking.event_date')->label(__('gate_entries.columns.ticket_date'))->date('Y-m-d'),
@@ -138,7 +138,7 @@ class GateEntriesReport extends Page implements HasTable
                         fputcsv($out, array_map(fn ($c) => __("gate_entries.columns.{$c}"), ['ticket', 'name', 'phone', 'event', 'ticket_date', 'entries', 'first_entry', 'last_entry']));
                         foreach ($rows as $a) {
                             fputcsv($out, [
-                                $a->ticket_number, trim($a->first_name.' '.$a->last_name), $a->phone,
+                                $a->ticket_number, $a->getFullName(), $a->phone,
                                 $a->booking?->event?->title, $a->booking?->event_date?->format('Y-m-d'), $a->entries_count,
                                 $a->entries_min_entered_at, $a->entries_max_entered_at,
                             ]);

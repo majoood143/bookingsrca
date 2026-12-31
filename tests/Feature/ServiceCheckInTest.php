@@ -98,6 +98,20 @@ class ServiceCheckInTest extends TestCase
         return $booking->load('attendees');
     }
 
+    public function test_booking_pdf_header_qr_link_admits_one_unit_per_scan(): void
+    {
+        $this->signIn();
+        $booking = $this->booking(tickets: 2, circus: 2);
+        $link = route('booking.success', $booking->booking_reference);
+
+        $this->scan($link)->assertSet('scanResult.status', 'success');
+        $this->assertSame(1, $this->circus->usedBy($booking));
+        $this->scan($link)->assertSet('scanResult.status', 'success');
+        $this->scan($link)->assertSet('scanResult.status', 'danger');
+        $this->assertSame(2, $this->circus->usedBy($booking));
+        $this->scan(route('booking.success', 'BK-UNKNOWN1'))->assertSet('scanResult.title', __('service_check_in.refusals.not_found'));
+    }
+
     private function signIn(): void
     {
         Gate::before(fn () => true);

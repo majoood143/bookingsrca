@@ -40,10 +40,12 @@ class BookingAttendeesExport extends ExcelExport
 
         $columns = [];
 
-        if ($this->isColumnVisible('full_name')) {
+        if ($this->isColumnVisible('full_name') && BookingSetting::get('show_first_name', true)) {
             $columns[] = Column::make('first_name')
                 ->heading(__('booking_attendee.fields.first_name'));
+        }
 
+        if ($this->isColumnVisible('full_name') && BookingSetting::get('show_last_name', true)) {
             $columns[] = Column::make('last_name')
                 ->heading(__('booking_attendee.fields.last_name'));
         }

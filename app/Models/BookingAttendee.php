@@ -52,6 +52,12 @@ class BookingAttendee extends Model
         'checked_in_at',
     ];
 
+    // The form may not ask for a name, and the columns are not nullable.
+    protected $attributes = [
+        'first_name' => '',
+        'last_name' => '',
+    ];
+
     protected $casts = [
         'date_of_birth' => 'date',
         'ticket_price' => 'decimal:3',  // Add this
@@ -127,10 +133,20 @@ class BookingAttendee extends Model
         $this->attributes['phone'] = PhoneNumber::normalize($phone) ?? $phone;
     }
 
+    public function setFirstNameAttribute(?string $name): void
+    {
+        $this->attributes['first_name'] = (string) $name;
+    }
+
+    public function setLastNameAttribute(?string $name): void
+    {
+        $this->attributes['last_name'] = (string) $name;
+    }
+
     // Helper methods
     public function getFullName()
     {
-        return $this->first_name.' '.$this->last_name;
+        return trim($this->first_name.' '.$this->last_name) ?: __('booking_attendee.fields.guest');
     }
 
     // Generate individual QR code

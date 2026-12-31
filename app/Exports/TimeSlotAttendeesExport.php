@@ -23,7 +23,7 @@ class TimeSlotAttendeesExport implements FromCollection, WithHeadings, WithMappi
     public function collection()
     {
         return BookingAttendee::query()
-            ->whereHas('booking', fn($query) => $query->where('time_slot_id', $this->timeSlot->id)
+            ->whereHas('booking', fn ($query) => $query->where('time_slot_id', $this->timeSlot->id)
                 ->where('status', 'confirmed'))
             ->with(['booking', 'ticketType'])
             ->get();
@@ -31,12 +31,18 @@ class TimeSlotAttendeesExport implements FromCollection, WithHeadings, WithMappi
 
     public function headings(): array
     {
-        $headings = [
-            __('booking_attendee.fields.first_name'),
-            __('booking_attendee.fields.last_name'),
-            __('booking_attendee.fields.email'),
-            __('booking_attendee.fields.phone'),
-        ];
+        $headings = [];
+
+        if (BookingSetting::get('show_first_name', true)) {
+            $headings[] = __('booking_attendee.fields.first_name');
+        }
+
+        if (BookingSetting::get('show_last_name', true)) {
+            $headings[] = __('booking_attendee.fields.last_name');
+        }
+
+        $headings[] = __('booking_attendee.fields.email');
+        $headings[] = __('booking_attendee.fields.phone');
 
         if (BookingSetting::get('show_date_of_birth', true)) {
             $headings[] = __('booking_attendee.fields.date_of_birth');
@@ -67,12 +73,18 @@ class TimeSlotAttendeesExport implements FromCollection, WithHeadings, WithMappi
 
     public function map($attendee): array
     {
-        $row = [
-            $attendee->first_name,
-            $attendee->last_name,
-            $attendee->email,
-            $attendee->phone,
-        ];
+        $row = [];
+
+        if (BookingSetting::get('show_first_name', true)) {
+            $row[] = $attendee->first_name;
+        }
+
+        if (BookingSetting::get('show_last_name', true)) {
+            $row[] = $attendee->last_name;
+        }
+
+        $row[] = $attendee->email;
+        $row[] = $attendee->phone;
 
         if (BookingSetting::get('show_date_of_birth', true)) {
             $row[] = $attendee->date_of_birth?->format('Y-m-d');

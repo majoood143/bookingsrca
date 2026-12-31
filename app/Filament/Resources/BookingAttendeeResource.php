@@ -73,10 +73,12 @@ class BookingAttendeeResource extends Resource
                     ->columns(3)
                     ->schema([
                         TextEntry::make('first_name')
-                            ->label(__('booking_attendee.fields.first_name')),
+                            ->label(__('booking_attendee.fields.first_name'))
+                            ->visible(fn () => (bool) BookingSetting::get('show_first_name', true)),
 
                         TextEntry::make('last_name')
-                            ->label(__('booking_attendee.fields.last_name')),
+                            ->label(__('booking_attendee.fields.last_name'))
+                            ->visible(fn () => (bool) BookingSetting::get('show_last_name', true)),
 
                         TextEntry::make('email')
                             ->label(__('booking_attendee.fields.email'))

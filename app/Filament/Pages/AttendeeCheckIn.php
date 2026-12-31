@@ -96,7 +96,7 @@ class AttendeeCheckIn extends Page implements HasForms
 
     public function search(): void
     {
-        $raw = trim((string) ($this->data['code'] ?? ''));
+        $raw = Booking::codeFromScan((string) ($this->data['code'] ?? ''));
 
         if (mb_strlen($raw) < 4) {
             return;

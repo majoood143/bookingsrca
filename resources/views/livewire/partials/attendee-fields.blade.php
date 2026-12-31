@@ -10,11 +10,15 @@
 @endphp
 
 {{-- Name --}}
-<div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+@if ($showFirstName || $showLastName)
+<div class="grid grid-cols-1 {{ $showFirstName && $showLastName ? 'sm:grid-cols-2' : '' }} gap-4">
+    @if ($showFirstName)
     <div>
         <label class="block text-sm font-semibold text-gray-700 mb-1.5">
-            {{ __('event_booking.step5.first_name') }} <span
-                class="text-red-500">*</span>
+            {{ __('event_booking.step5.first_name') }}
+            @if ($requireFirstName)
+                <span class="text-red-500">*</span>
+            @endif
         </label>
         <input type="text"
             wire:model="attendees.{{ $i }}.first_name"
@@ -27,10 +31,14 @@
             <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
         @enderror
     </div>
+    @endif
+    @if ($showLastName)
     <div>
         <label class="block text-sm font-semibold text-gray-700 mb-1.5">
-            {{ __('event_booking.step5.last_name') }} <span
-                class="text-red-500">*</span>
+            {{ __('event_booking.step5.last_name') }}
+            @if ($requireLastName)
+                <span class="text-red-500">*</span>
+            @endif
         </label>
         <input type="text"
             wire:model="attendees.{{ $i }}.last_name"
@@ -43,7 +51,9 @@
             <p class="text-red-500 text-sm mt-1">{{ $message }}</p>
         @enderror
     </div>
+    @endif
 </div>
+@endif
 
 {{-- Email --}}
 @if ($showEmail)

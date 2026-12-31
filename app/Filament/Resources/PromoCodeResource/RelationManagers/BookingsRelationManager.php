@@ -2,16 +2,15 @@
 
 namespace App\Filament\Resources\PromoCodeResource\RelationManagers;
 
-use Illuminate\Database\Eloquent\Model;
+use App\Models\Booking;
+use Filament\Actions\Action;
+use Filament\Notifications\Notification;
+use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
-use Filament\Actions\Action;
-use App\Models\Booking;
-use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables\Table;
-use Illuminate\Database\Eloquent\Builder;
-use Filament\Notifications\Notification;
+use Illuminate\Database\Eloquent\Model;
 
 class BookingsRelationManager extends RelationManager
 {
@@ -40,12 +39,12 @@ class BookingsRelationManager extends RelationManager
 
                 TextColumn::make('firstAttendee.first_name')
                     ->label(__('promo.rel_col_customer'))
-                    ->getStateUsing(fn(Booking $record): string => trim(($record->firstAttendee?->first_name ?? '') . ' ' . ($record->firstAttendee?->last_name ?? '')) ?: '—')
-                    ->description(fn(Booking $record) => $record->firstAttendee?->email),
+                    ->getStateUsing(fn (Booking $record): string => $record->firstAttendee?->getFullName() ?? '—')
+                    ->description(fn (Booking $record) => $record->firstAttendee?->email),
 
                 TextColumn::make('event.title')
                     ->label(__('promo.rel_col_event'))
-                    ->getStateUsing(fn(Booking $record): string => $record->event
+                    ->getStateUsing(fn (Booking $record): string => $record->event
                         ? $record->event->getTranslation('title', app()->getLocale())
                         : '-'),
 
@@ -56,34 +55,34 @@ class BookingsRelationManager extends RelationManager
 
                 TextColumn::make('discount_amount')
                     ->label(__('promo.rel_col_discount'))
-                    ->formatStateUsing(fn($state) => number_format((float) $state, 3) . ' OMR')
+                    ->formatStateUsing(fn ($state) => number_format((float) $state, 3).' OMR')
                     ->color('success'),
 
                 TextColumn::make('total_price')
                     ->label(__('promo.rel_col_total'))
-                    ->formatStateUsing(fn($state) => number_format((float) $state, 3) . ' OMR'),
+                    ->formatStateUsing(fn ($state) => number_format((float) $state, 3).' OMR'),
 
                 TextColumn::make('status')
                     ->label(__('promo.rel_col_status'))
                     ->badge()
-                    ->formatStateUsing(fn($state) => ucfirst($state))
-                    ->color(fn($state) => match ($state) {
-                        'confirmed'  => 'success',
-                        'pending'    => 'warning',
+                    ->formatStateUsing(fn ($state) => ucfirst($state))
+                    ->color(fn ($state) => match ($state) {
+                        'confirmed' => 'success',
+                        'pending' => 'warning',
                         'checked_in' => 'info',
-                        'cancelled'  => 'danger',
-                        default      => 'gray',
+                        'cancelled' => 'danger',
+                        default => 'gray',
                     }),
 
                 TextColumn::make('payment_status')
                     ->label(__('promo.rel_col_payment_status'))
                     ->badge()
-                    ->formatStateUsing(fn($state) => ucfirst($state))
-                    ->color(fn($state) => match ($state) {
-                        'paid'    => 'success',
+                    ->formatStateUsing(fn ($state) => ucfirst($state))
+                    ->color(fn ($state) => match ($state) {
+                        'paid' => 'success',
                         'partial' => 'warning',
                         'pending' => 'gray',
-                        default   => 'gray',
+                        default => 'gray',
                     }),
 
                 TextColumn::make('created_at')
@@ -96,10 +95,10 @@ class BookingsRelationManager extends RelationManager
                 SelectFilter::make('status')
                     ->label(__('promo.rel_col_status'))
                     ->options([
-                        'pending'    => 'Pending',
-                        'confirmed'  => 'Confirmed',
+                        'pending' => 'Pending',
+                        'confirmed' => 'Confirmed',
                         'checked_in' => 'Checked In',
-                        'cancelled'  => 'Cancelled',
+                        'cancelled' => 'Cancelled',
                     ]),
 
                 SelectFilter::make('payment_status')
@@ -107,7 +106,7 @@ class BookingsRelationManager extends RelationManager
                     ->options([
                         'pending' => 'Pending',
                         'partial' => 'Partial',
-                        'paid'    => 'Paid',
+                        'paid' => 'Paid',
                     ]),
             ])
             ->headerActions([
@@ -117,12 +116,12 @@ class BookingsRelationManager extends RelationManager
                     ->color('success')
                     ->action(function () {
                         $promoCode = $this->getOwnerRecord();
-                        $bookings  = $promoCode->bookings()->with(['event', 'firstAttendee'])->get();
+                        $bookings = $promoCode->bookings()->with(['event', 'firstAttendee'])->get();
 
-                        $filename = 'promo_' . $promoCode->code . '_bookings_' . now()->format('Y_m_d_His') . '.csv';
-                        $path     = storage_path('app/public/exports/' . $filename);
+                        $filename = 'promo_'.$promoCode->code.'_bookings_'.now()->format('Y_m_d_His').'.csv';
+                        $path = storage_path('app/public/exports/'.$filename);
 
-                        if (!file_exists(dirname($path))) {
+                        if (! file_exists(dirname($path))) {
                             mkdir(dirname($path), 0755, true);
                         }
 
@@ -145,7 +144,7 @@ class BookingsRelationManager extends RelationManager
                         foreach ($bookings as $booking) {
                             fputcsv($file, [
                                 $booking->booking_reference,
-                                trim(($booking->firstAttendee?->first_name ?? '') . ' ' . ($booking->firstAttendee?->last_name ?? '')),
+                                $booking->firstAttendee?->getFullName() ?? '',
                                 $booking->firstAttendee?->email ?? '',
                                 $booking->firstAttendee?->phone ?? '',
                                 $booking->event ? $booking->event->getTranslation('title', 'en') : '',
@@ -167,7 +166,7 @@ class BookingsRelationManager extends RelationManager
                             ->actions([
                                 Action::make('download')
                                     ->label(__('promo.export_download'))
-                                    ->url(asset('storage/exports/' . $filename))
+                                    ->url(asset('storage/exports/'.$filename))
                                     ->openUrlInNewTab(),
                             ])
                             ->send();

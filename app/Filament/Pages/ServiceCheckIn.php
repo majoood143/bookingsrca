@@ -94,7 +94,7 @@ class ServiceCheckIn extends Page implements HasForms
 
     public function search(): void
     {
-        $code = strtoupper(trim((string) ($this->data['code'] ?? '')));
+        $code = strtoupper(Booking::codeFromScan((string) ($this->data['code'] ?? '')));
         $this->data['code'] = null;
         $this->dispatch('refocus-code-input');
 

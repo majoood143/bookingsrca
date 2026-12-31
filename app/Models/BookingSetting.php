@@ -194,6 +194,8 @@ class BookingSetting extends Model
         return [
             'max_tickets_per_booking',
             'min_tickets_per_booking',
+            'show_first_name',
+            'show_last_name',
             'show_email',
             'show_phone',
             'show_date_of_birth',

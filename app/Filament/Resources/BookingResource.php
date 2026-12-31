@@ -8,6 +8,7 @@ use App\Filament\Resources\BookingResource\Pages\ListBookingActivities;
 use App\Filament\Resources\BookingResource\Pages\ListBookings;
 use App\Filament\Resources\BookingResource\Pages\ViewBooking;
 use App\Models\Booking;
+use App\Models\BookingAttendee;
 use App\Models\BookingSetting;
 use App\Models\ExtraService;
 use App\Models\TicketType;
@@ -156,13 +157,17 @@ class BookingResource extends Resource
                                     ->schema([
                                         TextInput::make('first_name')
                                             ->label(__('booking.fields.first_name'))
-                                            ->required()
+                                            // Sold without a name (the event didn't ask for it): the booking must still save.
+                                            ->required(fn (?BookingAttendee $record) => ! $record || filled($record->first_name))
+                                            ->visible(fn () => (bool) BookingSetting::get('show_first_name', true))
                                             ->maxLength(255)
                                             ->placeholder(__('booking.placeholders.first_name')),
 
                                         TextInput::make('last_name')
                                             ->label(__('booking.fields.last_name'))
-                                            ->required()
+                                            // Sold without a name (the event didn't ask for it): the booking must still save.
+                                            ->required(fn (?BookingAttendee $record) => ! $record || filled($record->last_name))
+                                            ->visible(fn () => (bool) BookingSetting::get('show_last_name', true))
                                             ->maxLength(255)
                                             ->placeholder(__('booking.placeholders.last_name')),
                                     ]),
@@ -282,8 +287,8 @@ class BookingResource extends Resource
                                     ->visible(fn ($record) => $record !== null),
                             ])
                             ->itemLabel(
-                                fn (array $state): ?string => ! empty($state['first_name']) && ! empty($state['last_name'])
-                                    ? '👤 '.$state['first_name'].' '.$state['last_name']
+                                fn (array $state): ?string => ($name = trim(($state['first_name'] ?? '').' '.($state['last_name'] ?? ''))) !== ''
+                                    ? '👤 '.$name
                                     : (isset($state['id'])
                                         ? __('booking.attendee_id', ['id' => $state['id']])
                                         : __('booking.attendee_new'))

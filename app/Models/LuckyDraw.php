@@ -164,7 +164,7 @@ class LuckyDraw extends Model
     public static function present(BookingAttendee $attendee): array
     {
         return [
-            'name' => trim($attendee->first_name.' '.$attendee->last_name),
+            'name' => $attendee->getFullName(),
             'phone' => PhoneNumber::mask(PhoneNumber::normalize($attendee->phone)),
         ];
     }

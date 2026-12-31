@@ -717,6 +717,12 @@ class Booking extends Model
         ];
     }
 
+    // Staff may scan the summary QR below, a link that ends in the booking reference; other codes pass unchanged.
+    public static function codeFromScan(string $scanned): string
+    {
+        return Str::after(trim($scanned), '/booking/success/');
+    }
+
     // Base64-encoded PNG QR code that links to the public booking verification page.
     public function getSummaryQrCodeBase64(): string
     {

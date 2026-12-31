@@ -80,6 +80,12 @@ trait HandlesEventBookingFlow
 
     // Field visibility from settings
     #[Locked]
+    public bool $showFirstName = true;
+
+    #[Locked]
+    public bool $showLastName = true;
+
+    #[Locked]
     public bool $showEmail = true;
 
     #[Locked]
@@ -117,6 +123,12 @@ trait HandlesEventBookingFlow
     // Whether each shown field is required — independent of visibility so a
     // field can be shown but optional (defaults mirror the previous hardcoded
     // behavior: date of birth and nationality were never required).
+    #[Locked]
+    public bool $requireFirstName = true;
+
+    #[Locked]
+    public bool $requireLastName = true;
+
     #[Locked]
     public bool $requireEmail = true;
 
@@ -241,8 +253,12 @@ trait HandlesEventBookingFlow
         ];
 
         foreach ($this->attendees as $i => $attendee) {
-            $rules["attendees.$i.first_name"] = 'required|string|max:255';
-            $rules["attendees.$i.last_name"] = 'required|string|max:255';
+            $rules["attendees.$i.first_name"] = $this->showFirstName
+                ? ($this->requireFirstName ? 'required' : 'nullable').'|string|max:255'
+                : 'nullable';
+            $rules["attendees.$i.last_name"] = $this->showLastName
+                ? ($this->requireLastName ? 'required' : 'nullable').'|string|max:255'
+                : 'nullable';
             $rules["attendees.$i.email"] = $this->showEmail
                 ? ($this->requireEmail ? 'required' : 'nullable').'|email|max:255'
                 : 'nullable';
@@ -329,6 +345,8 @@ trait HandlesEventBookingFlow
         $this->maxTickets = BookingSetting::get('max_tickets_per_booking', 10);
         $this->minTickets = BookingSetting::get('min_tickets_per_booking', 1);
 
+        $this->showFirstName = (bool) BookingSetting::get('show_first_name', true);
+        $this->showLastName = (bool) BookingSetting::get('show_last_name', true);
         $this->showEmail = (bool) BookingSetting::get('show_email', true);
         $this->showPhone = (bool) BookingSetting::get('show_phone', true);
         $this->showDateOfBirth = (bool) BookingSetting::get('show_date_of_birth', true);
@@ -366,6 +384,8 @@ trait HandlesEventBookingFlow
         // requiring it everywhere except date of birth and nationality.
         // Kept as the default here so global-only events behave exactly as
         // before; per-event overrides (below) can change this independently.
+        $this->requireFirstName = true;
+        $this->requireLastName = true;
         $this->requireEmail = true;
         $this->requirePhone = true;
         $this->requireDateOfBirth = false;
@@ -387,6 +407,10 @@ trait HandlesEventBookingFlow
         $overrides = $this->event?->fieldVisibilityOverridesFor($this->fieldVisibilityScope());
 
         if ($overrides !== null) {
+            $this->showFirstName = $overrides['show_first_name'];
+            $this->requireFirstName = $overrides['require_first_name'];
+            $this->showLastName = $overrides['show_last_name'];
+            $this->requireLastName = $overrides['require_last_name'];
             $this->showEmail = $overrides['show_email'];
             $this->requireEmail = $overrides['require_email'];
             $this->showPhone = $overrides['show_phone'];
@@ -419,6 +443,8 @@ trait HandlesEventBookingFlow
 
         // A field is booked by one person: name and phone, email optional, nothing else.
         if ($this->isRentalFlow()) {
+            $this->showFirstName = $this->requireFirstName = true;
+            $this->showLastName = $this->requireLastName = true;
             $this->showEmail = true;
             $this->requireEmail = false;
             $this->showPhone = true;
@@ -430,10 +456,10 @@ trait HandlesEventBookingFlow
             $this->rentalDuration ??= min($this->event->rental_durations ?: [0]) ?: null;
         }
 
-        // Only fields on the form can be copied; names are always on it.
+        // Only fields on the form can be copied.
         $this->copyFields = array_values(array_filter(
             $this->event?->fieldVisibilitySetting?->event_booking_copy_fields ?? EventFieldVisibilitySetting::DEFAULT_COPY_FIELDS,
-            fn (string $field) => in_array($field, ['first_name', 'last_name'], true) || $this->{'show'.Str::studly($field)},
+            fn (string $field) => $this->{'show'.Str::studly($field)},
         ));
 
         // An event with its own terms & conditions (in either language)
@@ -1237,8 +1263,8 @@ trait HandlesEventBookingFlow
                     'booking_id' => $booking->id,
                     'ticket_type_id' => $attendeeData['ticket_type_id'],
                     'ticket_price' => $rental ? $ticketPrice : ($ticketType?->price ?? 0),
-                    'first_name' => $attendeeData['first_name'],
-                    'last_name' => $attendeeData['last_name'],
+                    'first_name' => $this->showFirstName ? ($attendeeData['first_name'] ?? '') : '',
+                    'last_name' => $this->showLastName ? ($attendeeData['last_name'] ?? '') : '',
                     'email' => $this->showEmail ? ($attendeeData['email'] ?? '') : '',
                     'phone' => $this->showPhone ? ($attendeeData['phone'] ?? null) : null,
                     'date_of_birth' => $this->showDateOfBirth ? ($attendeeData['date_of_birth'] ?? null) : null,

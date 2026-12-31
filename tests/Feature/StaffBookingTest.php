@@ -9,6 +9,7 @@ use App\Filament\Resources\BookingResource\Pages\ListBookings;
 use App\Filament\Resources\BookingResource\Pages\ViewBooking;
 use App\Jobs\GenerateAttendeeTicketAssets;
 use App\Models\Booking;
+use App\Models\BookingSetting;
 use App\Models\Event;
 use App\Models\ExtraService;
 use App\Models\PromoCode;
@@ -19,6 +20,7 @@ use App\Services\StaffBookingService;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Sanctum\Sanctum;
@@ -469,6 +471,36 @@ class StaffBookingTest extends TestCase
         $this->assertEquals(19, $booking->total_price);
         $this->assertSame(19.0, $booking->total_paid);
         $this->assertSame($this->admin->id, $booking->created_by);
+    }
+
+    public function test_hidden_name_fields_are_not_asked_for_by_the_wizard_the_api_or_the_edit_form(): void
+    {
+        $withoutName = Arr::except($this->attendee($this->adult->id), ['first_name', 'last_name']);
+        $this->apiCreate(attendees: [$withoutName])->assertUnprocessable()->assertJsonValidationErrors(['attendees.0.first_name', 'attendees.0.last_name']);
+
+        BookingSetting::set('show_first_name', '0');
+        BookingSetting::set('show_last_name', '0');
+        $this->apiCreate(attendees: [$withoutName])->assertCreated();
+        $booking = Booking::sole();
+        $this->assertSame(__('booking_attendee.fields.guest'), $booking->attendees->sole()->getFullName());
+
+        $this->actingAs($this->admin, 'web');
+        Livewire::test(BookingWizard::class)
+            ->set('data.event_id', $this->event->id)
+            ->set('data.event_date', $this->slot->date->format('Y-m-d'))
+            ->set('data.time_slot_id', $this->slot->id)
+            ->set("data.ticket_quantities.{$this->adult->id}", 1)
+            ->set('data.attendees', [$this->adult->id => [$withoutName]])
+            ->set('data.payment_method', 'cash')
+            ->call('createBooking')
+            ->assertHasNoFormErrors();
+        $this->assertSame(2, Booking::count());
+
+        // Shown again: a booking sold without a name still saves.
+        BookingSetting::set('show_first_name', '1');
+        BookingSetting::set('show_last_name', '1');
+        Livewire::test(EditBooking::class, ['record' => $booking->getRouteKey()])->call('save')->assertHasNoFormErrors();
+        $this->assertSame('', $booking->attendees()->sole()->first_name);
     }
 
     public function test_api_respects_capacity_and_event_scoping(): void

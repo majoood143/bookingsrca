@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 
 class EventFieldVisibilitySetting extends Model
 {
@@ -14,6 +14,10 @@ class EventFieldVisibilitySetting extends Model
         'event_booking_copy_fields',
 
         'event_booking_override_enabled',
+        'event_booking_show_first_name',
+        'event_booking_require_first_name',
+        'event_booking_show_last_name',
+        'event_booking_require_last_name',
         'event_booking_show_email',
         'event_booking_require_email',
         'event_booking_show_phone',
@@ -34,6 +38,10 @@ class EventFieldVisibilitySetting extends Model
         'event_booking_require_passport_upload',
 
         'kiosk_override_enabled',
+        'kiosk_show_first_name',
+        'kiosk_require_first_name',
+        'kiosk_show_last_name',
+        'kiosk_require_last_name',
         'kiosk_show_email',
         'kiosk_require_email',
         'kiosk_show_phone',
@@ -56,50 +64,58 @@ class EventFieldVisibilitySetting extends Model
 
     protected $casts = [
         'event_booking_copy_fields' => 'array',
-        'event_booking_override_enabled'       => 'boolean',
-        'event_booking_show_email'             => 'boolean',
-        'event_booking_require_email'          => 'boolean',
-        'event_booking_show_phone'             => 'boolean',
-        'event_booking_require_phone'          => 'boolean',
-        'event_booking_show_date_of_birth'     => 'boolean',
-        'event_booking_require_date_of_birth'  => 'boolean',
-        'event_booking_show_gender'            => 'boolean',
-        'event_booking_require_gender'         => 'boolean',
-        'event_booking_show_nationality'       => 'boolean',
-        'event_booking_require_nationality'    => 'boolean',
-        'event_booking_show_identity_number'   => 'boolean',
+        'event_booking_override_enabled' => 'boolean',
+        'event_booking_show_first_name' => 'boolean',
+        'event_booking_require_first_name' => 'boolean',
+        'event_booking_show_last_name' => 'boolean',
+        'event_booking_require_last_name' => 'boolean',
+        'event_booking_show_email' => 'boolean',
+        'event_booking_require_email' => 'boolean',
+        'event_booking_show_phone' => 'boolean',
+        'event_booking_require_phone' => 'boolean',
+        'event_booking_show_date_of_birth' => 'boolean',
+        'event_booking_require_date_of_birth' => 'boolean',
+        'event_booking_show_gender' => 'boolean',
+        'event_booking_require_gender' => 'boolean',
+        'event_booking_show_nationality' => 'boolean',
+        'event_booking_require_nationality' => 'boolean',
+        'event_booking_show_identity_number' => 'boolean',
         'event_booking_require_identity_number' => 'boolean',
-        'event_booking_show_passport_number'   => 'boolean',
+        'event_booking_show_passport_number' => 'boolean',
         'event_booking_require_passport_number' => 'boolean',
-        'event_booking_show_identity_card_upload'   => 'boolean',
+        'event_booking_show_identity_card_upload' => 'boolean',
         'event_booking_require_identity_card_upload' => 'boolean',
-        'event_booking_show_passport_upload'   => 'boolean',
+        'event_booking_show_passport_upload' => 'boolean',
         'event_booking_require_passport_upload' => 'boolean',
 
-        'kiosk_override_enabled'       => 'boolean',
-        'kiosk_show_email'             => 'boolean',
-        'kiosk_require_email'          => 'boolean',
-        'kiosk_show_phone'             => 'boolean',
-        'kiosk_require_phone'          => 'boolean',
-        'kiosk_show_date_of_birth'     => 'boolean',
-        'kiosk_require_date_of_birth'  => 'boolean',
-        'kiosk_show_gender'            => 'boolean',
-        'kiosk_require_gender'         => 'boolean',
-        'kiosk_show_nationality'       => 'boolean',
-        'kiosk_require_nationality'    => 'boolean',
-        'kiosk_show_identity_number'   => 'boolean',
+        'kiosk_override_enabled' => 'boolean',
+        'kiosk_show_first_name' => 'boolean',
+        'kiosk_require_first_name' => 'boolean',
+        'kiosk_show_last_name' => 'boolean',
+        'kiosk_require_last_name' => 'boolean',
+        'kiosk_show_email' => 'boolean',
+        'kiosk_require_email' => 'boolean',
+        'kiosk_show_phone' => 'boolean',
+        'kiosk_require_phone' => 'boolean',
+        'kiosk_show_date_of_birth' => 'boolean',
+        'kiosk_require_date_of_birth' => 'boolean',
+        'kiosk_show_gender' => 'boolean',
+        'kiosk_require_gender' => 'boolean',
+        'kiosk_show_nationality' => 'boolean',
+        'kiosk_require_nationality' => 'boolean',
+        'kiosk_show_identity_number' => 'boolean',
         'kiosk_require_identity_number' => 'boolean',
-        'kiosk_show_passport_number'   => 'boolean',
+        'kiosk_show_passport_number' => 'boolean',
         'kiosk_require_passport_number' => 'boolean',
-        'kiosk_show_identity_card_upload'   => 'boolean',
+        'kiosk_show_identity_card_upload' => 'boolean',
         'kiosk_require_identity_card_upload' => 'boolean',
-        'kiosk_show_passport_upload'   => 'boolean',
+        'kiosk_show_passport_upload' => 'boolean',
         'kiosk_require_passport_upload' => 'boolean',
     ];
 
     // The attendee fields governed by this setting, in display order.
     public const FIELDS = [
-        'email', 'phone', 'date_of_birth', 'gender', 'nationality', 'identity_number',
+        'first_name', 'last_name', 'email', 'phone', 'date_of_birth', 'gender', 'nationality', 'identity_number',
         'passport_number', 'identity_card_upload', 'passport_upload',
     ];
 

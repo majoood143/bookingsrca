@@ -90,7 +90,7 @@
     </div>
 
     <div class="content">
-        <h2>{{ __('event_booking.email.ticket_hello', ['name' => $primary?->first_name]) }}</h2>
+        <h2>{{ __('event_booking.email.ticket_hello', ['name' => $primary?->first_name ?: $primary?->getFullName()]) }}</h2>
 
         <p>{{ __('event_booking.email.tickets_intro', ['count' => $attendees->count()]) }}</p>
 

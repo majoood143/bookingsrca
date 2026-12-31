@@ -165,6 +165,46 @@ class ServiceCheckInTest extends TestCase
         $this->assertSame(0, ServiceEntry::count());
     }
 
+    public function test_mobile_number_finds_the_booking_that_may_enter(): void
+    {
+        $this->signIn();
+        $this->assertRefused('not_found', '95512928');
+        $this->booking(1, 1, ['event_date' => today()->addDay()->format('Y-m-d')]);
+        $this->booking(1, 1, event: $this->makeEvent());
+        $this->assertRefused('wrong_date', '95512928');
+        $booking = $this->booking(tickets: 2, circus: 3);
+
+        foreach (['95512928', '+968 9551 2928', '٩٥٥١٢٩٢٨'] as $typed) {
+            $this->scan($typed)->assertSet('scanResult.status', 'success')->assertSet('candidates', []);
+        }
+        $this->assertSame(3, $this->circus->usedBy($booking));
+        $this->assertRefused('all_used', '95512928');
+        $this->assertRefused('not_found', 'TKT-95512928');
+        $this->assertRefused('not_found', '95512929');
+    }
+
+    public function test_mobile_number_with_several_bookings_asks_which_one(): void
+    {
+        $this->signIn();
+        $first = $this->booking(1, 1);
+        $second = $this->booking(1, 1);
+        $unlisted = $this->booking(1, 0);
+
+        $page = $this->scan('95512928')
+            ->assertSet('scanResult.status', 'warning')
+            ->assertSee([$first->booking_reference, $second->booking_reference])
+            ->assertDontSee($unlisted->booking_reference);
+        $this->assertSame(0, ServiceEntry::count());
+
+        $page->call('chooseCandidate', $unlisted->attendees[0]->id);
+        $this->assertSame(0, ServiceEntry::count());
+
+        $page->call('chooseCandidate', $second->attendees[0]->id)
+            ->assertSet('scanResult.status', 'success')
+            ->assertSet('candidates', []);
+        $this->assertSame([0, 1], [$this->circus->usedBy($first), $this->circus->usedBy($second)]);
+    }
+
     public function test_services_are_counted_apart_and_uncontrolled_ones_cannot_be_scanned(): void
     {
         $this->signIn();

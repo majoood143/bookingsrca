@@ -6,6 +6,7 @@ use App\Models\Booking;
 use App\Models\BookingAttendee;
 use App\Models\ExtraService;
 use App\Models\ServiceEntry;
+use App\Support\PhoneNumber;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -42,6 +43,10 @@ class ServiceCheckIn extends Page implements HasForms
 
     #[Locked]
     public ?int $lastEntryId = null;
+
+    /** @var array<int, string> attendee id => label, when a mobile number has several bookings that may enter */
+    #[Locked]
+    public array $candidates = [];
 
     public function mount(): void
     {
@@ -90,6 +95,7 @@ class ServiceCheckIn extends Page implements HasForms
     {
         $this->scanResult = null;
         $this->lastEntryId = null;
+        $this->candidates = [];
     }
 
     public function search(): void
@@ -103,6 +109,7 @@ class ServiceCheckIn extends Page implements HasForms
         }
 
         $this->lastEntryId = null;
+        $this->candidates = [];
         $service = $this->services->get($this->serviceId);
 
         if (! $service) {
@@ -116,14 +123,72 @@ class ServiceCheckIn extends Page implements HasForms
         $booking = Booking::where('booking_reference', $code)->first();
         $attendee = BookingAttendee::where('ticket_number', $code)->first()
             ?? ($booking?->parentBooking ?? $booking)?->attendees()->first();
+
+        if (! $attendee) {
+            $matches = $this->attendeesByMobile($code, $service);
+            $admissible = $matches->filter(fn (BookingAttendee $match) => $service->refusalFor($match->booking) === null);
+
+            if ($admissible->count() > 1) {
+                $this->candidates = $admissible->mapWithKeys(fn (BookingAttendee $match) => [
+                    $match->id => $match->getFullName().' — '.$match->booking->booking_reference.' — '.$this->usage($service, $match),
+                ])->all();
+                $this->report('warning', __('service_check_in.choose_booking'));
+
+                return;
+            }
+
+            // With none admissible, today's booking gives the most useful reason.
+            $attendee = $admissible->first() ?? $matches->sortByDesc(fn (BookingAttendee $match) => $match->booking->isValidNow())->first();
+        }
+
+        $this->admit($service, $attendee, $code);
+    }
+
+    public function chooseCandidate(int $attendeeId): void
+    {
+        $service = $this->services->get($this->serviceId);
+
+        if (! $service || ! isset($this->candidates[$attendeeId])) {
+            return;
+        }
+
+        $this->candidates = [];
+        $this->admit($service, BookingAttendee::find($attendeeId));
+        $this->dispatch('refocus-code-input');
+    }
+
+    /** @return Collection<int, BookingAttendee> one per booking of the service's event */
+    private function attendeesByMobile(string $typed, ExtraService $service): Collection
+    {
+        // An unknown ticket number can hold enough digits to look like a phone number.
+        $phone = preg_match('/[A-Z]/i', $typed) ? null : PhoneNumber::normalize($typed);
+
+        if (! $phone) {
+            return collect();
+        }
+
+        return BookingAttendee::with('booking.timeSlot')
+            ->whereIn('phone', [$phone, '+'.$phone, PhoneNumber::local($phone)]) // older rows were saved as typed
+            ->whereHas('booking', fn ($query) => $query->where('event_id', $service->event_id))
+            ->orderBy('id')
+            ->get()->unique('booking_id');
+    }
+
+    private function usage(ExtraService $service, BookingAttendee $attendee): string
+    {
+        return __('service_check_in.used', [
+            'used' => $service->usedBy($attendee->booking),
+            'bought' => $service->boughtBy($attendee->booking),
+        ]);
+    }
+
+    private function admit(ExtraService $service, ?BookingAttendee $attendee, string $code = ''): void
+    {
         $result = $attendee ? $service->admit($attendee) : 'not_found';
 
         if ($result instanceof ServiceEntry) {
             $this->lastEntryId = $result->id;
-            $this->report('success', __('service_check_in.allowed'), $attendee->getFullName().' — '.__('service_check_in.used', [
-                'used' => $service->usedBy($attendee->booking),
-                'bought' => $service->boughtBy($attendee->booking),
-            ]));
+            $this->report('success', __('service_check_in.allowed'), $attendee->getFullName().' — '.$this->usage($service, $attendee));
 
             return;
         }

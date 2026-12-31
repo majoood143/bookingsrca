@@ -90,15 +90,22 @@ class ExtraService extends Model
         return DB::transaction(function () use ($attendee) {
             $booking = Booking::lockForUpdate()->findOrFail($attendee->booking_id);
 
-            return match (true) {
-                $booking->event_id !== $this->event_id => 'not_found',
-                ! in_array($booking->status, [Booking::STATUS_CONFIRMED, Booking::STATUS_CHECKED_IN], true) => 'not_confirmed',
-                ! $booking->isValidNow() => 'wrong_date',
-                ($bought = $this->boughtBy($booking)) === 0 => 'not_bought',
-                $this->usedBy($booking) >= $bought => 'all_used',
-                default => $this->entries()->create(['booking_attendee_id' => $attendee->id, 'entered_at' => now()]),
-            };
+            return $this->refusalFor($booking)
+                ?? $this->entries()->create(['booking_attendee_id' => $attendee->id, 'entered_at' => now()]);
         });
+    }
+
+    // Why this booking may not enter now, or null when it may.
+    public function refusalFor(Booking $booking): ?string
+    {
+        return match (true) {
+            $booking->event_id !== $this->event_id => 'not_found',
+            ! in_array($booking->status, [Booking::STATUS_CONFIRMED, Booking::STATUS_CHECKED_IN], true) => 'not_confirmed',
+            ! $booking->isValidNow() => 'wrong_date',
+            ($bought = $this->boughtBy($booking)) === 0 => 'not_bought',
+            $this->usedBy($booking) >= $bought => 'all_used',
+            default => null,
+        };
     }
 
     /**

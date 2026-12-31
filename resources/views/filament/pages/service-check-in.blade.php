@@ -23,6 +23,12 @@
 
                 @include('filament.partials.scan-camera')
 
+                @foreach ($candidates as $attendeeId => $label)
+                    <x-filament::button color="gray" size="xl" class="w-full" wire:key="candidate-{{ $attendeeId }}" wire:click="chooseCandidate({{ $attendeeId }})" wire:loading.attr="disabled">
+                        {{ $label }}
+                    </x-filament::button>
+                @endforeach
+
                 @if ($lastEntryId)
                     <x-filament::button color="gray" size="xl" class="w-full" wire:click="undo" wire:loading.attr="disabled">
                         {{ __('service_check_in.undo') }}

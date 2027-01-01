@@ -21,7 +21,7 @@
         @endif
         <div class="ld-heading">
             <h1>{{ $draw->title }}</h1>
-            <p>{{ collect([$eventName, $draw->draw_date->translatedFormat('l j F Y')])->filter()->join(' · ') }}</p>
+            <p>{{ collect([$eventName, $draw->datesLabel('l j F Y')])->filter()->join(' · ') }}</p>
         </div>
         <p class="ld-entries" id="ldEntries"></p>
     </header>

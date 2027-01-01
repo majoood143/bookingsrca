@@ -21,7 +21,7 @@ use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 
-/** Booking Management → Lucky draws: prizes drawn live on a TV among the day's checked-in visitors. */
+/** Booking Management → Lucky draws: prizes drawn live on a TV among the checked-in visitors of a day or date range. */
 class LuckyDrawResource extends Resource
 {
     protected static ?string $model = LuckyDraw::class;
@@ -48,7 +48,7 @@ class LuckyDrawResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
-            Section::make()->columns(3)->columnSpanFull()->schema([
+            Section::make()->columns(2)->columnSpanFull()->schema([
                 TextInput::make('title')
                     ->label(__('lucky_draw.fields.title'))
                     ->helperText(__('lucky_draw.fields.title_helper'))
@@ -66,6 +66,13 @@ class LuckyDrawResource extends Resource
                     ->label(__('lucky_draw.fields.draw_date'))
                     ->default(today())
                     ->required()
+                    ->native(false),
+                DatePicker::make('draw_date_to')
+                    ->label(__('lucky_draw.fields.draw_date_to'))
+                    ->helperText(__('lucky_draw.fields.draw_date_to_helper'))
+                    ->default(today())
+                    ->required()
+                    ->afterOrEqual('draw_date')
                     ->native(false),
                 Toggle::make('show_entries')
                     ->label(__('lucky_draw.fields.show_entries'))
@@ -93,7 +100,10 @@ class LuckyDrawResource extends Resource
                     ->label(__('lucky_draw.fields.event'))
                     ->formatStateUsing(fn (LuckyDraw $record) => $record->event?->getTranslation('title', app()->getLocale()))
                     ->placeholder(__('lucky_draw.fields.all_events')),
-                TextColumn::make('draw_date')->label(__('lucky_draw.fields.draw_date'))->date('d M Y')->sortable(),
+                TextColumn::make('draw_date')
+                    ->label(__('lucky_draw.fields.dates'))
+                    ->formatStateUsing(fn (LuckyDraw $record) => $record->datesLabel('d M Y'))
+                    ->sortable(),
                 TextColumn::make('winners_count')
                     ->label(__('lucky_draw.fields.winners'))
                     ->counts(['winners' => fn ($q) => $q->whereNull('removed_at')])

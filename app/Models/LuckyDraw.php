@@ -12,8 +12,8 @@ use Illuminate\Support\Str;
 use RuntimeException;
 
 /**
- * A prize draw among the visitors checked in on one day (optionally one event), run from the
- * admin and shown on a TV at /draw/{public_token}. The server picks every winner; the TV only
+ * A prize draw among the visitors checked in from draw_date to draw_date_to (optionally one event),
+ * one chance per ticket, run from the admin and shown on a TV at /draw/{public_token}. The server picks every winner; the TV only
  * animates towards it. `screen` is the TV's current scene: {phase, seq, winner_id}.
  */
 class LuckyDraw extends Model
@@ -30,10 +30,11 @@ class LuckyDraw extends Model
 
     public const PHASE_BOARD = 'board';
 
-    protected $fillable = ['title', 'event_id', 'draw_date', 'prizes', 'show_entries'];
+    protected $fillable = ['title', 'event_id', 'draw_date', 'draw_date_to', 'prizes', 'show_entries'];
 
     protected $casts = [
         'draw_date' => 'date',
+        'draw_date_to' => 'date',
         'prizes' => 'array',
         'show_entries' => 'boolean',
         'screen' => 'array',
@@ -42,6 +43,7 @@ class LuckyDraw extends Model
     protected static function booted(): void
     {
         static::creating(function (LuckyDraw $draw) {
+            $draw->draw_date_to ??= $draw->draw_date;
             $draw->public_token ??= Str::random(32);
             $draw->screen ??= ['phase' => self::PHASE_IDLE, 'seq' => 0, 'winner_id' => null];
         });
@@ -62,16 +64,26 @@ class LuckyDraw extends Model
         return $this->winners()->whereNull('removed_at')->orderBy('id');
     }
 
-    /** Checked-in attendees of the day (and event) who have not been drawn yet, removed winners included. */
+    /**
+     * Checked-in tickets of the dates (and event) still in the draw. A drawn ticket, removed or not,
+     * leaves with every other ticket on its mobile number, so a repeat visitor wins once.
+     */
     public function entries(): Builder
     {
+        $drawn = $this->winners()->select('booking_attendee_id');
+
         return BookingAttendee::query()
             ->where('checked_in', true)
             ->whereHas('booking', fn (Builder $q) => $q
-                ->whereDate('event_date', $this->draw_date)
+                ->whereDate('event_date', '>=', $this->draw_date)
+                ->whereDate('event_date', '<=', $this->draw_date_to)
                 ->whereIn('status', [Booking::STATUS_CONFIRMED, Booking::STATUS_CHECKED_IN])
                 ->when($this->event_id, fn (Builder $q) => $q->where('event_id', $this->event_id)))
-            ->whereNotIn('booking_attendees.id', $this->winners()->select('booking_attendee_id'));
+            ->whereNotIn('booking_attendees.id', $drawn)
+            ->where(fn (Builder $q) => $q
+                ->whereNull('phone')
+                ->orWhere('phone', '')
+                ->orWhereNotIn('phone', BookingAttendee::query()->select('phone')->whereNotNull('phone')->whereIn('id', $drawn)));
     }
 
     /** The prize the next Stop gives away, or null when every prize has a winner. */
@@ -129,6 +141,15 @@ class LuckyDraw extends Model
     {
         // Milliseconds always grow, so the TV sees every command, even two of the same phase.
         $this->forceFill(['screen' => ['phase' => $phase, 'seq' => now()->getTimestampMs(), 'winner_id' => $winnerId]])->save();
+    }
+
+    /** "5 Dec 2026", or "1 Dec 2026 – 31 Dec 2026" for a range. */
+    public function datesLabel(string $format): string
+    {
+        return collect([$this->draw_date, $this->draw_date_to])
+            ->map(fn ($date) => $date->translatedFormat($format))
+            ->unique()
+            ->join(' – ');
     }
 
     public function screenUrl(): string

@@ -55,7 +55,7 @@ class LuckyDrawTest extends TestCase
         ]);
     }
 
-    private function attendee(string $name, bool $checkedIn = true, string $status = 'confirmed', string $date = '2026-12-05', ?Event $event = null): BookingAttendee
+    private function attendee(string $name, bool $checkedIn = true, string $status = 'confirmed', string $date = '2026-12-05', ?Event $event = null, ?string $phone = null): BookingAttendee
     {
         $booking = Booking::create([
             'event_id' => ($event ?? $this->event)->id, 'time_slot_id' => $this->slot->id,
@@ -66,7 +66,7 @@ class LuckyDrawTest extends TestCase
 
         $attendee = BookingAttendee::create([
             'booking_id' => $booking->id, 'ticket_type_id' => $this->ticketType->id, 'ticket_price' => 5,
-            'first_name' => $name, 'last_name' => 'Test', 'email' => 'v@example.com', 'phone' => '95512928',
+            'first_name' => $name, 'last_name' => 'Test', 'email' => 'v@example.com', 'phone' => $phone ?? '9551'.(2928 + BookingAttendee::count()),
         ]);
         $attendee->setCheckedIn($checkedIn);
 
@@ -91,6 +91,45 @@ class LuckyDrawTest extends TestCase
 
         $this->assertEqualsCanonicalizing([$in->id], $this->draw()->entries()->pluck('booking_attendees.id')->all());
         $this->assertEqualsCanonicalizing([$in->id, $other->id], $this->draw(withEvent: false)->entries()->pluck('booking_attendees.id')->all());
+    }
+
+    public function test_a_date_range_takes_every_ticket_from_the_first_to_the_last_day(): void
+    {
+        $this->withoutVite();
+        $this->attendee('Before', date: '2026-12-04');
+        $in = [
+            $this->attendee('First', phone: '95510000')->id,
+            $this->attendee('Again', date: '2026-12-06', phone: '95510000')->id,
+            $this->attendee('Last', date: '2026-12-07')->id,
+        ];
+        $this->attendee('After', date: '2026-12-08');
+        $draw = $this->draw();
+        $draw->update(['draw_date_to' => '2026-12-07']);
+
+        $this->assertEqualsCanonicalizing($in, $draw->entries()->pluck('booking_attendees.id')->all());
+        $this->get($draw->screenUrl())->assertOk()->assertSee($draw->datesLabel('l j F Y'));
+
+        app()->setLocale('en');
+        $this->assertSame('5 Dec 2026 – 7 Dec 2026', $draw->datesLabel('j M Y'));
+        $this->assertSame('5 Dec 2026', $this->draw()->datesLabel('j M Y'));
+    }
+
+    public function test_a_mobile_number_wins_only_once_but_visitors_without_one_stay_in(): void
+    {
+        $winner = $this->attendee('Winner', phone: '95510000');
+        $this->attendee('SamePhone', phone: '+968 9551 0000');
+        $other = $this->attendee('Other');
+        $noPhone = $this->attendee('NoPhone');
+        $noPhone->update(['phone' => null]);
+        $noPhoneWinner = $this->attendee('NoPhoneWinner');
+        $noPhoneWinner->update(['phone' => null]);
+
+        $draw = $this->draw();
+        $draw->winners()->create(['booking_attendee_id' => $noPhoneWinner->id, 'prize' => 'iPad']);
+        $this->assertSame(4, $draw->entries()->count());
+
+        $draw->winners()->create(['booking_attendee_id' => $winner->id, 'prize' => 'Watch']);
+        $this->assertEqualsCanonicalizing([$other->id, $noPhone->id], $draw->entries()->pluck('booking_attendees.id')->all());
     }
 
     public function test_each_stop_awards_the_next_prize_to_someone_not_yet_drawn(): void
@@ -223,9 +262,13 @@ class LuckyDrawTest extends TestCase
         Livewire::test(ListLuckyDraws::class)->assertOk()->assertCanSeeTableRecords([$draw]);
 
         Livewire::test(CreateLuckyDraw::class)
-            ->fillForm(['title' => 'Saturday', 'draw_date' => '2026-12-06', 'prizes' => [['prize' => 'Bike'], ['prize' => 'Watch']]])
+            ->fillForm(['title' => 'Saturday', 'draw_date' => '2026-12-06', 'draw_date_to' => '2026-12-05', 'prizes' => [['prize' => 'Bike'], ['prize' => 'Watch']]])
+            ->call('create')
+            ->assertHasFormErrors(['draw_date_to'])
+            ->fillForm(['draw_date_to' => '2026-12-08'])
             ->call('create')
             ->assertHasNoFormErrors();
+        $this->assertSame('2026-12-08', LuckyDraw::where('title', 'Saturday')->first()->draw_date_to->toDateString());
         $this->assertSame(['Bike', 'Watch'], LuckyDraw::where('title', 'Saturday')->first()->prizes);
 
         $page = Livewire::test(RunLuckyDraw::class, ['record' => $draw->getRouteKey()])->assertOk()->assertSee('iPad');

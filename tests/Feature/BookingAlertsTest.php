@@ -11,6 +11,7 @@ use App\Models\BookingSetting;
 use App\Models\MessageLog;
 use App\Models\User;
 use App\Support\MessagingSettings;
+use App\Support\SmsText;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
@@ -148,6 +149,45 @@ class BookingAlertsTest extends TestCase
         $this->assertSame(Booking::SEND_FAILED, $booking->fresh()->ticket_message_status);
     }
 
+    public function test_the_ticket_sms_is_the_short_text_and_can_be_changed_per_language(): void
+    {
+        BookingSetting::set('ticket_message_enabled', 'true');
+        BookingSetting::set('ticket_sms_text_ar', 'تذاكر :reference :link');
+
+        $english = $this->pendingBooking('kiosk');
+        $english->confirm();
+        $link = route('booking.success', $english->booking_reference);
+        $sent = MessageLog::where('type', 'tickets')->sole()->message;
+        $this->assertStringStartsWith("Booking confirmed: {$english->event->title}\n", $sent);
+        $this->assertStringEndsWith("Tickets: {$link}", $sent);
+
+        $arabic = $this->pendingBooking('kiosk');
+        $arabic->update(['locale' => 'ar']);
+        $arabic->confirm();
+        $this->assertSame("تذاكر {$arabic->booking_reference} ".route('booking.success', $arabic->booking_reference), MessageLog::where('type', 'tickets')->latest('id')->first()->message);
+    }
+
+    public function test_the_ticket_sms_settings_count_live_and_need_the_link(): void
+    {
+        $booking = $this->pendingBooking();
+        $booking->confirm();
+        $count = fn (string $text) => __('general_settings.fields.ticket_sms_text_count', [...SmsText::measure($text), 'example' => $text]);
+
+        $page = $this->openSettingsAs('super_admin')
+            ->assertSet('data.ticket_sms_text_en', __('booking.ticket_sms', locale: 'en'))
+            ->assertSee($count($booking->ticketSms('en')))
+            ->set('data.ticket_sms_text_en', 'Hi :reference')
+            ->assertSee($count("Hi {$booking->booking_reference}"))
+            ->call('save')
+            ->assertHasErrors('data.ticket_sms_text_en');
+
+        $page->set('data.ticket_sms_text_en', 'Hi :link')->call('save')->assertHasNoErrors();
+        $this->assertSame('Hi '.route('booking.success', $booking->booking_reference), $booking->fresh()->ticketSms('en'));
+
+        $page->set('data.ticket_sms_text_en', '')->call('save')->assertHasNoErrors();
+        $this->assertStringStartsWith('Booking confirmed', $booking->fresh()->ticketSms('en'));
+    }
+
     public function test_whatsapp_sends_only_the_message_by_default(): void
     {
         $this->connectWhatsApp();
@@ -155,7 +195,7 @@ class BookingAlertsTest extends TestCase
 
         $this->pendingBooking('kiosk')->confirm();
 
-        Http::assertSent(fn ($request) => str_contains($request->url(), '/message/sendText/main') && $request['number'] === '96891234567');
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/message/sendText/main') && $request['number'] === '96891234567' && str_contains($request['text'], 'is confirmed.'));
         Http::assertNotSent(fn ($request) => str_contains($request->url(), '/message/sendMedia/'));
         $this->assertSame(1, MessageLog::where(['type' => 'tickets', 'channel' => 'whatsapp', 'status' => 'sent'])->count());
     }

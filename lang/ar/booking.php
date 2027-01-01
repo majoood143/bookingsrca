@@ -540,5 +540,6 @@ return [
     ],
 
     'ticket_message' => "تم تأكيد حجزك :reference.\n:event\n:date، :time:services\nتذاكرك: :link",
+    'ticket_sms' => "تم تأكيد حجزك: :event\n:date، :time\nتذاكرك: :link",
     'ticket_message_services' => 'الخدمات الإضافية: :services',
 ];

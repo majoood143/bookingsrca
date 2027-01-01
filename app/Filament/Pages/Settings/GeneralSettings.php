@@ -2,12 +2,14 @@
 
 namespace App\Filament\Pages\Settings;
 
+use App\Models\Booking;
 use App\Models\BookingSetting;
 use App\Models\Event;
 use App\Services\Messaging\CustomerMessenger;
 use App\Services\Sms\SmsManager;
 use App\Support\MessagingSettings;
 use App\Support\PhoneNumber;
+use App\Support\SmsText;
 use BezhanSalleh\FilamentShield\Traits\HasPageShield;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
@@ -183,6 +185,8 @@ class GeneralSettings extends Page implements HasForms
                 'ticket_email_enabled' => MessagingSettings::ticketEmailsEnabled(),
                 'ticket_message_enabled' => MessagingSettings::ticketMessagesEnabled(),
                 'ticket_message_sources' => MessagingSettings::ticketMessageSources(),
+                'ticket_sms_text_en' => BookingSetting::get('ticket_sms_text_en') ?: __('booking.ticket_sms', locale: 'en'),
+                'ticket_sms_text_ar' => BookingSetting::get('ticket_sms_text_ar') ?: __('booking.ticket_sms', locale: 'ar'),
                 'ticket_whatsapp_pdf_enabled' => MessagingSettings::whatsappTicketPdfsEnabled(),
             ] : []),
         ]);
@@ -873,6 +877,8 @@ class GeneralSettings extends Page implements HasForms
                                             ->options(collect(MessagingSettings::TICKET_MESSAGE_SOURCES)
                                                 ->mapWithKeys(fn (string $source) => [$source => __("booking.options.source.{$source}")])->all())
                                             ->columns(3),
+                                        $this->ticketSmsField('en'),
+                                        $this->ticketSmsField('ar'),
                                         Toggle::make('ticket_whatsapp_pdf_enabled')
                                             ->label(__('general_settings.fields.ticket_whatsapp_pdf_enabled'))
                                             ->helperText(__('general_settings.fields.ticket_whatsapp_pdf_enabled_helper')),
@@ -965,6 +971,33 @@ class GeneralSettings extends Page implements HasForms
                     ->columnSpanFull(),
             ])
             ->statePath('data');
+    }
+
+    private function ticketSmsField(string $locale): Textarea
+    {
+        return Textarea::make("ticket_sms_text_{$locale}")
+            ->label(__("general_settings.fields.ticket_sms_text_{$locale}"))
+            ->hint(__('general_settings.fields.ticket_sms_text_hint'))
+            ->helperText(fn (?string $state) => $this->ticketSmsCount($locale, $state))
+            ->live(debounce: 400)
+            ->rows(4)
+            ->maxLength(500)
+            ->extraInputAttributes(['dir' => $locale === 'ar' ? 'rtl' : 'ltr'])
+            // Without the link the customer never gets to the tickets. Blank goes back to the built-in text.
+            ->rule(fn () => function (string $attribute, mixed $value, \Closure $fail): void {
+                if (filled($value) && ! str_contains((string) $value, ':link')) {
+                    $fail(__('general_settings.fields.ticket_sms_text_needs_link'));
+                }
+            });
+    }
+
+    /** What the text costs, filled in with the latest confirmed booking. */
+    private function ticketSmsCount(string $locale, ?string $template): string
+    {
+        $booking = once(fn () => Booking::with(['event', 'timeSlot', 'timeSlots'])->where('status', Booking::STATUS_CONFIRMED)->latest('id')->first());
+        $text = $booking?->ticketSms($locale, $template) ?? (string) $template;
+
+        return __('general_settings.fields.ticket_sms_text_count', [...SmsText::measure($text), 'example' => $text]);
     }
 
     protected function getHeaderActions(): array
@@ -1137,6 +1170,9 @@ class GeneralSettings extends Page implements HasForms
         if (self::canManageBookingAlerts()) {
             foreach (['booking_alerts_enabled', 'ticket_email_enabled', 'ticket_message_enabled', 'ticket_whatsapp_pdf_enabled'] as $key) {
                 BookingSetting::set($key, ! empty($state[$key]) ? 'true' : 'false');
+            }
+            foreach (['ticket_sms_text_en', 'ticket_sms_text_ar'] as $key) {
+                BookingSetting::set($key, trim((string) ($state[$key] ?? '')));
             }
             foreach (['booking_alert_whatsapp', 'booking_alert_sms'] as $key) {
                 $state[$key] = array_map(PhoneNumber::normalize(...), $state[$key] ?? []);

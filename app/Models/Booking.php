@@ -253,6 +253,20 @@ class Booking extends Model
         });
     }
 
+    // The same, short enough for SMS: the text set in General Settings, or the built-in one. The settings
+    // page passes a language and an unsaved text to show what it would cost.
+    public function ticketSms(?string $locale = null, ?string $template = null): string
+    {
+        return $this->withLocale($locale ?: ($this->locale ?: config('app.locale')), fn () => strtr(
+            filled($template) ? $template : (BookingSetting::localized('ticket_sms_text') ?? __('booking.ticket_sms')), [
+                ':reference' => $this->booking_reference,
+                ':event' => $this->event->title,
+                ':date' => $this->event_date->format('d/m/Y'),
+                ':time' => $this->timeRangeLabel(),
+                ':link' => route('booking.success', $this->booking_reference),
+            ]));
+    }
+
     // Opens the chat with the customer, that text already written; staff press send. Null when there is
     // nobody to write to or the booking is not confirmed.
     public function whatsappUrl(): ?string

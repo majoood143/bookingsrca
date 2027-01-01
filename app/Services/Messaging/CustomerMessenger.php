@@ -86,8 +86,9 @@ class CustomerMessenger
     /**
      * @param  string  $type  what the message is for (otp, game_award, test...), for the log
      * @param  bool  $sensitive  keep the text out of the logs (one-time codes)
+     * @param  string|null  $smsMessage  a shorter text for when it goes by SMS, which is paid per part
      */
-    public function send(string $to, string $message, string $type, bool $sensitive = false): MessageResult
+    public function send(string $to, string $message, string $type, bool $sensitive = false, ?string $smsMessage = null): MessageResult
     {
         $phone = PhoneNumber::normalize($to);
 
@@ -108,7 +109,7 @@ class CustomerMessenger
         }
 
         if ($this->smsAvailable()) {
-            $result = $this->sms->send($phone, $message, $type, $sensitive);
+            $result = $this->sms->send($phone, $smsMessage ?? $message, $type, $sensitive);
 
             if ($result->ok) {
                 return new MessageResult(true, MessageResult::SMS, null, $this->sms->isDemo(), $result->queuedLogId);

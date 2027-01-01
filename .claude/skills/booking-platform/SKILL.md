@@ -45,7 +45,7 @@ Every change follows these five steps in order. No step is optional for a change
 | Private-event access | `Livewire/Concerns/GuardsPrivateEvents` | |
 | Settings, gateway keys, secrets | `BookingSetting::get()` (cached 1 h) | `env()` outside `config/`, new settings tables |
 | Phone numbers | `Support\PhoneNumber` (adds 968 to 8 digits, 971 to UAE mobiles; others need + or 00); saved on `BookingAttendee` with the code | ad-hoc regex |
-| Text with the ticket link, and opening WhatsApp with it | `Booking::ticketMessage()` / `whatsappUrl()` | building the message or a `wa.me` link elsewhere |
+| Text with the ticket link, and opening WhatsApp with it | `Booking::ticketMessage()` / `whatsappUrl()`; by SMS the shorter `ticketSms()` (text in General Settings, parts counted by `Support\SmsText`) | building the message or a `wa.me` link elsewhere |
 | Money display | `partials/currency-amount` / `currency-label` | `number_format` in views |
 | AR target index → item (MindAR) | `ArZone::target_order` via `storeCompiledTargets()` / `scannerCards()` | mapping indexes from current item order |
 | Lucky draw (TV prize draw among a day's checked-in attendees) | `LuckyDraw::entries()` / `start()` / `stop()` (picks the winner under a row lock) / `removeWinner()`; TV `/draw/{public_token}` polls `screenPayload()` (masked phones only); remote = `RunLuckyDraw` page | picking a winner in the browser; full phones in the public feed |

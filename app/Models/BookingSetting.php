@@ -278,6 +278,8 @@ class BookingSetting extends Model
             'ticket_email_enabled',
             'ticket_message_enabled',
             'ticket_message_sources',
+            'ticket_sms_text_en',
+            'ticket_sms_text_ar',
             'ticket_whatsapp_pdf_enabled',
             'pos_vat_registration_number',
             'pos_discount_approval_threshold',

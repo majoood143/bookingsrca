@@ -540,5 +540,6 @@ return [
     ],
 
     'ticket_message' => "Your booking :reference is confirmed.\n:event\n:date, :time:services\nYour tickets: :link",
+    'ticket_sms' => "Booking confirmed: :event\n:date, :time\nTickets: :link",
     'ticket_message_services' => 'Extra services: :services',
 ];

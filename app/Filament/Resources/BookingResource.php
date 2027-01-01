@@ -33,6 +33,7 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
@@ -656,8 +657,12 @@ class BookingResource extends Resource
 
     public static function bulkResendNoticeAction(): BulkAction
     {
-        return self::configureResend(BulkAction::make('resend_reschedule_notice'))
-            ->action(fn (Collection $records, array $data) => self::resendNotices($records, $data['channels']))
+        return self::configureResend(BulkAction::make('resend_reschedule_notice'), [
+            Toggle::make('include_sent')
+                ->label(__('booking.reschedule.include_sent'))
+                ->helperText(__('booking.reschedule.include_sent_help')),
+        ])
+            ->action(fn (Collection $records, array $data) => self::resendNotices($records, $data['channels'], $data['include_sent'] ?? false))
             ->visible(fn () => self::noticeChannels() !== [] && (auth()->user()?->can('update', new Booking) ?? false))
             ->deselectRecordsAfterCompletion();
     }
@@ -668,7 +673,7 @@ class BookingResource extends Resource
      * @param  T  $action
      * @return T
      */
-    protected static function configureResend(Action $action): Action
+    protected static function configureResend(Action $action, array $extraFields = []): Action
     {
         return $action
             ->label(__('booking.reschedule.resend'))
@@ -681,18 +686,28 @@ class BookingResource extends Resource
                     ->options(self::noticeChannels())
                     ->default(array_keys(self::noticeChannels()))
                     ->required(),
+                ...$extraFields,
             ]);
     }
 
-    protected static function resendNotices(Collection $records, array $channels): void
+    protected static function resendNotices(Collection $records, array $channels, bool $includeSent = false): void
     {
         // Read again: a send may have gone through since the table was loaded.
-        $failed = Booking::whereKey($records->pluck('id'))->rescheduleNoticeFailed()->with('attendees')->get();
-        $failed->each(fn (Booking $record) => $record->sendConfirmationNotifications($channels, $record->reschedule_notice));
+        $groups = Booking::whereKey($records->pluck('id'))->with('attendees')->get()
+            ->groupBy(fn (Booking $record) => $record->status === Booking::STATUS_CONFIRMED ? ($record->rescheduleNoticeStatus() ?? 'none') : 'none');
+
+        // One still on its way is never sent twice.
+        $again = collect([Booking::SEND_FAILED, ...($includeSent ? [Booking::SEND_SENT] : [])])->flatMap(fn (string $status) => $groups->pull($status, []));
+        $again->each(fn (Booking $record) => $record->sendConfirmationNotifications($channels, $record->reschedule_notice));
+
+        $skipped = collect([Booking::SEND_SENT, Booking::SEND_SENDING, 'none'])->filter(fn (string $why) => $groups->has($why))
+            ->map(fn (string $why) => __("booking.reschedule.skipped.{$why}", ['count' => $groups[$why]->count()]));
 
         Notification::make()
-            ->status($failed->isEmpty() ? 'warning' : 'success')
-            ->title(__('booking.reschedule.resent', ['count' => $failed->count()]))
+            ->status($again->isEmpty() ? 'warning' : 'success')
+            ->title(__('booking.reschedule.resent', ['count' => $again->count()]))
+            ->body($skipped->implode('<br>'))
+            ->persistent()
             ->send();
     }
 

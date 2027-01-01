@@ -17,6 +17,7 @@ use App\Models\TimeSlot;
 use App\Models\User;
 use App\Policies\BookingPolicy;
 use Filament\Actions\Testing\TestAction;
+use Filament\Notifications\Notification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
@@ -229,6 +230,27 @@ class RescheduleNoticeTest extends TestCase
             ->assertNotified(__('booking.reschedule.resent', ['count' => 1]));
         $this->assertSame(Booking::SEND_SENDING, $alsoFailed->fresh()->ticket_message_status);
         $this->assertSame(Booking::SEND_FAILED, $reached->fresh()->ticket_message_status);
+    }
+
+    public function test_bulk_resend_says_whom_it_skipped_and_reaches_sent_ones_only_when_asked(): void
+    {
+        $state = fn (?string $notice, ?string $email) => tap($this->booking(), fn (Booking $b) => $b->forceFill(['reschedule_notice' => $notice, 'ticket_email_status' => $email])->save());
+        $sent = $state('Moved', Booking::SEND_SENT);
+        $sending = $state('Moved', Booking::SEND_SENDING);
+        $never = $state(null, null);
+        $resend = fn (array $data) => Livewire::test(ListBookings::class)
+            ->selectTableRecords([$sent->id, $sending->id, $never->id])
+            ->callAction($this->bulk('resend_reschedule_notice'), ['channels' => ['email'], ...$data]);
+        $skipped = fn (string ...$why) => implode('<br>', array_map(fn ($key) => __("booking.reschedule.skipped.{$key}", ['count' => 1]), $why));
+
+        $resend([])->assertNotified(Notification::make()->warning()->persistent()
+            ->title(__('booking.reschedule.resent', ['count' => 0]))->body($skipped('sent', 'sending', 'none')));
+        $this->assertSame(Booking::SEND_SENT, $sent->fresh()->ticket_email_status);
+
+        $resend(['include_sent' => true])->assertNotified(Notification::make()->success()->persistent()
+            ->title(__('booking.reschedule.resent', ['count' => 1]))->body($skipped('sending', 'none')));
+        $this->assertSame(['Moved', Booking::SEND_SENDING], [$sent->fresh()->reschedule_notice, $sent->fresh()->ticket_email_status]);
+        $this->assertNull($never->fresh()->ticket_email_status);
     }
 
     public function test_a_second_move_or_a_plain_ticket_send_drops_the_old_text(): void

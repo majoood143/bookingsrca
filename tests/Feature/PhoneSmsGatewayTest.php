@@ -54,6 +54,13 @@ class PhoneSmsGatewayTest extends TestCase
         $this->assertStringContainsString('No signal', MessageLog::sole()->error);
     }
 
+    public function test_an_ok_answer_without_a_failure_counts_as_sent_but_a_web_page_does_not(): void
+    {
+        Http::fakeSequence()->push(['success' => true])->push('OK')->push('<html>Router</html>')->push(['status' => 'failed', 'error' => null]);
+
+        $this->assertSame([true, true, false, false], [$this->send(), $this->send(), $this->send(), $this->send()]);
+    }
+
     public function test_an_unreachable_phone_is_a_failure_and_does_not_throw(): void
     {
         Http::fake(fn () => throw new ConnectionException('timed out'));

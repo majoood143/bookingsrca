@@ -32,7 +32,11 @@ class PhoneSmsGateway implements SmsGateway
         $answer = $response->json();
         $answer = is_array($answer) ? $answer : ['raw' => mb_substr($response->body(), 0, 500)];
 
-        if (! $response->successful() || ($answer['status'] ?? null) !== 'sent') {
+        // Same rule as sms-agent/sms-agent.php: some versions of the app do not answer "sent" as their page says,
+        // so a 200 that reports no failure counts; a web page (another device on that address) does not.
+        $refused = ($answer['status'] ?? null) === 'failed' || ! empty($answer['error']) || str_starts_with(ltrim($response->body()), '<');
+
+        if (! $response->successful() || $refused) {
             $reason = is_string($answer['error'] ?? null) ? $answer['error'] : "HTTP {$response->status()}";
 
             return SmsResult::failed("The phone did not send the message: {$reason}", $answer);

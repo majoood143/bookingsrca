@@ -52,6 +52,14 @@ function request(string $method, string $url, ?array $json = null, ?string $toke
     ];
 }
 
+/** The shape of the phone's answer, for the log: never its full text, which may repeat the message. */
+function describe(string $raw, array $body, string $status): string
+{
+    return $body === []
+        ? 'something that is not JSON ('.strlen($raw).' bytes)'
+        : 'status "'.substr($status, 0, 40).'" with fields '.implode(', ', array_keys($body));
+}
+
 /** Send one message through the phone. @return array{status: string, error?: string, reference?: string} */
 function send_sms(array $sms): array
 {
@@ -67,12 +75,21 @@ function send_sms(array $sms): array
     }
 
     $body = json_decode($answer['body'], true);
+    $body = is_array($body) ? $body : [];
+    $status = is_scalar($body['status'] ?? null) ? (string) $body['status'] : '';
+    $error = $body['error'] ?? null;
 
-    if ($answer['status'] === 200 && ($body['status'] ?? null) === 'sent') {
-        return ['status' => 'sent', 'reference' => (string) ($body['id'] ?? '')];
+    // Some versions of the app do not answer "sent" as their page says, so a 200 that reports no
+    // failure counts. A web page does not: another device may have taken over the phone's address.
+    if ($answer['status'] === 200 && strtolower($status) !== 'failed' && ! $error && ! str_starts_with(ltrim($answer['body']), '<')) {
+        if ($status !== 'sent') {
+            log_line("Message {$sms['id']}: taken as sent, the phone answered ".describe($answer['body'], $body, $status));
+        }
+
+        return ['status' => 'sent', 'reference' => is_scalar($body['id'] ?? null) ? (string) $body['id'] : ''];
     }
 
-    $reason = is_string($body['error'] ?? null) ? $body['error'] : "HTTP {$answer['status']}";
+    $reason = is_string($error) && $error !== '' ? $error : "HTTP {$answer['status']}, ".describe($answer['body'], $body, $status);
 
     return ['status' => 'failed', 'error' => 'The phone did not send the message: '.$reason];
 }

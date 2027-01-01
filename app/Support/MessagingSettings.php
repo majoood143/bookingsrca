@@ -39,6 +39,12 @@ final class MessagingSettings
         return (string) BookingSetting::get('sms_driver', '');
     }
 
+    /** Address of the phone that sends SMS from its own SIM, without a trailing slash; '' when unset. */
+    public static function smsPhoneUrl(): string
+    {
+        return rtrim((string) BookingSetting::get('sms_phone_url', ''), '/');
+    }
+
     /** Whether admins are told about each confirmed booking. */
     public static function bookingAlertsEnabled(): bool
     {
@@ -67,6 +73,12 @@ final class MessagingSettings
     public static function ticketMessagesEnabled(): bool
     {
         return filter_var(BookingSetting::get('ticket_message_enabled', false), FILTER_VALIDATE_BOOL);
+    }
+
+    /** Whether the PDF tickets follow the WhatsApp message. */
+    public static function whatsappTicketPdfsEnabled(): bool
+    {
+        return filter_var(BookingSetting::get('ticket_whatsapp_pdf_enabled', false), FILTER_VALIDATE_BOOL);
     }
 
     /** @return list<string> the ways staff can send tickets now: 'message' (WhatsApp / SMS), 'email' */

@@ -146,7 +146,7 @@ class AccessPointSale extends Page
 
     public string $sharePhone = '';
 
-    /** @var array{status: string, to: string}|null how the last link went: 'sent', 'link_failed' or 'link_demo' */
+    /** @var array{status: string, to: string}|null how the last link went: 'sent', 'link_queued', 'link_failed' or 'link_demo' */
     #[Locked]
     public ?array $linkResult = null;
 
@@ -815,6 +815,7 @@ class AccessPointSale extends Page
         $this->linkResult = ['to' => $phone, 'status' => match (true) {
             ! $result->ok => 'link_failed',
             $result->demo => 'link_demo',
+            $result->queuedLogId !== null => 'link_queued',
             default => 'sent',
         }];
     }

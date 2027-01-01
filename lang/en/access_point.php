@@ -157,6 +157,7 @@ return [
         'copied' => 'Copied',
         'close' => 'Close',
         'link_message' => "Book your tickets for :event here:\n:link",
+        'link_queued' => 'The link is waiting to be sent to :to. If it does not arrive, let the customer scan the code.',
         'link_failed' => 'The link did not reach :to. Let the customer scan the code.',
         'link_demo' => 'SMS is in demo mode, so nothing was sent. Let the customer scan the code.',
         'link_limit' => 'Too many links sent. Let the customer scan the code, or try again in 10 minutes.',

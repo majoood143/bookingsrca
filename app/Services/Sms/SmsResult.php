@@ -11,6 +11,8 @@ final class SmsResult
         public readonly ?string $reference = null,
         public readonly ?string $error = null,
         public readonly array $response = [],
+        /** the message log row, when the message only waits for the laptop script so far */
+        public readonly ?int $queuedLogId = null,
     ) {}
 
     public static function failed(string $error, array $response = []): self

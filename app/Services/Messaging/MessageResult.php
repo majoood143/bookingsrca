@@ -15,6 +15,8 @@ final class MessageResult
         public readonly ?string $error = null,
         /** sent through the demo SMS driver: nothing reached the phone */
         public readonly bool $demo = false,
+        /** the message log row, when the SMS only waits for the laptop script so far */
+        public readonly ?int $queuedLogId = null,
     ) {}
 
     public static function failed(string $error): self

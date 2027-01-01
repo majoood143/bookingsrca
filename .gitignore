@@ -15,6 +15,7 @@
 /node_modules
 /print-agent/config.ini
 /print-agent/php/
+/sms-agent/config.ini
 /public/build
 /public/hot
 /public/storage

@@ -127,10 +127,44 @@ class BookingAlertsTest extends TestCase
         $this->assertStringContainsString(route('booking.success', $booking->booking_reference), $log->message);
     }
 
-    public function test_customer_gets_the_pdf_ticket_on_whatsapp(): void
+    public function test_a_ticket_text_waiting_for_the_laptop_is_not_called_sent_until_it_is(): void
+    {
+        BookingSetting::set('ticket_message_enabled', 'true');
+        BookingSetting::set('sms_driver', 'phone_agent');
+        BookingSetting::set('sms_phone_url', 'http://192.168.1.50:8080');
+        $booking = $this->pendingBooking();
+        $booking->confirm();
+        MessageLog::query()->delete();
+
+        $booking->sendConfirmationNotifications(['message']);
+        $this->assertSame(Booking::SEND_SENDING, $booking->fresh()->ticket_message_status);
+
+        MessageLog::where('type', 'tickets')->sole()->settle(MessageLog::STATUS_SENT);
+        $this->assertSame(Booking::SEND_SENT, $booking->fresh()->ticket_message_status);
+
+        $booking->sendConfirmationNotifications(['message']);
+        $this->travel(25)->hours();
+        MessageLog::settleStale();
+        $this->assertSame(Booking::SEND_FAILED, $booking->fresh()->ticket_message_status);
+    }
+
+    public function test_whatsapp_sends_only_the_message_by_default(): void
     {
         $this->connectWhatsApp();
         BookingSetting::set('ticket_message_enabled', 'true');
+
+        $this->pendingBooking()->confirm();
+
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/message/sendText/main') && $request['number'] === '96891234567');
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/message/sendMedia/'));
+        $this->assertSame(1, MessageLog::where(['type' => 'tickets', 'channel' => 'whatsapp', 'status' => 'sent'])->count());
+    }
+
+    public function test_customer_gets_the_pdf_ticket_on_whatsapp_when_switched_on(): void
+    {
+        $this->connectWhatsApp();
+        BookingSetting::set('ticket_message_enabled', 'true');
+        BookingSetting::set('ticket_whatsapp_pdf_enabled', 'true');
 
         $this->pendingBooking()->confirm();
 
@@ -233,10 +267,12 @@ class BookingAlertsTest extends TestCase
         $page->set('data.booking_alert_whatsapp', ['9111 1111', '+96891111111'])
             ->set('data.booking_alert_email', ['boss@example.com'])
             ->set('data.booking_alert_sources', ['online'])
+            ->set('data.ticket_whatsapp_pdf_enabled', true)
             ->call('save')
             ->assertHasNoErrors();
 
         $this->assertTrue(MessagingSettings::bookingAlertsEnabled());
+        $this->assertTrue(MessagingSettings::whatsappTicketPdfsEnabled());
         $this->assertSame(['96891111111'], MessagingSettings::bookingAlertRecipients('whatsapp'));
         $this->assertSame(['boss@example.com'], MessagingSettings::bookingAlertRecipients('email'));
         $this->assertSame(['online'], MessagingSettings::bookingAlertSources());

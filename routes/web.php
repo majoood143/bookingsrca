@@ -12,6 +12,7 @@ use App\Http\Controllers\LuckyDrawScreenController;
 use App\Http\Controllers\NboCallbackController;
 use App\Http\Controllers\PosOrderPaymentController;
 use App\Http\Controllers\PrintAgentController;
+use App\Http\Controllers\SmsAgentController;
 use App\Http\Controllers\ThawaniCallbackController;
 use App\Livewire\Cms\CmsBlogIndex;
 use App\Livewire\Cms\CmsPageShow;
@@ -158,6 +159,12 @@ Route::get('/lang/{locale}', function ($locale) {
 Route::middleware(['throttle:120,1'])->group(function () {
     Route::get('/print-agent/jobs/next', [PrintAgentController::class, 'next'])->name('print-agent.next');
     Route::post('/print-agent/jobs/{job}/ack', [PrintAgentController::class, 'ack'])->name('print-agent.ack');
+});
+
+// Polled by the laptop script that sends SMS through a phone (see sms-agent/README.md); same bearer-token scheme.
+Route::middleware(['throttle:120,1'])->group(function () {
+    Route::get('/sms-agent/messages/next', [SmsAgentController::class, 'next'])->name('sms-agent.next');
+    Route::post('/sms-agent/messages/{id}/ack', [SmsAgentController::class, 'ack'])->whereNumber('id')->name('sms-agent.ack');
 });
 
 // ── AR explore (MindAR): public destination / item pages and the camera scanner ──

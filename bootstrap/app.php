@@ -25,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'shop/payment/callback/ccavenue',
             'kiosk/*/heartbeat',
             'print-agent/*',
+            'sms-agent/*',
         ]);
 
         // Apply locale from session on every web request

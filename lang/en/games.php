@@ -293,6 +293,12 @@ return [
             'created_at' => 'Sent at',
         ],
         'hidden' => 'Hidden (one-time code)',
+        'retry' => 'Retry',
+        'retry_selected' => 'Retry selected',
+        'retry_confirm' => 'Send this SMS to :to again?',
+        'retry_unknown' => 'This SMS to :to may already have arrived. Sending it again could give the customer the same message twice.',
+        'retry_bulk_confirm' => 'Send the selected SMS again? Those marked "unknown" may already have arrived, so some customers could get the same message twice.',
+        'retry_result' => 'Sent or queued again: :ok. Not sent: :failed.',
     ],
 
     'prize' => [

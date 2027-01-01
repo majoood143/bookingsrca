@@ -87,6 +87,7 @@ class CmsFrontendController extends Controller
                 'Disallow: /shop/order/',
                 'Disallow: /shop/payment/',
                 'Disallow: /print-agent/',
+                'Disallow: /sms-agent/',
                 'Disallow: /lang/',
                 'Disallow: /livewire/',
                 'Disallow: /events/*/signage',

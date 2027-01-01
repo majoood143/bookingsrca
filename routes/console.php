@@ -7,6 +7,7 @@ use App\Console\Commands\RecoverLatePayments;
 use App\Console\Commands\SendRentalReminders;
 use App\Console\Commands\SendScheduledEventReports;
 use App\Console\Commands\SyncRentalSlots;
+use App\Models\MessageLog;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -28,6 +29,8 @@ Schedule::command(SendScheduledEventReports::class)->everyMinute();
 Schedule::command(PublishScheduledCmsContent::class)->everyFiveMinutes();
 
 Schedule::command(ExpireGameAttempts::class)->everyTenMinutes();
+
+Schedule::call(fn () => MessageLog::settleStale())->everyMinute();
 
 // WhatsApp (Evolution API plugin): drop old webhook events and message history
 // (config/filament-evolution.php → cleanup; customer messages are also in message_logs).

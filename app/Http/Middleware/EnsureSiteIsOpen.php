@@ -16,7 +16,7 @@ class EnsureSiteIsOpen
     protected const ALWAYS_OPEN = [
         'admin', 'admin/*', 'livewire/*', 'events/livewire/*', 'filament/*', 'install', 'up', 'lang/*',
         'booking/payment/*', 'booking/success/*', 'shop/payment/*', 'shop/order/*',
-        'kiosk/*', 'print-agent/*', 'draw/*',
+        'kiosk/*', 'print-agent/*', 'sms-agent/*', 'draw/*',
     ];
 
     public function handle(Request $request, Closure $next): Response

@@ -29,7 +29,9 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Tabs;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Str;
 use WallaceMartinss\FilamentEvolution\Models\WhatsappInstance;
 use WallaceMartinss\FilamentEvolution\Services\EvolutionClient;
 
@@ -60,6 +62,10 @@ class GeneralSettings extends Page implements HasForms
 
     public function mount(): void
     {
+        if (blank(BookingSetting::get('sms_agent_token'))) {
+            BookingSetting::set('sms_agent_token', Str::random(40));
+        }
+
         $this->form->fill([
             'site_name_en' => BookingSetting::get('site_name_en', 'Bookings'),
             'site_name_ar' => BookingSetting::get('site_name_ar', 'الحجوزات'),
@@ -139,6 +145,8 @@ class GeneralSettings extends Page implements HasForms
             'whatsapp_instance_id' => MessagingSettings::whatsappInstanceId(),
             'otp_sms_fallback_enabled' => MessagingSettings::smsFallbackEnabled(),
             'sms_driver' => MessagingSettings::smsDriver() ?: null,
+            'sms_phone_url' => BookingSetting::get('sms_phone_url', ''),
+            'sms_agent_token' => BookingSetting::get('sms_agent_token', ''),
             'sms_tamimah_username' => BookingSetting::get('sms_tamimah_username', ''),
             'sms_tamimah_password' => '',
             'sms_tamimah_sender' => BookingSetting::get('sms_tamimah_sender', ''),
@@ -174,6 +182,7 @@ class GeneralSettings extends Page implements HasForms
                 'booking_alert_email' => MessagingSettings::bookingAlertRecipients('email'),
                 'ticket_email_enabled' => MessagingSettings::ticketEmailsEnabled(),
                 'ticket_message_enabled' => MessagingSettings::ticketMessagesEnabled(),
+                'ticket_whatsapp_pdf_enabled' => MessagingSettings::whatsappTicketPdfsEnabled(),
             ] : []),
         ]);
     }
@@ -744,6 +753,36 @@ class GeneralSettings extends Page implements HasForms
                                             ->live()
                                             ->native(false),
 
+                                        TextInput::make('sms_phone_url')
+                                            ->label(__('general_settings.fields.sms_phone_url'))
+                                            ->helperText(__('general_settings.fields.sms_phone_url_helper'))
+                                            ->placeholder('http://192.168.1.50:8080')
+                                            ->visible(fn (Get $get) => $get('otp_sms_fallback_enabled') && in_array($get('sms_driver'), [SmsManager::PHONE, SmsManager::PHONE_AGENT], true))
+                                            ->required()
+                                            ->url()
+                                            ->maxLength(255)
+                                            ->extraInputAttributes(['dir' => 'ltr']),
+
+                                        TextInput::make('sms_agent_token')
+                                            ->label(__('general_settings.fields.sms_agent_token'))
+                                            ->helperText(fn () => __('general_settings.fields.sms_agent_token_helper', [
+                                                'seen' => SmsManager::agentSeenAt()?->diffForHumans() ?? __('general_settings.fields.sms_agent_never_seen'),
+                                            ]))
+                                            ->visible(fn (Get $get) => $get('otp_sms_fallback_enabled') && $get('sms_driver') === SmsManager::PHONE_AGENT)
+                                            ->password()
+                                            ->revealable()
+                                            ->readOnly()
+                                            ->dehydrated(false)
+                                            ->suffixAction(Action::make('regenerateSmsAgentToken')
+                                                ->label(__('general_settings.fields.sms_agent_token_regenerate'))
+                                                ->icon('heroicon-o-arrow-path')
+                                                ->requiresConfirmation()
+                                                ->modalDescription(__('general_settings.fields.sms_agent_token_regenerate_confirm'))
+                                                ->action(function (Set $set): void {
+                                                    BookingSetting::set('sms_agent_token', $token = Str::random(40));
+                                                    $set('sms_agent_token', $token);
+                                                })),
+
                                         Grid::make(2)
                                             ->visible(fn (Get $get) => $get('otp_sms_fallback_enabled') && $get('sms_driver') === SmsManager::TAMIMAH)
                                             ->schema([
@@ -827,6 +866,9 @@ class GeneralSettings extends Page implements HasForms
                                         Toggle::make('ticket_message_enabled')
                                             ->label(__('general_settings.fields.ticket_message_enabled'))
                                             ->helperText(__('general_settings.fields.ticket_message_enabled_helper')),
+                                        Toggle::make('ticket_whatsapp_pdf_enabled')
+                                            ->label(__('general_settings.fields.ticket_whatsapp_pdf_enabled'))
+                                            ->helperText(__('general_settings.fields.ticket_whatsapp_pdf_enabled_helper')),
                                     ]),
                             ]),
 
@@ -939,9 +981,11 @@ class GeneralSettings extends Page implements HasForms
 
                     $notification = Notification::make();
 
-                    $result->ok
-                        ? $notification->success()->title(__('general_settings.notifications.test_sent', ['channel' => $result->demo ? 'SMS (demo)' : strtoupper((string) $result->channel)]))
-                        : $notification->danger()->title(__('general_settings.notifications.test_failed', ['error' => $result->error]));
+                    match (true) {
+                        ! $result->ok => $notification->danger()->title(__('general_settings.notifications.test_failed', ['error' => $result->error])),
+                        $result->queuedLogId !== null => $notification->info()->title(__('general_settings.notifications.test_queued')),
+                        default => $notification->success()->title(__('general_settings.notifications.test_sent', ['channel' => $result->demo ? 'SMS (demo)' : strtoupper((string) $result->channel)])),
+                    };
 
                     $notification->send();
                 }),
@@ -999,13 +1043,6 @@ class GeneralSettings extends Page implements HasForms
             'success_page_message_ar',
             'success_page_message_color',
             'whatsapp_instance_id',
-            'sms_driver',
-            'sms_tamimah_username',
-            'sms_tamimah_sender',
-            'sms_tamimah_app_id',
-            'sms_tamimah_endpoint',
-            'sms_tamimah_success_codes',
-            'sms_tamimah_priority',
             'admin_login_max_attempts',
             'site_maintenance_message_en',
             'site_maintenance_message_ar',
@@ -1013,6 +1050,22 @@ class GeneralSettings extends Page implements HasForms
             'bookings_closed_message_ar',
         ] as $key) {
             BookingSetting::set($key, (string) ($state[$key] ?? ''));
+        }
+
+        // Hidden gateway fields are not in the state: switching gateway keeps the other one's details.
+        foreach ([
+            'sms_driver',
+            'sms_phone_url',
+            'sms_tamimah_username',
+            'sms_tamimah_sender',
+            'sms_tamimah_app_id',
+            'sms_tamimah_endpoint',
+            'sms_tamimah_success_codes',
+            'sms_tamimah_priority',
+        ] as $key) {
+            if (array_key_exists($key, $state)) {
+                BookingSetting::set($key, (string) $state[$key]);
+            }
         }
 
         // Rental defaults keep their saved value when the rental section is hidden (type turned off).
@@ -1075,7 +1128,7 @@ class GeneralSettings extends Page implements HasForms
         }
 
         if (self::canManageBookingAlerts()) {
-            foreach (['booking_alerts_enabled', 'ticket_email_enabled', 'ticket_message_enabled'] as $key) {
+            foreach (['booking_alerts_enabled', 'ticket_email_enabled', 'ticket_message_enabled', 'ticket_whatsapp_pdf_enabled'] as $key) {
                 BookingSetting::set($key, ! empty($state[$key]) ? 'true' : 'false');
             }
             foreach (['booking_alert_whatsapp', 'booking_alert_sms'] as $key) {

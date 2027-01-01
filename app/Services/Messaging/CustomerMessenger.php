@@ -2,7 +2,10 @@
 
 namespace App\Services\Messaging;
 
+use App\Models\Booking;
+use App\Models\MessageLog;
 use App\Services\Sms\SmsManager;
+use App\Services\Sms\SmsResult;
 use App\Services\WhatsApp\WhatsAppNotifier;
 use App\Support\MessagingSettings;
 use App\Support\PhoneNumber;
@@ -48,6 +51,38 @@ class CustomerMessenger
         return ! $this->whatsappAvailable() && $this->smsAvailable() && $this->sms->isDemo();
     }
 
+    /** Sends an SMS that did not go out again, once however often it is asked for. */
+    public function retrySms(MessageLog $log): SmsResult
+    {
+        if (! $log->canRetry()) {
+            return SmsResult::failed('This message cannot be sent again.');
+        }
+
+        if (! $this->smsAvailable()) {
+            return SmsResult::failed('No SMS gateway is set up.');
+        }
+
+        if ($log->booking && $log->booking->status !== Booking::STATUS_CONFIRMED) {
+            return SmsResult::failed('The booking is no longer confirmed.');
+        }
+
+        // Taken before sending, so two clicks cannot send it twice.
+        if (! MessageLog::whereKey($log->id)->whereIn('status', MessageLog::RETRYABLE)->update(['status' => MessageLog::STATUS_RETRIED])) {
+            return SmsResult::failed('This message was already sent again.');
+        }
+
+        $result = $this->sms->send($log->recipient, $log->message, $log->type);
+
+        if ($log->booking && $result->queuedLogId) {
+            MessageLog::whereKey($result->queuedLogId)->update(['booking_id' => $log->booking_id]);
+            $log->booking->forceFill(['ticket_message_status' => Booking::SEND_SENDING])->save();
+        } else {
+            $log->booking?->recordTicketSend('message', $result->ok);
+        }
+
+        return $result;
+    }
+
     /**
      * @param  string  $type  what the message is for (otp, game_award, test...), for the log
      * @param  bool  $sensitive  keep the text out of the logs (one-time codes)
@@ -76,7 +111,7 @@ class CustomerMessenger
             $result = $this->sms->send($phone, $message, $type, $sensitive);
 
             if ($result->ok) {
-                return new MessageResult(true, MessageResult::SMS, null, $this->sms->isDemo());
+                return new MessageResult(true, MessageResult::SMS, null, $this->sms->isDemo(), $result->queuedLogId);
             }
 
             $errors[] = $result->error;

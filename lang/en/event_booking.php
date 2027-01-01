@@ -276,6 +276,7 @@ return [
 
         // Combined tickets email (all attendees, sent to the first attendee)
         'tickets_subject' => 'Your Event Tickets - :reference',
+        'rescheduled_subject' => 'Your booking has moved to a new time - :reference',
         'tickets_heading' => 'Your Event Tickets',
         'tickets_intro' => 'Thank you for your booking! All :count ticket(s) for your booking are ready. Please find the details and attachments below:',
         'tickets_list_heading' => 'Tickets',

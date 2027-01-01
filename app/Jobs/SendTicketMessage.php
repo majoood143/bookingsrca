@@ -32,7 +32,8 @@ class SendTicketMessage implements ShouldQueue
             return;
         }
 
-        $result = $messenger->send($phone, $booking->ticketMessage(), 'tickets', smsMessage: $booking->ticketSms());
+        $notice = $booking->reschedule_notice;
+        $result = $messenger->send($phone, $notice ?? $booking->ticketMessage(), $notice === null ? 'tickets' : 'reschedule', smsMessage: $notice ?? $booking->ticketSms());
 
         if ($result->queuedLogId) {
             // Not sent yet: the message log tells the booking once the laptop reports back.

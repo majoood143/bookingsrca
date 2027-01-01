@@ -267,6 +267,47 @@ class Booking extends Model
             ]));
     }
 
+    // What the customer is told about a move to $to, in their language. Call it before reschedule():
+    // it also says the old time. $template is the text staff wrote.
+    public function rescheduleNotice(string $template, TimeSlot $to): string
+    {
+        return $this->withLocale($this->locale ?: config('app.locale'), fn () => strtr($template, [
+            ':reference' => $this->booking_reference,
+            ':event' => $this->event->title,
+            ':old_date' => $this->event_date->format('d/m/Y'),
+            ':old_time' => $this->timeRangeLabel(),
+            ':date' => $to->date->format('d/m/Y'),
+            ':time' => $to->getTimeRange(),
+            ':link' => route('booking.success', $this->booking_reference),
+        ]));
+    }
+
+    // How telling the customer about the move went: one channel that got through is enough. Null = not told.
+    public function rescheduleNoticeStatus(): ?string
+    {
+        if ($this->reschedule_notice === null) {
+            return null;
+        }
+
+        $sends = [$this->ticket_message_status, $this->ticket_email_status];
+
+        return match (true) {
+            in_array(self::SEND_SENT, $sends, true) => self::SEND_SENT,
+            in_array(self::SEND_SENDING, $sends, true) => self::SEND_SENDING,
+            default => self::SEND_FAILED,
+        };
+    }
+
+    // The same as a query: confirmed customers whom no channel reached.
+    public function scopeRescheduleNoticeFailed($query)
+    {
+        $query->where('status', self::STATUS_CONFIRMED)->whereNotNull('reschedule_notice');
+
+        foreach (['ticket_message_status', 'ticket_email_status'] as $column) {
+            $query->where(fn ($q) => $q->whereNull($column)->orWhere($column, self::SEND_FAILED));
+        }
+    }
+
     // Opens the chat with the customer, that text already written; staff press send. Null when there is
     // nobody to write to or the booking is not confirmed.
     public function whatsappUrl(): ?string
@@ -458,13 +499,16 @@ class Booking extends Model
     }
 
     // $channels limits it to 'message' (WhatsApp / SMS) and/or 'email'; null sends every enabled one
-    // (see getsTicketMessage()).
-    public function sendConfirmationNotifications(?array $channels = null): void
+    // (see getsTicketMessage()). $notice: what to say instead of "confirmed", when the booking was moved.
+    public function sendConfirmationNotifications(?array $channels = null, ?string $notice = null): void
     {
         // Services sold later have no tickets of their own.
         if ($this->attendees->isEmpty()) {
             return;
         }
+
+        // The jobs read it from the booking.
+        $this->forceFill(['reschedule_notice' => $notice])->save();
 
         $email = in_array('email', $channels ?? ['email'], true);
         $message = $channels === null ? $this->getsTicketMessage() : in_array('message', $channels, true);
@@ -477,7 +521,7 @@ class Booking extends Model
         // Send booking confirmation to the primary attendee. A mail failure must
         // not undo the confirmation (the payment has already been taken).
         $primary = $this->attendees->first();
-        if ($email && $primary && ! empty($primary->email)) {
+        if ($email && $notice === null && $primary && ! empty($primary->email)) {
             try {
                 Mail::to($primary->email)->send(new BookingConfirmation($this));
             } catch (Exception $e) {
@@ -599,7 +643,14 @@ class Booking extends Model
                 $slot->increment('current_bookings', $booking->quantity);
             }
 
-            $booking->update(['time_slot_id' => $slot->id, 'event_date' => $slot->date]);
+            // How earlier sends went says nothing about the new time.
+            $booking->forceFill([
+                'time_slot_id' => $slot->id,
+                'event_date' => $slot->date,
+                'reschedule_notice' => null,
+                'ticket_message_status' => null,
+                'ticket_email_status' => null,
+            ])->save();
             $booking->laterSales()->update(['time_slot_id' => $slot->id, 'event_date' => $slot->date]);
 
             $booking->rebuildTicketPdfs();

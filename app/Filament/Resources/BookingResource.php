@@ -15,6 +15,8 @@ use App\Models\TicketType;
 use App\Models\TimeSlot;
 use App\Models\User;
 use App\Services\Printing\ThermalPrintService;
+use App\Support\MessagingSettings;
+use App\Support\SmsText;
 use Carbon\Carbon;
 use Closure;
 use Filament\Actions\Action;
@@ -31,7 +33,6 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
-use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Grid;
@@ -403,15 +404,24 @@ class BookingResource extends Resource
             ->columns(1);
     }
 
-    protected static function rescheduleSlotOptions(Booking $record, ?string $date): Collection
+    /** @param  Collection<int, Booking>  $records  a slot is offered when at least one of them can move to it */
+    protected static function rescheduleSlotOptions(Collection $records, ?string $date): Collection
     {
-        return TimeSlot::where('event_id', $record->event_id)
+        // A slot belongs to one event, so bookings of several have none in common.
+        if ($records->pluck('event_id')->unique()->count() !== 1) {
+            return collect();
+        }
+
+        return TimeSlot::where('event_id', $records->first()->event_id)
             ->where('date', $date ? Carbon::parse($date)->toDateString() : null)
             ->sellable()
-            ->whereKeyNot($record->time_slot_id)
             ->orderBy('start_time')
             ->get()
-            ->filter(fn (TimeSlot $slot) => $slot->getRemainingCapacity() >= $record->quantity)
+            ->filter(function (TimeSlot $slot) use ($records) {
+                $left = $slot->getRemainingCapacity();
+
+                return $records->contains(fn (Booking $record) => $record->time_slot_id !== $slot->id && $record->quantity <= $left);
+            })
             ->mapWithKeys(fn (TimeSlot $slot) => [$slot->id => __('booking.reschedule.slot_option', [
                 'time' => $slot->getTimeRange(),
                 'left' => $slot->getRemainingCapacity(),
@@ -419,21 +429,144 @@ class BookingResource extends Resource
     }
 
     // Who the new day is for, and whether what was bought is normally sold then: moving keeps the price paid.
-    protected static function rescheduleDayHint(Booking $record, ?string $date): ?string
+    protected static function rescheduleDayHint(Collection $records, ?string $date): ?string
     {
-        if (! $date) {
+        if (! $date || $records->isEmpty()) {
             return null;
         }
 
         $date = substr($date, 0, 10);
-        $day = $record->event->specialDay($date);
-        $otherPrice = $record->attendees->pluck('ticketType')->filter()->concat($record->extraServices)
-            ->contains(fn ($item) => ! $record->event->sellsOn($item, $date));
+        $event = $records->first()->event;
+        $day = $event->specialDay($date);
+        $otherPrice = $records->contains(fn (Booking $record) => $record->attendees->pluck('ticketType')->filter()
+            ->concat($record->extraServices)->contains(fn ($item) => ! $event->sellsOn($item, $date)));
 
         return implode(' · ', array_filter([
             $day ? "{$day['icon']} {$day['label']}" : null,
             $otherPrice ? __('booking.reschedule.other_price') : null,
         ])) ?: null;
+    }
+
+    /** @return array<string, string> the ways staff can reach customers now */
+    protected static function noticeChannels(): array
+    {
+        return collect(MessagingSettings::ticketChannels())
+            ->mapWithKeys(fn (string $channel) => [$channel => __("access_point.sale.{$channel}")])->all();
+    }
+
+    // The form of the single and the bulk reschedule.
+    protected static function rescheduleSchema(Collection $records): array
+    {
+        $told = $records->where('status', Booking::STATUS_CONFIRMED);
+        $channels = self::noticeChannels();
+
+        return [
+            DatePicker::make('event_date')
+                ->label(__('booking.reschedule.date'))
+                ->helperText(fn (Get $get) => self::rescheduleDayHint($records, $get('event_date')))
+                ->native(false)
+                ->minDate(today())
+                ->default($records->first()?->event_date)
+                ->required()
+                ->live()
+                ->afterStateUpdated(function (Set $set, ?string $state) use ($records) {
+                    $options = self::rescheduleSlotOptions($records, $state);
+                    $set('time_slot_id', $options->count() === 1 ? $options->keys()->first() : null);
+                }),
+            Select::make('time_slot_id')
+                ->label(__('booking.reschedule.slot'))
+                ->helperText($records->pluck('event_id')->unique()->count() > 1 ? __('booking.reschedule.one_event') : null)
+                ->options(fn (Get $get) => self::rescheduleSlotOptions($records, $get('event_date')))
+                ->required()
+                ->live()
+                ->native(false),
+            CheckboxList::make('channels')
+                ->label(__('booking.reschedule.channels'))
+                ->helperText(__('booking.reschedule.channels_help'))
+                ->options($channels)
+                ->default(array_keys($channels))
+                ->live()
+                ->visible($told->isNotEmpty() && $channels !== []),
+            // Only the languages these customers booked in.
+            ...$told->groupBy(fn (Booking $record) => self::noticeLanguage($record))
+                ->flatMap(fn (Collection $customers, string $language) => self::noticeFields($customers, $language))->all(),
+        ];
+    }
+
+    protected static function noticeLanguage(Booking $record): string
+    {
+        return $record->locale === 'ar' ? 'ar' : 'en';
+    }
+
+    /** The text in one language and, under it, what the first of its customers would read. */
+    protected static function noticeFields(Collection $customers, string $language): array
+    {
+        $field = "notice_{$language}";
+        $example = $customers->first();
+        $direction = $language === 'ar' ? 'rtl' : 'ltr';
+
+        return [
+            Textarea::make($field)
+                ->label(__("booking.reschedule.{$field}"))
+                ->hint(__('booking.reschedule.notice_hint'))
+                ->default(__('booking.reschedule.notice', locale: $language))
+                ->rows(6)
+                ->maxLength(1000)
+                ->required()
+                ->live(debounce: 400)
+                ->extraInputAttributes(['dir' => $direction])
+                // By phone the link is the only way to the new tickets; the email has them attached.
+                ->rule(fn (Get $get) => function (string $attribute, mixed $value, Closure $fail) use ($get): void {
+                    if (in_array('message', $get('channels') ?? [], true) && ! str_contains((string) $value, ':link')) {
+                        $fail(__('general_settings.fields.ticket_sms_text_needs_link'));
+                    }
+                })
+                ->visible(fn (Get $get) => filled($get('channels'))),
+            Placeholder::make("preview_{$language}")
+                ->label(__('booking.reschedule.preview', ['reference' => $example->booking_reference]))
+                ->content(function (Get $get) use ($customers, $example, $field, $direction) {
+                    $slot = TimeSlot::where('event_id', $example->event_id)->find($get('time_slot_id'));
+
+                    if (! $slot) {
+                        return __('booking.reschedule.preview_wait');
+                    }
+
+                    $text = $example->rescheduleNotice((string) $get($field), $slot);
+
+                    return new HtmlString('<div dir="'.$direction.'">'.nl2br(e($text)).'</div><small>'
+                        .e(__('booking.reschedule.preview_count', ['customers' => $customers->count(), ...SmsText::measure($text)])).'</small>');
+                })
+                ->visible(fn (Get $get) => filled($get('channels'))),
+        ];
+    }
+
+    /**
+     * Moves one booking and, when it is confirmed and a channel was chosen, tells the customer.
+     *
+     * @return bool whether a message is on its way
+     *
+     * @throws \Exception when it cannot move, see Booking::reschedule()
+     */
+    protected static function moveAndTell(Booking $record, array $data): bool
+    {
+        $slot = TimeSlot::findOrFail($data['time_slot_id']);
+        $template = $data['notice_'.self::noticeLanguage($record)] ?? null;
+        $notice = filled($template) ? $record->rescheduleNotice($template, $slot) : null;
+
+        $record->reschedule($slot->id);
+
+        if ($notice === null || empty($data['channels']) || $record->status !== Booking::STATUS_CONFIRMED || $record->attendees->isEmpty()) {
+            return false;
+        }
+
+        $record->sendConfirmationNotifications($data['channels'], $notice);
+
+        return true;
+    }
+
+    protected static function noticeQueuedText(int $count): ?string
+    {
+        return $count ? __('booking.reschedule.notice_queued', ['count' => $count, 'filter' => __('booking.reschedule.notice_failed_filter')]) : null;
     }
 
     // Cancels or refunds from the table or the view page; a refusal is shown and stops the action.
@@ -455,46 +588,112 @@ class BookingResource extends Resource
             ->icon('heroicon-o-calendar-days')
             ->color('warning')
             ->modalDescription(__('booking.reschedule.description'))
-            ->schema(fn (Booking $record) => [
-                DatePicker::make('event_date')
-                    ->label(__('booking.reschedule.date'))
-                    ->helperText(fn (Get $get) => self::rescheduleDayHint($record, $get('event_date')))
-                    ->native(false)
-                    ->minDate(today())
-                    ->default($record->event_date)
-                    ->required()
-                    ->live()
-                    ->afterStateUpdated(function (Set $set, ?string $state) use ($record) {
-                        $options = self::rescheduleSlotOptions($record, $state);
-                        $set('time_slot_id', $options->count() === 1 ? $options->keys()->first() : null);
-                    }),
-                Select::make('time_slot_id')
-                    ->label(__('booking.reschedule.slot'))
-                    ->options(fn (Get $get) => self::rescheduleSlotOptions($record, $get('event_date')))
-                    ->required()
-                    ->native(false),
-                Toggle::make('notify')
-                    ->label(__('booking.reschedule.notify'))
-                    ->default(true)
-                    ->visible($record->status === Booking::STATUS_CONFIRMED),
-            ])
+            ->schema(fn (Booking $record) => self::rescheduleSchema(collect([$record])))
             ->action(function (Booking $record, array $data, Action $action) {
                 try {
-                    $record->reschedule((int) $data['time_slot_id']);
+                    $told = self::moveAndTell($record, $data);
                 } catch (\Exception $e) {
                     Notification::make()->danger()->title($e->getMessage())->send();
                     $action->halt();
                 }
 
-                if ($data['notify'] ?? false) {
-                    $record->sendConfirmationNotifications();
-                }
-
-                Notification::make()->success()->title(__('booking.reschedule.done'))->send();
+                Notification::make()->success()->title(__('booking.reschedule.done'))->body(self::noticeQueuedText((int) $told))->send();
             })
             ->visible(fn (Booking $record) => in_array($record->status, [Booking::STATUS_PENDING, Booking::STATUS_CONFIRMED], true)
                 && ! $record->parent_booking_id
                 && (auth()->user()?->can('update', $record) ?? false));
+    }
+
+    // Each booking moves on its own, so one that does not fit holds back nobody else.
+    public static function bulkRescheduleAction(): BulkAction
+    {
+        return BulkAction::make('reschedule')
+            ->label(__('booking.reschedule.label'))
+            ->icon('heroicon-o-calendar-days')
+            ->color('warning')
+            ->modalDescription(fn (Collection $records) => __('booking.reschedule.bulk_description', ['bookings' => $records->count(), 'places' => $records->sum('quantity')]))
+            ->schema(fn (Collection $records) => self::rescheduleSchema($records))
+            ->action(function (Collection $records, array $data) {
+                $moved = $told = 0;
+                $refused = [];
+
+                foreach ($records->sortBy('id') as $record) {
+                    try {
+                        $told += (int) self::moveAndTell($record, $data);
+                        $moved++;
+                    } catch (\Exception $e) {
+                        $refused[$e->getMessage()][] = $record->booking_reference;
+                    }
+                }
+
+                $body = collect($refused)->map(fn (array $references, string $why) => e($why).' '.implode(', ', $references))
+                    ->prepend(self::noticeQueuedText($told))->filter()->implode('<br>');
+
+                Notification::make()
+                    ->status(match (true) {
+                        $refused === [] => 'success',
+                        $moved === 0 => 'danger',
+                        default => 'warning',
+                    })
+                    ->title(__('booking.reschedule.bulk_done', ['moved' => $moved, 'failed' => $records->count() - $moved]))
+                    ->body($body)
+                    ->persistent()
+                    ->send();
+            })
+            ->visible(fn () => auth()->user()?->can('update', new Booking) ?? false)
+            ->deselectRecordsAfterCompletion();
+    }
+
+    public static function resendNoticeAction(): Action
+    {
+        return self::configureResend(Action::make('resend_reschedule_notice'))
+            ->action(fn (Booking $record, array $data) => self::resendNotices(collect([$record]), $data['channels']))
+            ->visible(fn (Booking $record) => $record->status === Booking::STATUS_CONFIRMED
+                && $record->rescheduleNoticeStatus() === Booking::SEND_FAILED
+                && self::noticeChannels() !== []
+                && (auth()->user()?->can('update', $record) ?? false));
+    }
+
+    public static function bulkResendNoticeAction(): BulkAction
+    {
+        return self::configureResend(BulkAction::make('resend_reschedule_notice'))
+            ->action(fn (Collection $records, array $data) => self::resendNotices($records, $data['channels']))
+            ->visible(fn () => self::noticeChannels() !== [] && (auth()->user()?->can('update', new Booking) ?? false))
+            ->deselectRecordsAfterCompletion();
+    }
+
+    /**
+     * @template T of Action
+     *
+     * @param  T  $action
+     * @return T
+     */
+    protected static function configureResend(Action $action): Action
+    {
+        return $action
+            ->label(__('booking.reschedule.resend'))
+            ->icon('heroicon-o-arrow-path')
+            ->color('warning')
+            ->modalDescription(__('booking.reschedule.resend_description'))
+            ->schema([
+                CheckboxList::make('channels')
+                    ->label(__('booking.reschedule.channels'))
+                    ->options(self::noticeChannels())
+                    ->default(array_keys(self::noticeChannels()))
+                    ->required(),
+            ]);
+    }
+
+    protected static function resendNotices(Collection $records, array $channels): void
+    {
+        // Read again: a send may have gone through since the table was loaded.
+        $failed = Booking::whereKey($records->pluck('id'))->rescheduleNoticeFailed()->with('attendees')->get();
+        $failed->each(fn (Booking $record) => $record->sendConfirmationNotifications($channels, $record->reschedule_notice));
+
+        Notification::make()
+            ->status($failed->isEmpty() ? 'warning' : 'success')
+            ->title(__('booking.reschedule.resent', ['count' => $failed->count()]))
+            ->send();
     }
 
     public static function whatsappAction(): Action
@@ -606,6 +805,19 @@ class BookingResource extends Resource
                         'success' => 'kiosk',
                         'warning' => Booking::SOURCE_ACCESS_POINT,
                     ]),
+
+                TextColumn::make('reschedule_notice_status')
+                    ->label(__('booking.reschedule.notice_status'))
+                    ->getStateUsing(fn (Booking $record) => $record->rescheduleNoticeStatus())
+                    ->formatStateUsing(fn (string $state) => __("booking.reschedule.notice_statuses.{$state}"))
+                    ->badge()
+                    ->color(fn (string $state) => match ($state) {
+                        Booking::SEND_SENT => 'success',
+                        Booking::SEND_FAILED => 'danger',
+                        default => 'gray',
+                    })
+                    ->placeholder('—')
+                    ->toggleable(),
 
                 TextColumn::make('createdBy.name')
                     ->label(__('booking.columns.created_by'))
@@ -728,6 +940,11 @@ class BookingResource extends Resource
 
                         return $indicators;
                     }),
+
+                Filter::make('reschedule_notice_failed')
+                    ->label(__('booking.reschedule.notice_failed_filter'))
+                    ->toggle()
+                    ->query(fn (Builder $query): Builder => $query->rescheduleNoticeFailed()),
 
                 // Thawani took the money but the booking couldn't be revived (its
                 // seats were resold, or it had been cancelled by an admin) — these
@@ -935,6 +1152,8 @@ class BookingResource extends Resource
 
                     self::rescheduleAction(),
 
+                    self::resendNoticeAction(),
+
                     Action::make('cancel')
                         ->label(__('booking.actions.cancel'))
                         ->icon('heroicon-o-x-circle')
@@ -994,6 +1213,10 @@ class BookingResource extends Resource
                                 ->send();
                         })
                         ->requiresConfirmation(),
+
+                    self::bulkRescheduleAction(),
+
+                    self::bulkResendNoticeAction(),
 
                     DeleteBulkAction::make()
                         ->before(function ($records, $action) {

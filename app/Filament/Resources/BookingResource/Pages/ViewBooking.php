@@ -96,6 +96,8 @@ class ViewBooking extends ViewRecord
 
             BookingResource::rescheduleAction(),
 
+            BookingResource::resendNoticeAction(),
+
             Action::make('cancel')
                 ->label(__('booking.actions.cancel_booking'))
                 ->icon('heroicon-o-x-circle')

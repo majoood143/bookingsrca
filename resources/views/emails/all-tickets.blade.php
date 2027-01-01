@@ -92,7 +92,11 @@
     <div class="content">
         <h2>{{ __('event_booking.email.ticket_hello', ['name' => $primary?->first_name ?: $primary?->getFullName()]) }}</h2>
 
-        <p>{{ __('event_booking.email.tickets_intro', ['count' => $attendees->count()]) }}</p>
+        @if ($booking->reschedule_notice !== null)
+            <p>{!! nl2br(e($booking->reschedule_notice)) !!}</p>
+        @else
+            <p>{{ __('event_booking.email.tickets_intro', ['count' => $attendees->count()]) }}</p>
+        @endif
 
         <table style="width: 100%; border-collapse: collapse; margin: 20px 0;">
             <tr>

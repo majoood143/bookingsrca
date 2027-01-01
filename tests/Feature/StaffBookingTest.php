@@ -408,7 +408,7 @@ class StaffBookingTest extends TestCase
         $before = $this->slot->fresh()->current_bookings;
 
         Livewire::test(ListBookings::class)
-            ->callTableAction('reschedule', $booking, ['event_date' => $later->date->format('Y-m-d'), 'time_slot_id' => $later->id, 'notify' => false])
+            ->callTableAction('reschedule', $booking, ['event_date' => $later->date->format('Y-m-d'), 'time_slot_id' => $later->id, 'channels' => []])
             ->assertHasNoTableActionErrors()
             ->assertNotified();
 

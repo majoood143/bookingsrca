@@ -276,6 +276,7 @@ return [
 
         // Combined tickets email (all attendees, sent to the first attendee)
         'tickets_subject' => 'تذاكر الفعالية الخاصة بك - :reference',
+        'rescheduled_subject' => 'تغيّر موعد حجزك - :reference',
         'tickets_heading' => 'تذاكر الفعالية الخاصة بك',
         'tickets_intro' => 'شكراً لحجزك! جميع التذاكر (:count) الخاصة بحجزك جاهزة. يرجى الاطلاع على التفاصيل والمرفقات أدناه:',
         'tickets_list_heading' => 'التذاكر',

@@ -44,7 +44,7 @@ class AllTickets extends Mailable implements ShouldQueue
         $primary = $booking->attendees->first();
 
         $email = $this->locale($locale)
-            ->subject(__('event_booking.email.tickets_subject', ['reference' => $booking->booking_reference], $locale))
+            ->subject(__($booking->reschedule_notice === null ? 'event_booking.email.tickets_subject' : 'event_booking.email.rescheduled_subject', ['reference' => $booking->booking_reference], $locale))
             ->view('emails.all-tickets')
             ->with([
                 'booking' => $booking,

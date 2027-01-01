@@ -246,6 +246,8 @@ return [
         'ticket_email_enabled' => 'Send tickets by email',
         'ticket_message_enabled' => 'Send tickets to the customer\'s phone',
         'ticket_message_enabled_helper' => 'A confirmation message with a link to the tickets, by WhatsApp, or by SMS when the fallback is used.',
+        'ticket_message_sources' => 'Send phone messages for bookings from',
+        'ticket_message_sources_helper' => 'Customers of an unticked source get their tickets by email only, or a phone message when they gave no email. Needs the switch above. At an access point, staff choose for each sale.',
         'ticket_whatsapp_pdf_enabled' => 'Also send the PDF tickets on WhatsApp',
         'ticket_whatsapp_pdf_enabled_helper' => 'Off: only the confirmation message is sent. Needs the switch above.',
     ],

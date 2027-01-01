@@ -16,6 +16,9 @@ final class MessagingSettings
 
     public const ALERT_SOURCES = ['online', 'kiosk', 'access_point', 'pos', 'admin'];
 
+    /** Sources whose customers can be left to email; at an access point staff choose per sale. */
+    public const TICKET_MESSAGE_SOURCES = ['online', 'kiosk', 'admin'];
+
     public static function whatsappEnabled(): bool
     {
         return (bool) BookingSetting::get('whatsapp_enabled', false);
@@ -73,6 +76,12 @@ final class MessagingSettings
     public static function ticketMessagesEnabled(): bool
     {
         return filter_var(BookingSetting::get('ticket_message_enabled', false), FILTER_VALIDATE_BOOL);
+    }
+
+    /** @return list<string> the booking sources whose customers get a phone message even when they get the email */
+    public static function ticketMessageSources(): array
+    {
+        return self::list('ticket_message_sources', ['kiosk', 'admin']);
     }
 
     /** Whether the PDF tickets follow the WhatsApp message. */

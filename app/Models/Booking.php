@@ -10,6 +10,7 @@ use App\Jobs\SendTicketMessage;
 use App\Mail\AllTickets;
 use App\Mail\BookingConfirmation;
 use App\Services\PromoCodeService;
+use App\Support\MessagingSettings;
 use App\Support\MpdfAlmarai;
 use App\Support\PhoneNumber;
 use DeviceDetector\DeviceDetector;
@@ -442,7 +443,8 @@ class Booking extends Model
         }
     }
 
-    // $channels limits it to 'message' (WhatsApp / SMS) and/or 'email'; null sends every enabled one.
+    // $channels limits it to 'message' (WhatsApp / SMS) and/or 'email'; null sends every enabled one
+    // (see getsTicketMessage()).
     public function sendConfirmationNotifications(?array $channels = null): void
     {
         // Services sold later have no tickets of their own.
@@ -451,7 +453,7 @@ class Booking extends Model
         }
 
         $email = in_array('email', $channels ?? ['email'], true);
-        $message = in_array('message', $channels ?? ['message'], true);
+        $message = $channels === null ? $this->getsTicketMessage() : in_array('message', $channels, true);
 
         // Staff asked for these and are waiting to hear how it went.
         foreach ($channels ?? [] as $channel) {
@@ -488,6 +490,17 @@ class Booking extends Model
                 static::whereKey($id)->where("ticket_{$channel}_status", self::SEND_SENDING)->update(["ticket_{$channel}_status" => self::SEND_FAILED]);
             }
         })->dispatch());
+    }
+
+    // Customers of a source switched off in the Messaging settings rely on the email, so without one they still get the message.
+    private function getsTicketMessage(): bool
+    {
+        $source = $this->source ?? 'online';
+
+        return ! in_array($source, MessagingSettings::TICKET_MESSAGE_SOURCES, true)
+            || in_array($source, MessagingSettings::ticketMessageSources(), true)
+            || ! MessagingSettings::ticketEmailsEnabled()
+            || blank($this->attendees->first()?->email);
     }
 
     // Only a send that staff asked for is followed; the others leave no trace here.

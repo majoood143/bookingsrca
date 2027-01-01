@@ -115,11 +115,11 @@ class BookingAlertsTest extends TestCase
 
     public function test_customer_gets_the_ticket_link_by_sms_only_when_switched_on(): void
     {
-        $this->pendingBooking()->confirm();
+        $this->pendingBooking('kiosk')->confirm();
         $this->assertSame(0, MessageLog::where('type', 'tickets')->count());
 
         BookingSetting::set('ticket_message_enabled', 'true');
-        $booking = $this->pendingBooking();
+        $booking = $this->pendingBooking('kiosk');
         $booking->confirm();
 
         $log = MessageLog::where('type', 'tickets')->sole();
@@ -153,7 +153,7 @@ class BookingAlertsTest extends TestCase
         $this->connectWhatsApp();
         BookingSetting::set('ticket_message_enabled', 'true');
 
-        $this->pendingBooking()->confirm();
+        $this->pendingBooking('kiosk')->confirm();
 
         Http::assertSent(fn ($request) => str_contains($request->url(), '/message/sendText/main') && $request['number'] === '96891234567');
         Http::assertNotSent(fn ($request) => str_contains($request->url(), '/message/sendMedia/'));
@@ -166,7 +166,7 @@ class BookingAlertsTest extends TestCase
         BookingSetting::set('ticket_message_enabled', 'true');
         BookingSetting::set('ticket_whatsapp_pdf_enabled', 'true');
 
-        $this->pendingBooking()->confirm();
+        $this->pendingBooking('kiosk')->confirm();
 
         Http::assertSent(fn ($request) => str_contains($request->url(), '/message/sendText/main') && $request['number'] === '96891234567');
         Http::assertSent(fn ($request) => str_contains($request->url(), '/message/sendMedia/main')
@@ -174,6 +174,40 @@ class BookingAlertsTest extends TestCase
             && str_ends_with($request['fileName'], '.pdf')
             && str_starts_with(base64_decode($request['media']), '%PDF'));
         $this->assertSame(2, MessageLog::where(['type' => 'tickets', 'channel' => 'whatsapp', 'status' => 'sent'])->count());
+    }
+
+    #[DataProvider('ticketMessageCases')]
+    public function test_phone_messages_follow_the_booking_source(string $source, ?array $sources, bool $hasEmail, string $emails, int $messages): void
+    {
+        Mail::fake();
+        BookingSetting::set('ticket_message_enabled', 'true');
+        BookingSetting::set('ticket_email_enabled', $emails);
+        if ($sources !== null) {
+            BookingSetting::set('ticket_message_sources', json_encode($sources));
+        }
+        $booking = $this->pendingBooking($source);
+        if (! $hasEmail) {
+            $booking->attendees()->update(['email' => '']);
+        }
+
+        $booking->fresh()->confirm();
+
+        $this->assertSame($messages, MessageLog::where('type', 'tickets')->count());
+        Mail::assertQueued(AllTickets::class, $hasEmail && $emails === 'true' ? 1 : 0);
+    }
+
+    public static function ticketMessageCases(): array
+    {
+        return [
+            'online gets the email only' => ['online', null, true, 'true', 0],
+            'online without an email gets the message' => ['online', null, false, 'true', 1],
+            'online when ticket emails are off gets the message' => ['online', null, true, 'false', 1],
+            'online when ticked' => ['online', ['online'], true, 'true', 1],
+            'kiosk' => ['kiosk', null, true, 'true', 1],
+            'admin' => ['admin', null, true, 'true', 1],
+            'kiosk when nothing is ticked' => ['kiosk', [], true, 'true', 0],
+            'a source that is not in the list' => ['access_point', [], true, 'true', 1],
+        ];
     }
 
     #[DataProvider('ticketEmailSwitch')]
@@ -268,6 +302,8 @@ class BookingAlertsTest extends TestCase
             ->set('data.booking_alert_email', ['boss@example.com'])
             ->set('data.booking_alert_sources', ['online'])
             ->set('data.ticket_whatsapp_pdf_enabled', true)
+            ->assertSet('data.ticket_message_sources', ['kiosk', 'admin'])
+            ->set('data.ticket_message_sources', ['kiosk'])
             ->call('save')
             ->assertHasNoErrors();
 
@@ -276,6 +312,7 @@ class BookingAlertsTest extends TestCase
         $this->assertSame(['96891111111'], MessagingSettings::bookingAlertRecipients('whatsapp'));
         $this->assertSame(['boss@example.com'], MessagingSettings::bookingAlertRecipients('email'));
         $this->assertSame(['online'], MessagingSettings::bookingAlertSources());
+        $this->assertSame(['kiosk'], MessagingSettings::ticketMessageSources());
 
         // Switching alerts off keeps the lists for next time.
         $page->set('data.booking_alerts_enabled', false)->call('save')->assertHasNoErrors();

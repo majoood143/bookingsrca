@@ -182,6 +182,7 @@ class GeneralSettings extends Page implements HasForms
                 'booking_alert_email' => MessagingSettings::bookingAlertRecipients('email'),
                 'ticket_email_enabled' => MessagingSettings::ticketEmailsEnabled(),
                 'ticket_message_enabled' => MessagingSettings::ticketMessagesEnabled(),
+                'ticket_message_sources' => MessagingSettings::ticketMessageSources(),
                 'ticket_whatsapp_pdf_enabled' => MessagingSettings::whatsappTicketPdfsEnabled(),
             ] : []),
         ]);
@@ -866,6 +867,12 @@ class GeneralSettings extends Page implements HasForms
                                         Toggle::make('ticket_message_enabled')
                                             ->label(__('general_settings.fields.ticket_message_enabled'))
                                             ->helperText(__('general_settings.fields.ticket_message_enabled_helper')),
+                                        CheckboxList::make('ticket_message_sources')
+                                            ->label(__('general_settings.fields.ticket_message_sources'))
+                                            ->helperText(__('general_settings.fields.ticket_message_sources_helper'))
+                                            ->options(collect(MessagingSettings::TICKET_MESSAGE_SOURCES)
+                                                ->mapWithKeys(fn (string $source) => [$source => __("booking.options.source.{$source}")])->all())
+                                            ->columns(3),
                                         Toggle::make('ticket_whatsapp_pdf_enabled')
                                             ->label(__('general_settings.fields.ticket_whatsapp_pdf_enabled'))
                                             ->helperText(__('general_settings.fields.ticket_whatsapp_pdf_enabled_helper')),
@@ -1134,7 +1141,7 @@ class GeneralSettings extends Page implements HasForms
             foreach (['booking_alert_whatsapp', 'booking_alert_sms'] as $key) {
                 $state[$key] = array_map(PhoneNumber::normalize(...), $state[$key] ?? []);
             }
-            foreach (['booking_alert_whatsapp', 'booking_alert_sms', 'booking_alert_email', 'booking_alert_sources'] as $key) {
+            foreach (['booking_alert_whatsapp', 'booking_alert_sms', 'booking_alert_email', 'booking_alert_sources', 'ticket_message_sources'] as $key) {
                 BookingSetting::set($key, json_encode(array_values(array_unique($state[$key] ?? []))));
             }
         }

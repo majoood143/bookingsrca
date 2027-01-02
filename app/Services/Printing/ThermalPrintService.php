@@ -83,11 +83,10 @@ class ThermalPrintService
         $rendered    = 0;
         $currentPath = null;
         $bytes       = '';
-        $logo        = $this->logoDataUri();
 
         try {
             foreach ($attendees as $attendee) {
-                $currentPath = $this->renderAttendeeTicketToPng($booking, $attendee, $tmpDir, $logo);
+                $currentPath = $this->renderAttendeeTicketToPng($booking, $attendee, $tmpDir);
 
                 $image = EscposImage::load(Storage::disk('local')->path($currentPath));
 
@@ -328,7 +327,13 @@ class ThermalPrintService
         return 'data:image/svg+xml;base64,' . base64_encode(file_get_contents($path));
     }
 
-    private function renderAttendeeTicketToPng(Booking $booking, BookingAttendee $attendee, string $tmpDir, string $logo): string
+    /**
+     * The tickets as one self-contained page: a screenshot for the agent, or
+     * printed as it is by the browser of an access point, one ticket per page.
+     *
+     * @param  iterable<BookingAttendee>  $attendees
+     */
+    public function attendeeTicketsHtml(Booking $booking, iterable $attendees): string
     {
         $locale         = app()->getLocale();
         $isRtl          = $locale === 'ar';
@@ -339,17 +344,22 @@ class ThermalPrintService
         $dateFormatted .= $booking->specialDaySuffix($locale);
         $barcode        = $booking->getBookingReferenceBarcodeBase64();
 
-        $html = view('bookings.attendee-ticket-thermal', [
+        return view('bookings.attendee-ticket-thermal', [
             'booking'       => $booking,
-            'attendee'      => $attendee,
+            'attendees'     => $attendees,
             'locale'        => $locale,
             'isRtl'         => $isRtl,
             't'             => $t,
             'dateFormatted' => $dateFormatted,
             'barcode'       => $barcode,
-            'logo'          => $logo,
+            'logo'          => $this->logoDataUri(),
             'paperWidth'    => $this->paperWidthDots,
         ])->render();
+    }
+
+    private function renderAttendeeTicketToPng(Booking $booking, BookingAttendee $attendee, string $tmpDir): string
+    {
+        $html = $this->attendeeTicketsHtml($booking, [$attendee]);
 
         $relativePath = $tmpDir . '/booking-' . $booking->id . '-attendee-' . $attendee->id . '-' . Str::random(8) . '.png';
         $absolutePath = Storage::disk('local')->path($relativePath);

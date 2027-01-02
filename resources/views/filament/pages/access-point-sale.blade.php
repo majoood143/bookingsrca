@@ -140,4 +140,22 @@
     @endif
 
     <x-filament-actions::modals />
+
+    @script
+    <script>
+        // Chrome started with --kiosk-printing prints this without a dialog.
+        $wire.on('print-tickets', ({ html }) => {
+            const frame = document.createElement('iframe');
+            frame.style.cssText = 'position: fixed; width: 0; height: 0; border: 0';
+            frame.setAttribute('aria-hidden', 'true');
+            frame.tabIndex = -1;
+            frame.srcdoc = html;
+            frame.onload = () => {
+                frame.contentWindow.onafterprint = () => setTimeout(() => frame.remove());
+                frame.contentWindow.print();
+            };
+            document.body.append(frame);
+        });
+    </script>
+    @endscript
 </div>

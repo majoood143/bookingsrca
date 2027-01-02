@@ -676,7 +676,9 @@ class AccessPointSale extends Page
 
     public function canPrint(): bool
     {
-        return (bool) $this->point?->has_printer && filter_var(BookingSetting::get('printer.enabled', false), FILTER_VALIDATE_BOOL);
+        // Printer Settings switch the print agent on and off; this screen's own printing needs no agent.
+        return $this->point?->has_printer
+            && ($this->point->browser_print || filter_var(BookingSetting::get('printer.enabled', false), FILTER_VALIDATE_BOOL));
     }
 
     // Called by the confirmation once it is on screen: rendering tickets takes seconds.
@@ -712,7 +714,13 @@ class AccessPointSale extends Page
     private function sendToPrinter(Booking $booking): bool
     {
         try {
-            app(ThermalPrintService::class)->enqueueAttendeeTickets($booking, $this->accessPointId);
+            $printing = app(ThermalPrintService::class);
+
+            if ($this->point->browser_print) {
+                $this->dispatch('print-tickets', html: $printing->attendeeTicketsHtml($booking, $booking->attendees));
+            } else {
+                $printing->enqueueAttendeeTickets($booking, $this->accessPointId);
+            }
 
             return true;
         } catch (Throwable $e) {

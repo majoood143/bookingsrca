@@ -14,9 +14,28 @@
             font-size: 22px;
             color: #000;
             background: #fff;
+            direction: {{ $isRtl ? 'rtl' : 'ltr' }};
+        }
+
+        .ticket {
             width: {{ $paperWidth }}px;
             padding: 20px 24px;
-            direction: {{ $isRtl ? 'rtl' : 'ltr' }};
+        }
+
+        /* Printed by a browser. The design is in printer dots (203 per inch), CSS has 96 px per inch. */
+        @media print {
+            @page {
+                margin: 0;
+            }
+
+            .ticket {
+                zoom: 0.472;
+                margin: 0 auto;
+            }
+
+            .ticket:not(:last-child) {
+                break-after: page;
+            }
         }
 
         .center {
@@ -110,6 +129,8 @@
     </style>
 </head>
 <body>
+@foreach ($attendees as $attendee)
+<div class="ticket">
     <div class="center">
         <img class="logo" src="{{ $logo }}" alt="{{ config('app.name') }}">
         <div><span class="badge" dir="ltr">{{ $attendee->ticket_number }}</span></div>
@@ -178,5 +199,7 @@
         <div>{{ config('app.name') }}</div>
         <div>&copy; {{ date('Y') }}</div>
     </div>
+</div>
+@endforeach
 </body>
 </html>

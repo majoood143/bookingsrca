@@ -17,6 +17,8 @@ return [
         'is_active_helper' => 'Staff cannot sell at an inactive access point.',
         'has_printer' => 'Has its own ticket printer',
         'has_printer_helper' => 'Tickets sold here print on the printer at this access point.',
+        'browser_print' => 'Print from the sales screen (no print agent)',
+        'browser_print_helper' => 'The computer used for selling prints the tickets itself, on its default printer. Start Chrome there with --kiosk-printing to print without a dialog.',
         'print_token' => 'Print agent token',
         'print_token_helper' => 'Put this in API_TOKEN in the config.ini of the print agent at this access point.',
         'bookings' => 'Bookings',

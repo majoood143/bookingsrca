@@ -12,6 +12,7 @@ use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -74,7 +75,15 @@ class AccessPointResource extends Resource
 
                         Toggle::make('has_printer')
                             ->label(__('access_point.fields.has_printer'))
-                            ->helperText(__('access_point.fields.has_printer_helper')),
+                            ->helperText(__('access_point.fields.has_printer_helper'))
+                            ->live(),
+
+                        Toggle::make('browser_print')
+                            ->label(__('access_point.fields.browser_print'))
+                            ->helperText(__('access_point.fields.browser_print_helper'))
+                            ->live()
+                            ->visible(fn (Get $get) => (bool) $get('has_printer'))
+                            ->columnSpanFull(),
 
                         TextInput::make('print_token')
                             ->label(__('access_point.fields.print_token'))
@@ -86,7 +95,7 @@ class AccessPointResource extends Resource
                             ->copyable()
                             ->readOnly()
                             ->dehydrated(false)
-                            ->visible(fn (?AccessPoint $record) => (bool) $record?->has_printer)
+                            ->visible(fn (?AccessPoint $record, Get $get) => $record?->has_printer && ! $get('browser_print'))
                             ->columnSpanFull(),
                     ])
                     ->columns(2),

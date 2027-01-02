@@ -45,6 +45,24 @@ folder you copy onto the PC.
    Printer Settings page). You should see the job claimed and printed
    within one poll interval, both in the console and in `agent.log`.
 
+## Access points that need no agent
+
+A Windows PC that sells on the access point screen can print the tickets itself:
+
+1. Install the ticket printer in Windows and make it the **default printer**. In its driver
+   preferences choose the roll's paper size (e.g. 80 mm) and **cut after every page**. In Windows
+   settings, switch off "Let Windows manage my default printer".
+2. In **Admin → Access points**, switch on "Has its own ticket printer" and "Print from the sales
+   screen (no print agent)".
+3. Make a Chrome shortcut with this target, and always sell from it:
+   `"C:\Program Files\Google\Chrome\Application\chrome.exe" --kiosk-printing --user-data-dir="C:\TicketSales" https://your-app.example.com/admin/access-point-sale`
+
+   The separate `--user-data-dir` makes the setting work while another Chrome is open. Without
+   `--kiosk-printing`, tickets still print but Chrome shows its print dialog each time.
+4. Stop the agent on that PC, if it had one (`uninstall-startup-task.bat`), once its queue is empty.
+
+The app cannot see whether the paper came out. If it did not, use **Recent sales → Reprint**.
+
 ## One printer per access point
 
 Tickets sold on the access point screen print at that access point. Run one agent there:

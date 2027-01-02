@@ -93,4 +93,19 @@ class AccessPointTest extends TestCase
         $plain = AccessPoint::create(['name' => ['en' => 'Gate 2', 'ar' => 'البوابة 2']]);
         $this->assertNull($plain->print_token);
     }
+
+    public function test_printing_from_the_sales_screen_is_switched_on_per_access_point(): void
+    {
+        $this->actingWith('ViewAny:AccessPoint', 'Create:AccessPoint');
+
+        Livewire::test(CreateAccessPoint::class)
+            ->assertFormFieldHidden('browser_print')
+            ->fillForm(['name' => ['en' => 'Gate 1', 'ar' => 'البوابة 1'], 'has_printer' => true])
+            ->assertFormFieldVisible('browser_print')
+            ->fillForm(['browser_print' => true])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertTrue(AccessPoint::sole()->browser_print);
+    }
 }

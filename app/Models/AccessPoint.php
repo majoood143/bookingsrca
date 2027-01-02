@@ -13,17 +13,18 @@ class AccessPoint extends Model
 {
     use HasTranslations, LogsActivity;
 
-    protected $fillable = ['name', 'is_active', 'event_id', 'has_printer', 'print_token'];
+    protected $fillable = ['name', 'is_active', 'event_id', 'has_printer', 'browser_print', 'print_token'];
 
     protected $translatable = ['name'];
 
-    protected $attributes = ['is_active' => true, 'has_printer' => false];
+    protected $attributes = ['is_active' => true, 'has_printer' => false, 'browser_print' => false];
 
     protected $hidden = ['print_token'];
 
     protected $casts = [
         'is_active' => 'boolean',
         'has_printer' => 'boolean',
+        'browser_print' => 'boolean',
     ];
 
     protected static function booted(): void
@@ -38,7 +39,7 @@ class AccessPoint extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['name', 'is_active', 'event_id', 'has_printer'])
+            ->logOnly(['name', 'is_active', 'event_id', 'has_printer', 'browser_print'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();
     }

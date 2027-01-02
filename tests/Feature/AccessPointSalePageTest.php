@@ -287,6 +287,24 @@ class AccessPointSalePageTest extends TestCase
             ->call('runAfterSale')->assertSet('results.print', 'done')->call('runAfterSale');
     }
 
+    public function test_the_sales_screen_prints_by_itself_without_the_agent(): void
+    {
+        $this->gate->update(['has_printer' => true, 'browser_print' => true]);
+
+        $page = $this->pageWithTicket()->call('changeQuantity', $this->adult->id, 1)->assertSet('print', true)->call('confirm')
+            ->call('runAfterSale')->assertSet('results.print', 'done');
+
+        $booking = Booking::sole();
+        $allTickets = fn (string $event, array $params) => substr_count($params['html'], '<div class="ticket">') === 2
+            && $booking->attendees->every(fn ($attendee) => str_contains($params['html'], $attendee->ticket_number));
+        $page->assertDispatched('print-tickets', $allTickets);
+
+        // Once per sale, and again only when asked.
+        $page->call('runAfterSale')->assertNotDispatched('print-tickets');
+        $page->call('reprint', $booking->id)->assertDispatched('print-tickets', $allTickets);
+        $this->assertSame(0, PrintJob::count());
+    }
+
     public function test_a_failed_print_keeps_the_sale(): void
     {
         $this->withPrinter();

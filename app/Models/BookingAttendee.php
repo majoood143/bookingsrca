@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Mpdf\Mpdf;
 use Mpdf\Output\Destination;
+use Picqer\Barcode\BarcodeGenerator;
+use Picqer\Barcode\BarcodeGeneratorPNG;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -147,6 +149,15 @@ class BookingAttendee extends Model
     public function getFullName()
     {
         return trim($this->first_name.' '.$this->last_name) ?: __('booking_attendee.fields.guest');
+    }
+
+    // Code128 of the ticket number for the thermal ticket, drawn at its printed size: 2 printer dots per bar.
+    // shortcut: 378 dots wide, too wide for 58 mm paper; print only the QR there if that paper is ever used.
+    public function getBarcodeBase64(): string
+    {
+        return 'data:image/png;base64,'.base64_encode(
+            (new BarcodeGeneratorPNG)->getBarcode($this->ticket_number, BarcodeGenerator::TYPE_CODE_128, 2, 90)
+        );
     }
 
     // Generate individual QR code

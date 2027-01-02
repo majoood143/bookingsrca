@@ -342,7 +342,6 @@ class ThermalPrintService
             ? $booking->event_date->locale('ar')->translatedFormat('l، j F Y')
             : $booking->event_date->format('l, F j, Y');
         $dateFormatted .= $booking->specialDaySuffix($locale);
-        $barcode        = $booking->getBookingReferenceBarcodeBase64();
 
         return view('bookings.attendee-ticket-thermal', [
             'booking'       => $booking,
@@ -351,7 +350,6 @@ class ThermalPrintService
             'isRtl'         => $isRtl,
             't'             => $t,
             'dateFormatted' => $dateFormatted,
-            'barcode'       => $barcode,
             'logo'          => $this->logoDataUri(),
             'paperWidth'    => $this->paperWidthDots,
         ])->render();

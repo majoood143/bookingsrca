@@ -105,7 +105,7 @@
 
         .barcode-strip img {
             max-width: 100%;
-            height: 90px;
+            image-rendering: pixelated;
         }
 
         .barcode-ref {
@@ -180,18 +180,21 @@
         <span class="info-key">{{ $t('location') }}</span>
         <span class="info-val">{{ $booking->event->getTranslation('location', $locale) }}</span>
     </div>
+    <div class="info-row">
+        <span class="info-key">{{ $t('booking_reference') }}</span>
+        <span class="info-val" dir="ltr">{{ $booking->booking_reference }}</span>
+    </div>
 
     <div class="divider"></div>
 
-    @if ($booking->event->gate_token)
-        <div style="text-align: center;">
-            <img src="{{ \App\Support\QrCode::dataUri($attendee->ticket_number, 260) }}" alt="{{ $attendee->ticket_number }}">
-        </div>
-    @endif
+    {{-- Both hold the ticket number: the QR for phone cameras, the barcode for laser readers. --}}
+    <div class="center">
+        <img src="{{ \App\Support\QrCode::dataUri($attendee->ticket_number, 260) }}" alt="{{ $attendee->ticket_number }}">
+    </div>
 
     <div class="barcode-strip">
-        <img src="{{ $barcode }}" alt="{{ $t('booking_reference') }}">
-        <div class="barcode-ref" dir="ltr">{{ $booking->booking_reference }}</div>
+        <img src="{{ $attendee->getBarcodeBase64() }}" alt="{{ $attendee->ticket_number }}">
+        <div class="barcode-ref" dir="ltr">{{ $attendee->ticket_number }}</div>
         <div class="barcode-note">{{ $t('present_barcode') }}</div>
     </div>
 

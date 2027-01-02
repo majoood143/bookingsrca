@@ -32,8 +32,6 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Traits\Localizable;
 use Mpdf\Mpdf;
 use Mpdf\Output\Destination;
-use Picqer\Barcode\BarcodeGenerator;
-use Picqer\Barcode\BarcodeGeneratorPNG;
 use Spatie\Activitylog\LogOptions;
 use Spatie\Activitylog\Traits\LogsActivity;
 
@@ -815,19 +813,6 @@ class Booking extends Model
         ))->build();
 
         return 'data:image/png;base64,'.base64_encode($result->getString());
-    }
-
-    // Base64-encoded Code128 barcode of the booking reference, printed on each attendee ticket receipt.
-    public function getBookingReferenceBarcodeBase64(): string
-    {
-        $barcode = (new BarcodeGeneratorPNG)->getBarcode(
-            $this->booking_reference,
-            BarcodeGenerator::TYPE_CODE_128,
-            2,
-            60
-        );
-
-        return 'data:image/png;base64,'.base64_encode($barcode);
     }
 
     // Base64-encoded ticket header artwork used as the summary PDF banner background.

@@ -17,6 +17,7 @@ use App\Models\User;
 use App\Services\Messaging\CustomerMessenger;
 use App\Services\Messaging\MessageResult;
 use App\Services\Printing\ThermalPrintService;
+use App\Support\QrCode;
 use Filament\Facades\Filament;
 use Illuminate\Contracts\Mail\Mailer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -303,6 +304,22 @@ class AccessPointSalePageTest extends TestCase
         $page->call('runAfterSale')->assertNotDispatched('print-tickets');
         $page->call('reprint', $booking->id)->assertDispatched('print-tickets', $allTickets);
         $this->assertSame(0, PrintJob::count());
+    }
+
+    public function test_every_printed_ticket_has_its_own_qr_and_barcode(): void
+    {
+        $this->pageWithTicket()->call('changeQuantity', $this->adult->id, 1)->call('confirm');
+        $booking = Booking::sole();
+
+        $html = app(ThermalPrintService::class)->attendeeTicketsHtml($booking, $booking->attendees);
+
+        $this->assertNull($this->event->gate_token);
+        $this->assertCount(2, $booking->attendees->map->getBarcodeBase64()->unique());
+        foreach ($booking->attendees as $attendee) {
+            $this->assertStringContainsString($attendee->getBarcodeBase64(), $html);
+            $this->assertStringContainsString(QrCode::dataUri($attendee->ticket_number, 260), $html);
+        }
+        $this->assertSame(2, substr_count($html, $booking->booking_reference));
     }
 
     public function test_a_failed_print_keeps_the_sale(): void

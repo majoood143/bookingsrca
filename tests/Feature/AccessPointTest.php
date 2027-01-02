@@ -102,10 +102,12 @@ class AccessPointTest extends TestCase
             ->assertFormFieldHidden('browser_print')
             ->fillForm(['name' => ['en' => 'Gate 1', 'ar' => 'البوابة 1'], 'has_printer' => true])
             ->assertFormFieldVisible('browser_print')
-            ->fillForm(['browser_print' => true])
+            ->assertFormSet(['print_by_default' => true, 'check_in_by_default' => true, 'ticket_copies' => 1, 'print_receipt' => false])
+            ->fillForm(['browser_print' => true, 'print_by_default' => false, 'ticket_copies' => 2, 'print_receipt' => true])
             ->call('create')
             ->assertHasNoFormErrors();
 
         $this->assertTrue(AccessPoint::sole()->browser_print);
+        $this->assertSame([false, true, 2, true], array_values(AccessPoint::sole()->only('print_by_default', 'check_in_by_default', 'ticket_copies', 'print_receipt')));
     }
 }

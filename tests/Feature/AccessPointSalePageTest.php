@@ -296,8 +296,8 @@ class AccessPointSalePageTest extends TestCase
             ->call('runAfterSale')->assertSet('results.print', 'done');
 
         $booking = Booking::sole();
-        $allTickets = fn (string $event, array $params) => substr_count($params['html'], '<div class="ticket">') === 2
-            && $booking->attendees->every(fn ($attendee) => str_contains($params['html'], $attendee->ticket_number));
+        $allTickets = fn (string $event, array $params) => count($params['documents']) === 1 && substr_count($params['documents'][0], '<div class="ticket">') === 2
+            && $booking->attendees->every(fn ($attendee) => str_contains($params['documents'][0], $attendee->ticket_number));
         $page->assertDispatched('print-tickets', $allTickets);
 
         // Once per sale, and again only when asked.
@@ -320,6 +320,29 @@ class AccessPointSalePageTest extends TestCase
             $this->assertStringContainsString(QrCode::dataUri($attendee->ticket_number, 260), $html);
         }
         $this->assertSame(2, substr_count($html, $booking->booking_reference));
+    }
+
+    public function test_an_access_point_sets_the_defaults_copies_and_receipt(): void
+    {
+        $this->gate->update(['has_printer' => true, 'browser_print' => true, 'print_by_default' => false, 'check_in_by_default' => false]);
+        $this->page()->assertSet('print', false)->assertSet('checkIn', false);
+
+        $this->gate->update(['print_by_default' => true, 'ticket_copies' => 2, 'print_receipt' => true]);
+        $this->pageWithTicket()->assertSet('print', true)->call('confirm')->call('runAfterSale')
+            ->assertDispatched('print-tickets', fn (string $event, array $params) => count($params['documents']) === 2
+                && substr_count($params['documents'][0], '<div class="ticket">') === 2
+                && str_contains($params['documents'][1], __('booking.receipt.receipt_number')));
+    }
+
+    public function test_the_agent_gets_the_copies_and_the_receipt(): void
+    {
+        $this->withPrinter();
+        $this->gate->update(['ticket_copies' => 3, 'print_receipt' => true]);
+        $printing = $this->mock(ThermalPrintService::class);
+        $printing->shouldReceive('enqueueAttendeeTickets')->once()->withArgs(fn ($booking, $point, $copies) => $point === $this->gate->id && $copies === 3)->andReturn(new PrintJob);
+        $printing->shouldReceive('enqueueReceipt')->once()->withArgs(fn ($booking, $point) => $point === $this->gate->id)->andReturn(new PrintJob);
+
+        $this->pageWithTicket()->call('confirm')->call('runAfterSale')->assertSet('results.print', 'done');
     }
 
     public function test_a_failed_print_keeps_the_sale(): void

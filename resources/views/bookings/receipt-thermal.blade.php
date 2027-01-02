@@ -83,11 +83,23 @@
                 font-family: 'DejaVu Sans', 'Tahoma', sans-serif;
             }
         @endif
+
+        /* Printed by a browser; see attendee-ticket-thermal. */
+        @media print {
+            @page {
+                margin: 0;
+            }
+
+            body {
+                zoom: 0.472;
+                margin: 0 auto;
+            }
+        }
     </style>
 </head>
 <body>
     <div class="center">
-        <div class="title">{{ config('app.name') }}</div>
+        <div class="title">{{ $siteName }}</div>
         <div class="muted">{{ $booking->event->getTranslation('location', $locale) ?: '' }}</div>
     </div>
 

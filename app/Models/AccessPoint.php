@@ -13,11 +13,19 @@ class AccessPoint extends Model
 {
     use HasTranslations, LogsActivity;
 
-    protected $fillable = ['name', 'is_active', 'event_id', 'has_printer', 'browser_print', 'print_token'];
+    protected $fillable = ['name', 'is_active', 'event_id', 'has_printer', 'browser_print', 'print_by_default', 'check_in_by_default', 'ticket_copies', 'print_receipt', 'print_token'];
 
     protected $translatable = ['name'];
 
-    protected $attributes = ['is_active' => true, 'has_printer' => false, 'browser_print' => false];
+    protected $attributes = [
+        'is_active' => true,
+        'has_printer' => false,
+        'browser_print' => false,
+        'print_by_default' => true,
+        'check_in_by_default' => true,
+        'ticket_copies' => 1,
+        'print_receipt' => false,
+    ];
 
     protected $hidden = ['print_token'];
 
@@ -25,6 +33,10 @@ class AccessPoint extends Model
         'is_active' => 'boolean',
         'has_printer' => 'boolean',
         'browser_print' => 'boolean',
+        'print_by_default' => 'boolean',
+        'check_in_by_default' => 'boolean',
+        'ticket_copies' => 'integer',
+        'print_receipt' => 'boolean',
     ];
 
     protected static function booted(): void
@@ -39,7 +51,7 @@ class AccessPoint extends Model
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['name', 'is_active', 'event_id', 'has_printer', 'browser_print'])
+            ->logOnly(['name', 'is_active', 'event_id', 'has_printer', 'browser_print', 'print_by_default', 'check_in_by_default', 'ticket_copies', 'print_receipt'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs();
     }

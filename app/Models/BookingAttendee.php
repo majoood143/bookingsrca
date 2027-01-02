@@ -152,7 +152,6 @@ class BookingAttendee extends Model
     }
 
     // Code128 of the ticket number for the thermal ticket, drawn at its printed size: 2 printer dots per bar.
-    // shortcut: 378 dots wide, too wide for 58 mm paper; print only the QR there if that paper is ever used.
     public function getBarcodeBase64(): string
     {
         return 'data:image/png;base64,'.base64_encode(

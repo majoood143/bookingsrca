@@ -8,8 +8,10 @@ use Filament\Schemas\Components\Section;
 use App\Models\BookingSetting;
 use App\Models\PrintJob;
 use App\Services\Printing\ThermalPrintService;
+use Filament\Forms\Components\FileUpload;
 use Filament\Forms\Components\Placeholder;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Concerns\InteractsWithForms;
@@ -62,6 +64,7 @@ class PrinterSettings extends Page implements HasForms
             'paper_width_dots' => (string) BookingSetting::get('printer.paper_width_dots', 576),
             'graphics_mode'    => (bool) BookingSetting::get('printer.graphics_mode', false),
             'chrome_path'      => BookingSetting::get('printer.chrome_path', ''),
+            ...ThermalPrintService::ticketSettings(),
         ]);
     }
 
@@ -94,6 +97,48 @@ class PrinterSettings extends Page implements HasForms
                             ->label(__('printer_settings.fields.chrome_path'))
                             ->helperText(__('printer_settings.fields.chrome_path_helper'))
                             ->maxLength(500),
+                    ]),
+
+                Section::make(__('printer_settings.sections.ticket'))
+                    ->description(__('printer_settings.sections.ticket_desc'))
+                    ->columns(2)
+                    ->schema([
+                        FileUpload::make('ticket_logo')
+                            ->label(__('printer_settings.fields.ticket_logo'))
+                            ->helperText(__('printer_settings.fields.ticket_logo_helper'))
+                            ->image()
+                            ->disk('public')
+                            ->directory('branding')
+                            ->visibility('public'),
+
+                        Select::make('ticket_language')
+                            ->label(__('printer_settings.fields.ticket_language'))
+                            ->helperText(__('printer_settings.fields.ticket_language_helper'))
+                            ->options(['en' => 'English', 'ar' => 'العربية'])
+                            ->placeholder(__('printer_settings.fields.ticket_language_staff'))
+                            ->native(false),
+
+                        Toggle::make('ticket_show_name')
+                            ->label(__('printer_settings.fields.ticket_show_name')),
+
+                        Toggle::make('ticket_show_contact')
+                            ->label(__('printer_settings.fields.ticket_show_contact')),
+
+                        Toggle::make('ticket_show_price')
+                            ->label(__('printer_settings.fields.ticket_show_price'))
+                            ->columnSpanFull(),
+
+                        Textarea::make('ticket_footer_en')
+                            ->label(__('printer_settings.fields.ticket_footer_en'))
+                            ->helperText(__('printer_settings.fields.ticket_footer_helper'))
+                            ->rows(3)
+                            ->maxLength(300),
+
+                        Textarea::make('ticket_footer_ar')
+                            ->label(__('printer_settings.fields.ticket_footer_ar'))
+                            ->extraInputAttributes(['dir' => 'rtl'])
+                            ->rows(3)
+                            ->maxLength(300),
                     ]),
 
                 Section::make(__('printer_settings.sections.print_agent'))
@@ -156,6 +201,12 @@ class PrinterSettings extends Page implements HasForms
                         ->send();
                 }),
 
+            Action::make('print_sample')
+                ->label(__('printer_settings.actions.print_sample'))
+                ->tooltip(__('printer_settings.actions.print_sample_tooltip'))
+                ->icon('heroicon-o-printer')
+                ->action(fn () => $this->dispatch('print-tickets', documents: [app(ThermalPrintService::class)->sampleTicketHtml()])),
+
             Action::make('send_test_print')
                 ->label(__('printer_settings.actions.send_test_print'))
                 ->icon('heroicon-o-signal')
@@ -187,6 +238,10 @@ class PrinterSettings extends Page implements HasForms
         BookingSetting::set('printer.paper_width_dots', $state['paper_width_dots']);
         BookingSetting::set('printer.graphics_mode', !empty($state['graphics_mode']) ? '1' : '0');
         BookingSetting::set('printer.chrome_path', trim($state['chrome_path'] ?? ''));
+
+        foreach (array_keys(ThermalPrintService::ticketSettings()) as $key) {
+            BookingSetting::set("printer.{$key}", is_bool($state[$key]) ? ($state[$key] ? '1' : '0') : trim((string) $state[$key]));
+        }
 
         Notification::make()
             ->title(__('printer_settings.notifications.saved'))

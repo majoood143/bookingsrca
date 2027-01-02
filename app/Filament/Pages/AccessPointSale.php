@@ -292,7 +292,8 @@ class AccessPointSale extends Page
         $this->problem = null;
         $this->forgetTicket();
         unset($this->point, $this->events, $this->event);
-        $this->print = $this->canPrint();
+        $this->print = $this->canPrint() && $this->point->print_by_default;
+        $this->checkIn = $this->point?->check_in_by_default ?? true;
         $this->chooseEvent($this->event?->id ?? ($this->events->count() === 1 ? $this->events->first()->id : null));
     }
 
@@ -717,9 +718,17 @@ class AccessPointSale extends Page
             $printing = app(ThermalPrintService::class);
 
             if ($this->point->browser_print) {
-                $this->dispatch('print-tickets', html: $printing->attendeeTicketsHtml($booking, $booking->attendees));
+                $copies = $booking->attendees->flatMap(fn (BookingAttendee $attendee) => array_fill(0, $this->point->ticket_copies, $attendee));
+                $this->dispatch('print-tickets', documents: [
+                    $printing->attendeeTicketsHtml($booking, $copies),
+                    ...($this->point->print_receipt ? [$printing->receiptHtml($booking)] : []),
+                ]);
             } else {
-                $printing->enqueueAttendeeTickets($booking, $this->accessPointId);
+                $printing->enqueueAttendeeTickets($booking, $this->accessPointId, $this->point->ticket_copies);
+
+                if ($this->point->print_receipt) {
+                    $printing->enqueueReceipt($booking, $this->accessPointId);
+                }
             }
 
             return true;

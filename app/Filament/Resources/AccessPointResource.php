@@ -99,6 +99,34 @@ class AccessPointResource extends Resource
                             ->columnSpanFull(),
                     ])
                     ->columns(2),
+
+                Section::make(__('access_point.sale_defaults'))
+                    ->description(__('access_point.sale_defaults_desc'))
+                    ->schema([
+                        Toggle::make('check_in_by_default')
+                            ->label(__('access_point.fields.check_in_by_default'))
+                            ->default(true),
+
+                        Toggle::make('print_by_default')
+                            ->label(__('access_point.fields.print_by_default'))
+                            ->default(true)
+                            ->visible(fn (Get $get) => (bool) $get('has_printer')),
+
+                        Toggle::make('print_receipt')
+                            ->label(__('access_point.fields.print_receipt'))
+                            ->helperText(__('access_point.fields.print_receipt_helper'))
+                            ->visible(fn (Get $get) => (bool) $get('has_printer')),
+
+                        Select::make('ticket_copies')
+                            ->label(__('access_point.fields.ticket_copies'))
+                            ->options([1 => '1', 2 => '2', 3 => '3'])
+                            ->default(1)
+                            ->required()
+                            ->native(false)
+                            ->selectablePlaceholder(false)
+                            ->visible(fn (Get $get) => (bool) $get('has_printer')),
+                    ])
+                    ->columns(2),
             ])
             ->columns(1);
     }

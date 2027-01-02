@@ -8,6 +8,9 @@ return [
 
     'section_desc' => 'Where staff sell tickets and admit customers.',
 
+    'sale_defaults' => 'Sales screen',
+    'sale_defaults_desc' => 'How the sales screen starts at this access point. Staff can still switch check-in and printing on or off for a sale.',
+
     'fields' => [
         'name_en' => 'Name (English)',
         'name_ar' => 'Name (Arabic)',
@@ -19,6 +22,11 @@ return [
         'has_printer_helper' => 'Tickets sold here print on the printer at this access point.',
         'browser_print' => 'Print from the sales screen (no print agent)',
         'browser_print_helper' => 'The computer used for selling prints the tickets itself, on its default printer. Start Chrome there with --kiosk-printing to print without a dialog.',
+        'check_in_by_default' => 'Check customers in when they buy',
+        'print_by_default' => 'Print tickets after each sale',
+        'print_receipt' => 'Also print a payment receipt',
+        'print_receipt_helper' => 'One receipt per sale, after the tickets.',
+        'ticket_copies' => 'Copies of each ticket',
         'print_token' => 'Print agent token',
         'print_token_helper' => 'Put this in API_TOKEN in the config.ini of the print agent at this access point.',
         'bookings' => 'Bookings',

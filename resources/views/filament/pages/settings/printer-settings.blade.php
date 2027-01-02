@@ -10,4 +10,6 @@
         </div>
     </form>
 
+    @include('filament.partials.browser-print')
+
 </x-filament-panels::page>
